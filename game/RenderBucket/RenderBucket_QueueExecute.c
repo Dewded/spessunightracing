@@ -5239,8 +5239,19 @@ void RenderBucket_Execute(void *param_1, struct PrimMem *param_2)
 		}
 
 #if defined(CTR_NATIVE)
-		// RT lighting captures only what player 1's camera draws.
-		NativeRt_SetCaptureFilter(ctx.pb == &sdata->gGT->pushBuffer[0]);
+		// RT lighting captures what the players' cameras draw, tagged with the
+		// viewport and instance.
+		{
+			int rtViewport = -1;
+			for (int p = 0; p < sdata->gGT->numPlyrCurrGame; p++)
+			{
+				if (ctx.pb == &sdata->gGT->pushBuffer[p])
+				{
+					rtViewport = p;
+				}
+			}
+			NativeRt_SetCaptureOwner(rtViewport, entry->inst);
+		}
 #endif
 		RenderBucket_DispatchDrawFunc(&ctx);
 	}

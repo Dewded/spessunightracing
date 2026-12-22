@@ -6,9 +6,11 @@
 //      PS1 polygons with recovered 3D write their view-space position and
 //      triangle id there; 2D draws clear it or leave it alone.
 //   2. At present, the frame's triangles are uploaded as buffer textures
-//      (BVH nodes, triangles, normals) and a fragment shader traces one sun
-//      shadow ray and a few short ambient occlusion rays per pixel, at a
-//      reduced resolution.
+//      (BVH nodes, triangles, normals; the level mesh only when it changes)
+//      and a fragment shader traces one sun shadow ray and a few short
+//      ambient occlusion rays per pixel in world space, at a reduced
+//      resolution. Textured casters are alpha tested against VRAM, so
+//      see-through texels (foliage, fences, wheels) let light through.
 //   3. A composite pass applies that lighting to the PS1 image with a
 //      depth-aware upsample, then requantizes to 15-bit colour with the PS1
 //      dither pattern, and the result is presented instead of the main target.
@@ -21,6 +23,11 @@
 #define NATIVE_RT_GL_UNIT_NORMALS 5
 #define NATIVE_RT_GL_UNIT_LIGHT   6
 #define NATIVE_RT_GL_UNIT_COLOR   7
+#define NATIVE_RT_GL_UNIT_SNODES  8
+#define NATIVE_RT_GL_UNIT_STRIS   9
+#define NATIVE_RT_GL_UNIT_TEX     10
+#define NATIVE_RT_GL_UNIT_STEX    11
+#define NATIVE_RT_GL_UNIT_VRAM    12
 
 struct NativeRtGlState
 {
@@ -51,6 +58,17 @@ struct NativeRtGlState
 	GLuint triTexture;
 	GLuint normalBuffer;
 	GLuint normalTexture;
+	GLuint staticNodeBuffer;
+	GLuint staticNodeTexture;
+	GLuint staticTriBuffer;
+	GLuint staticTriTexture;
+	GLuint texBuffer;
+	GLuint texTexture;
+	GLuint staticTexBuffer;
+	GLuint staticTexTexture;
+	u32 staticVersion;
+	s32 staticNodeCount;
+	s32 staticTriCount;
 
 	GLuint emptyVertexArray;
 	ShaderID traceProgram;
@@ -61,6 +79,10 @@ struct NativeRtGlState
 	GLint traceAoRadiusLoc;
 	GLint traceAoRaysLoc;
 	GLint traceFrameLoc;
+	GLint traceDynamicCountLoc;
+	GLint traceStaticCountLoc;
+	GLint traceViewToWorldLoc;
+	GLint traceViewPosLoc;
 
 	GLint compositeLightSizeLoc;
 	GLint compositeTargetSizeLoc;
@@ -71,6 +93,7 @@ struct NativeRtGlState
 
 	GLint maxBufferTexels;
 	u32 frameIndex;
+	b32 animateNoise;
 
 	// Tunables (environment overrides read once at start-up).
 	s32 aoRays;
@@ -100,21 +123,54 @@ global_variable const char *s_rtTraceShader =
     "	uniform sampler2D u_gbuf;\n"
     "	uniform samplerBuffer u_nodes;\n"
     "	uniform samplerBuffer u_tris;\n"
+    "	uniform samplerBuffer u_staticNodes;\n"
+    "	uniform samplerBuffer u_staticTris;\n"
     "	uniform samplerBuffer u_normals;\n"
+    "	uniform samplerBuffer u_tex;\n"
+    "	uniform samplerBuffer u_staticTex;\n"
+    "	uniform sampler2D u_vram;\n"
+    "	uniform int u_dynamicCount;\n"
+    "	uniform int u_staticCount;\n"
+    "	uniform mat3 u_viewToWorld[4];\n"
+    "	uniform vec3 u_viewPos[4];\n"
     "	uniform vec3 u_sunDir;\n"
     "	uniform float u_sunEnabled;\n"
     "	uniform float u_aoRadius;\n"
     "	uniform int u_aoRays;\n"
     "	uniform float u_frame;\n"
-    "	bool rtOccluded(vec3 ro, vec3 rd, float tmax, float selfId) {\n"
+    "	int vramWord(int x, int y) {\n"
+    "		vec2 rg = texelFetch(u_vram, ivec2(x, y), 0).rg;\n"
+    "		return int(rg.x * 255.0 + 0.5) + int(rg.y * 255.0 + 0.5) * 256;\n"
+    "	}\n"
+    "	// PS1 texel lookup as the GPU does it: transparent where the 16-bit colour is 0.\n"
+    "	bool rtSolidTexel(samplerBuffer texRecs, float rec, float u, float v) {\n"
+    "		if (rec < 0.5) { return true; }\n"
+    "		int r = (int(rec + 0.5) - 1) * 2;\n"
+    "		vec4 a = texelFetch(texRecs, r);\n"
+    "		vec4 b = texelFetch(texRecs, r + 1);\n"
+    "		ivec2 t = clamp(ivec2(floor(a.xy * (1.0 - u - v) + a.zw * u + b.xy * v)), ivec2(0), ivec2(255));\n"
+    "		int tpage = int(b.z + 0.5);\n"
+    "		int clut = int(b.w + 0.5);\n"
+    "		int px = (tpage & 15) * 64;\n"
+    "		int py = ((tpage >> 4) & 1) * 256 + t.y;\n"
+    "		int depth = (tpage >> 7) & 3;\n"
+    "		int cx = (clut & 63) * 16;\n"
+    "		int cy = (clut >> 6) & 511;\n"
+    "		if (depth == 0) { int w = vramWord(px + t.x / 4, py); return vramWord(cx + ((w >> ((t.x & 3) * 4)) & 15), cy) != 0; }\n"
+    "		if (depth == 1) { int w = vramWord(px + t.x / 2, py); return vramWord(cx + ((w >> ((t.x & 1) * 8)) & 255), cy) != 0; }\n"
+    "		return vramWord(px + t.x, py) != 0;\n"
+    "	}\n"
+    "	// selfOwner/nearT: another copy of the receiver's own surface (the level mesh,\n"
+    "	// or the same kart drawn for another player) sits within rounding error of it.\n"
+    "	bool rtOccluded(samplerBuffer nodes, samplerBuffer tris, samplerBuffer texRecs, vec3 ro, vec3 rd, float tmax, float selfId, float selfOwner, float nearT) {\n"
     "		vec3 safe = mix(rd, vec3(1e-8), lessThan(abs(rd), vec3(1e-8)));\n"
     "		vec3 inv = 1.0 / safe;\n"
     "		int stack[32];\n"
     "		int sp = 0;\n"
     "		int node = 0;\n"
     "		for (int iter = 0; iter < 4096; iter++) {\n"
-    "			vec4 a = texelFetch(u_nodes, node * 2);\n"
-    "			vec4 b = texelFetch(u_nodes, node * 2 + 1);\n"
+    "			vec4 a = texelFetch(nodes, node * 2);\n"
+    "			vec4 b = texelFetch(nodes, node * 2 + 1);\n"
     "			vec3 t0 = (a.xyz - ro) * inv;\n"
     "			vec3 t1 = (b.xyz - ro) * inv;\n"
     "			vec3 tn3 = min(t0, t1);\n"
@@ -131,10 +187,12 @@ global_variable const char *s_rtTraceShader =
     "				}\n"
     "				for (int i = 0; i < count; i++) {\n"
     "					int t = (first + i) * 3;\n"
-    "					vec4 v0 = texelFetch(u_tris, t);\n"
+    "					vec4 v0 = texelFetch(tris, t);\n"
     "					if (abs(v0.w - selfId) < 0.5) { continue; }\n"
-    "					vec3 e1 = texelFetch(u_tris, t + 1).xyz;\n"
-    "					vec3 e2 = texelFetch(u_tris, t + 2).xyz;\n"
+    "					vec4 e1w = texelFetch(tris, t + 1);\n"
+    "					vec3 e1 = e1w.xyz;\n"
+    "					vec4 e2w = texelFetch(tris, t + 2);\n"
+    "					vec3 e2 = e2w.xyz;\n"
     "					vec3 pv = cross(rd, e2);\n"
     "					float det = dot(e1, pv);\n"
     "					if (abs(det) < 1e-10) { continue; }\n"
@@ -146,7 +204,7 @@ global_variable const char *s_rtTraceShader =
     "					float v = dot(rd, q) * invDet;\n"
     "					if (v < 0.0 || u + v > 1.0) { continue; }\n"
     "					float th = dot(e2, q) * invDet;\n"
-    "					if (th > 0.0 && th < tmax) { return true; }\n"
+    "					if (th > 0.0 && th < tmax && (th > nearT || abs(e1w.w - selfOwner) > 0.5) && rtSolidTexel(texRecs, e2w.w, u, v)) { return true; }\n"
     "				}\n"
     "			}\n"
     "			if (sp == 0) { break; }\n"
@@ -155,17 +213,26 @@ global_variable const char *s_rtTraceShader =
     "		}\n"
     "		return false;\n"
     "	}\n"
+    "	bool rtBlocked(vec3 ro, vec3 rd, float tmax, float selfId, float selfOwner, float nearT) {\n"
+    "		if (u_staticCount > 0 && rtOccluded(u_staticNodes, u_staticTris, u_staticTex, ro, rd, tmax, -1.0, selfOwner, nearT)) { return true; }\n"
+    "		return u_dynamicCount > 0 && rtOccluded(u_nodes, u_tris, u_tex, ro, rd, tmax, selfId, selfOwner, nearT);\n"
+    "	}\n"
     "	float rtNoise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }\n"
     "	void main() {\n"
     "		vec4 g = texture2D(u_gbuf, v_uv);\n"
     "		if (g.w < 0.5) { fragColor = vec4(1.0, 1.0, 0.0, 0.0); return; }\n"
-    "		vec3 P = g.xyz;\n"
-    "		vec3 N = texelFetch(u_normals, int(g.w + 0.5) - 1).xyz;\n"
-    "		vec3 ro = P + N * (0.25 + length(P) * 0.0015);\n"
+    "		vec4 nt = texelFetch(u_normals, int(g.w + 0.5) - 1);\n"
+    "		int vp = int(mod(floor(nt.w / 16.0), 4.0));\n"
+    "		vec3 P = u_viewToWorld[vp] * g.xyz + u_viewPos[vp];\n"
+    "		vec3 N = nt.xyz;\n"
+    "		float dist = length(g.xyz);\n"
+    "		vec3 ro = P + N * (0.5 + dist * 0.002);\n"
+    "		float selfOwner = floor(nt.w / 256.0);\n"
+    "		float nearT = 3.0 + dist * 0.006;\n"
     "		float sun = 1.0;\n"
     "		if (u_sunEnabled > 0.5) {\n"
     "			sun = smoothstep(-0.05, 0.3, dot(N, u_sunDir));\n"
-    "			if (sun > 0.0 && rtOccluded(ro, u_sunDir, 1e7, g.w)) { sun = 0.0; }\n"
+    "			if (sun > 0.0 && rtBlocked(ro, u_sunDir, 1e7, g.w, selfOwner, nearT)) { sun = 0.0; }\n"
     "		}\n"
     "		float ao = 1.0;\n"
     "		if (u_aoRays > 0) {\n"
@@ -180,11 +247,11 @@ global_variable const char *s_rtTraceShader =
     "				float phi = 6.2831853 * r1;\n"
     "				float sr = sqrt(r2);\n"
     "				vec3 d = T * (cos(phi) * sr) + B * (sin(phi) * sr) + N * sqrt(max(0.0, 1.0 - r2));\n"
-    "				if (rtOccluded(ro, d, u_aoRadius, g.w)) { hits += 1.0; }\n"
+    "				if (rtBlocked(ro, d, u_aoRadius, g.w, selfOwner, nearT)) { hits += 1.0; }\n"
     "			}\n"
     "			ao = 1.0 - hits / float(u_aoRays);\n"
     "		}\n"
-    "		fragColor = vec4(sun, ao, 1.0, P.z);\n"
+    "		fragColor = vec4(sun, ao, 1.0, g.z);\n"
     "	}\n"
     "#endif\n";
 
@@ -216,18 +283,17 @@ global_variable const char *s_rtCompositeShader = NATIVE_RT_GL_FULLSCREEN_VS
     "			return;\n"
     "		}\n"
     "		vec2 lp = (vec2(pix) + 0.5) * (u_lightSize / u_targetSize) - 0.5;\n"
-    "		vec2 base = floor(lp);\n"
-    "		vec2 f = lp - base;\n"
+    "		vec2 centre = floor(lp + 0.5);\n"
     "		vec2 acc = vec2(0.0);\n"
     "		float wsum = 0.0;\n"
-    "		for (int j = 0; j < 2; j++) {\n"
-    "			for (int i = 0; i < 2; i++) {\n"
-    "				ivec2 q = clamp(ivec2(base) + ivec2(i, j), ivec2(0), ivec2(u_lightSize) - ivec2(1));\n"
+    "		for (int j = -1; j <= 1; j++) {\n"
+    "			for (int i = -1; i <= 1; i++) {\n"
+    "				ivec2 q = clamp(ivec2(centre) + ivec2(i, j), ivec2(0), ivec2(u_lightSize) - ivec2(1));\n"
     "				vec4 L = texelFetch(u_light, q, 0);\n"
-    "				float wx = (i == 0) ? (1.0 - f.x) : f.x;\n"
-    "				float wy = (j == 0) ? (1.0 - f.y) : f.y;\n"
+    "				vec2 d = vec2(q) - lp;\n"
+    "				float ws = max(0.0, 1.0 - abs(d.x) * 0.5) * max(0.0, 1.0 - abs(d.y) * 0.5);\n"
     "				float dz = abs(L.w - g.z) / max(g.z, 1.0);\n"
-    "				float w = (wx * wy + 1e-4) * L.z * exp(-dz * 30.0);\n"
+    "				float w = (ws + 1e-4) * L.z * exp(-dz * 30.0);\n"
     "				acc += L.xy * w;\n"
     "				wsum += w;\n"
     "			}\n"
@@ -375,6 +441,11 @@ internal void NativeRtGl_Init(void)
 	NativeRtGl_InitBufferTexture(&s_rtGl.nodeBuffer, &s_rtGl.nodeTexture);
 	NativeRtGl_InitBufferTexture(&s_rtGl.triBuffer, &s_rtGl.triTexture);
 	NativeRtGl_InitBufferTexture(&s_rtGl.normalBuffer, &s_rtGl.normalTexture);
+	NativeRtGl_InitBufferTexture(&s_rtGl.staticNodeBuffer, &s_rtGl.staticNodeTexture);
+	NativeRtGl_InitBufferTexture(&s_rtGl.staticTriBuffer, &s_rtGl.staticTriTexture);
+	NativeRtGl_InitBufferTexture(&s_rtGl.texBuffer, &s_rtGl.texTexture);
+	NativeRtGl_InitBufferTexture(&s_rtGl.staticTexBuffer, &s_rtGl.staticTexTexture);
+	s_rtGl.staticVersion = 0xffffffffu;
 	glGenVertexArrays(1, &s_rtGl.emptyVertexArray);
 
 	s_rtGl.traceProgram = NativeRenderer_Shader_Compile(s_rtTraceShader, false);
@@ -388,6 +459,15 @@ internal void NativeRtGl_Init(void)
 		NativeRtGl_SetSampler(s_rtGl.traceProgram, "u_nodes", NATIVE_RT_GL_UNIT_NODES);
 		NativeRtGl_SetSampler(s_rtGl.traceProgram, "u_tris", NATIVE_RT_GL_UNIT_TRIS);
 		NativeRtGl_SetSampler(s_rtGl.traceProgram, "u_normals", NATIVE_RT_GL_UNIT_NORMALS);
+		NativeRtGl_SetSampler(s_rtGl.traceProgram, "u_staticNodes", NATIVE_RT_GL_UNIT_SNODES);
+		NativeRtGl_SetSampler(s_rtGl.traceProgram, "u_staticTris", NATIVE_RT_GL_UNIT_STRIS);
+		NativeRtGl_SetSampler(s_rtGl.traceProgram, "u_tex", NATIVE_RT_GL_UNIT_TEX);
+		NativeRtGl_SetSampler(s_rtGl.traceProgram, "u_staticTex", NATIVE_RT_GL_UNIT_STEX);
+		NativeRtGl_SetSampler(s_rtGl.traceProgram, "u_vram", NATIVE_RT_GL_UNIT_VRAM);
+		s_rtGl.traceDynamicCountLoc = glGetUniformLocation(s_rtGl.traceProgram, "u_dynamicCount");
+		s_rtGl.traceStaticCountLoc = glGetUniformLocation(s_rtGl.traceProgram, "u_staticCount");
+		s_rtGl.traceViewToWorldLoc = glGetUniformLocation(s_rtGl.traceProgram, "u_viewToWorld");
+		s_rtGl.traceViewPosLoc = glGetUniformLocation(s_rtGl.traceProgram, "u_viewPos");
 		s_rtGl.traceSunDirLoc = glGetUniformLocation(s_rtGl.traceProgram, "u_sunDir");
 		s_rtGl.traceSunEnabledLoc = glGetUniformLocation(s_rtGl.traceProgram, "u_sunEnabled");
 		s_rtGl.traceAoRadiusLoc = glGetUniformLocation(s_rtGl.traceProgram, "u_aoRadius");
@@ -415,6 +495,7 @@ internal void NativeRtGl_Init(void)
 	s_rtGl.sunBoost = NativeRtGl_EnvFloat("CTR_RT_SUN_BOOST", 0.12f);
 	s_rtGl.aoStrength = NativeRtGl_EnvFloat("CTR_RT_AO", 0.8f);
 	s_rtGl.quantize = NativeRtGl_EnvFloat("CTR_RT_QUANTIZE", 1.0f);
+	s_rtGl.animateNoise = NativeRtGl_EnvInt("CTR_RT_AO_ANIMATE", 0) != 0;
 
 	s_rtGl.ready = ok;
 	NativeRt_SetRendererReady(ok);
@@ -535,13 +616,38 @@ internal GLuint NativeRtGl_Composite(void)
 	}
 
 	if ((scene.nodeCount * 2 > s_rtGl.maxBufferTexels) || (scene.triCount * 3 > s_rtGl.maxBufferTexels) ||
-	    (scene.normalCount > s_rtGl.maxBufferTexels))
+	    (scene.normalCount > s_rtGl.maxBufferTexels) || (scene.staticNodeCount * 2 > s_rtGl.maxBufferTexels) ||
+	    (scene.staticTriCount * 3 > s_rtGl.maxBufferTexels) || (scene.texCount * 2 > s_rtGl.maxBufferTexels) ||
+	    (scene.staticTexCount * 2 > s_rtGl.maxBufferTexels))
 	{
 		return mainFramebuffer;
 	}
 
-	NativeRtGl_UploadBufferTexture(s_rtGl.nodeBuffer, s_rtGl.nodeTexture, scene.nodeTexels, scene.nodeCount * 2);
-	NativeRtGl_UploadBufferTexture(s_rtGl.triBuffer, s_rtGl.triTexture, scene.triTexels, scene.triCount * 3);
+	if (scene.staticVersion != s_rtGl.staticVersion)
+	{
+		s_rtGl.staticVersion = scene.staticVersion;
+		s_rtGl.staticNodeCount = (scene.staticNodeTexels != NULL) ? scene.staticNodeCount : 0;
+		s_rtGl.staticTriCount = (scene.staticTriTexels != NULL) ? scene.staticTriCount : 0;
+		if (s_rtGl.staticTriCount > 0)
+		{
+			NativeRtGl_UploadBufferTexture(s_rtGl.staticNodeBuffer, s_rtGl.staticNodeTexture, scene.staticNodeTexels, s_rtGl.staticNodeCount * 2);
+			NativeRtGl_UploadBufferTexture(s_rtGl.staticTriBuffer, s_rtGl.staticTriTexture, scene.staticTriTexels, s_rtGl.staticTriCount * 3);
+		}
+		if ((scene.staticTexTexels != NULL) && (scene.staticTexCount > 0))
+		{
+			NativeRtGl_UploadBufferTexture(s_rtGl.staticTexBuffer, s_rtGl.staticTexTexture, scene.staticTexTexels, scene.staticTexCount * 2);
+		}
+	}
+
+	if (scene.triCount > 0)
+	{
+		NativeRtGl_UploadBufferTexture(s_rtGl.nodeBuffer, s_rtGl.nodeTexture, scene.nodeTexels, scene.nodeCount * 2);
+		NativeRtGl_UploadBufferTexture(s_rtGl.triBuffer, s_rtGl.triTexture, scene.triTexels, scene.triCount * 3);
+	}
+	if (scene.texCount > 0)
+	{
+		NativeRtGl_UploadBufferTexture(s_rtGl.texBuffer, s_rtGl.texTexture, scene.texTexels, scene.texCount * 2);
+	}
 	NativeRtGl_UploadBufferTexture(s_rtGl.normalBuffer, s_rtGl.normalTexture, scene.normalTexels, scene.normalCount);
 
 	const s32 targetW = s_mainRenderTarget.width;
@@ -570,6 +676,16 @@ internal GLuint NativeRtGl_Composite(void)
 	glBindTexture(GL_TEXTURE_BUFFER, s_rtGl.normalTexture);
 	glActiveTexture(GL_TEXTURE0 + NATIVE_RT_GL_UNIT_COLOR);
 	glBindTexture(GL_TEXTURE_2D, s_mainRenderTarget.texture);
+	glActiveTexture(GL_TEXTURE0 + NATIVE_RT_GL_UNIT_SNODES);
+	glBindTexture(GL_TEXTURE_BUFFER, s_rtGl.staticNodeTexture);
+	glActiveTexture(GL_TEXTURE0 + NATIVE_RT_GL_UNIT_STRIS);
+	glBindTexture(GL_TEXTURE_BUFFER, s_rtGl.staticTriTexture);
+	glActiveTexture(GL_TEXTURE0 + NATIVE_RT_GL_UNIT_TEX);
+	glBindTexture(GL_TEXTURE_BUFFER, s_rtGl.texTexture);
+	glActiveTexture(GL_TEXTURE0 + NATIVE_RT_GL_UNIT_STEX);
+	glBindTexture(GL_TEXTURE_BUFFER, s_rtGl.staticTexTexture);
+	glActiveTexture(GL_TEXTURE0 + NATIVE_RT_GL_UNIT_VRAM);
+	glBindTexture(GL_TEXTURE_2D, NativeRenderer_GetVRAMTexture());
 
 	// Trace.
 	glBindFramebuffer(GL_FRAMEBUFFER, s_rtGl.lightFramebuffer);
@@ -579,7 +695,11 @@ internal GLuint NativeRtGl_Composite(void)
 	glUniform1f(s_rtGl.traceSunEnabledLoc, scene.sunEnabled);
 	glUniform1f(s_rtGl.traceAoRadiusLoc, scene.aoRadius);
 	glUniform1i(s_rtGl.traceAoRaysLoc, s_rtGl.aoRays);
-	glUniform1f(s_rtGl.traceFrameLoc, (float)(s_rtGl.frameIndex++ & 63u));
+	glUniform1f(s_rtGl.traceFrameLoc, s_rtGl.animateNoise ? (float)(s_rtGl.frameIndex++ & 63u) : 0.0f);
+	glUniform1i(s_rtGl.traceDynamicCountLoc, scene.triCount);
+	glUniform1i(s_rtGl.traceStaticCountLoc, s_rtGl.staticTriCount);
+	glUniformMatrix3fv(s_rtGl.traceViewToWorldLoc, NATIVE_RT_MAX_VIEWPORTS, GL_TRUE, &scene.viewToWorld[0][0]);
+	glUniform3fv(s_rtGl.traceViewPosLoc, NATIVE_RT_MAX_VIEWPORTS, &scene.viewPos[0][0]);
 	glDrawArrays(GL_TRIANGLES, 0, 3);
 
 	// Composite.
@@ -607,4 +727,63 @@ internal GLuint NativeRtGl_Composite(void)
 
 	NativeRt_ReportStats(0);
 	return s_rtGl.compositeFramebuffer;
+}
+
+// PS1 texture decode on the CPU copy of VRAM, for the level mesh: which
+// textures need the (slower) alpha-tested shadow path.
+internal u16 NativeRtGl_VramWord(int x, int y)
+{
+	return s_vram.cpuPixels[(y & (VRAM_HEIGHT - 1)) * VRAM_WIDTH + (x & (VRAM_WIDTH - 1))];
+}
+
+int NativeRt_TextureHasHoles(u32 tpageClut, const u8 *uv, int corners)
+{
+	if ((uv == NULL) || (corners <= 0))
+	{
+		return 0;
+	}
+
+	int u0 = 255, v0 = 255, u1 = 0, v1 = 0;
+	for (int i = 0; i < corners; i++)
+	{
+		u0 = SDL_min(u0, (int)uv[i * 2 + 0]);
+		u1 = SDL_max(u1, (int)uv[i * 2 + 0]);
+		v0 = SDL_min(v0, (int)uv[i * 2 + 1]);
+		v1 = SDL_max(v1, (int)uv[i * 2 + 1]);
+	}
+
+	const u32 tpage = tpageClut & 0x1ffu;
+	const u32 clut = tpageClut >> 16;
+	const int px = (int)(tpage & 15u) * 64;
+	const int py = (int)((tpage >> 4) & 1u) * 256;
+	const int depth = (int)((tpage >> 7) & 3u);
+	const int cx = (int)(clut & 63u) * 16;
+	const int cy = (int)((clut >> 6) & 511u);
+
+	for (int y = v0; y <= v1; y++)
+	{
+		for (int x = u0; x <= u1; x++)
+		{
+			u16 color;
+			if (depth == 0)
+			{
+				const u16 w = NativeRtGl_VramWord(px + x / 4, py + y);
+				color = NativeRtGl_VramWord(cx + ((w >> ((x & 3) * 4)) & 15), cy);
+			}
+			else if (depth == 1)
+			{
+				const u16 w = NativeRtGl_VramWord(px + x / 2, py + y);
+				color = NativeRtGl_VramWord(cx + ((w >> ((x & 1) * 8)) & 255), cy);
+			}
+			else
+			{
+				color = NativeRtGl_VramWord(px + x, py + y);
+			}
+			if (color == 0)
+			{
+				return 1;
+			}
+		}
+	}
+	return 0;
 }

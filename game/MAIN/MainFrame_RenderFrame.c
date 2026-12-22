@@ -24,17 +24,162 @@ volatile int gCtrDebugSkipLevelGeometry = 0;
 
 #if defined(CTR_NATIVE)
 #include <math.h>
+#include <stdlib.h>
+#include <string.h>
 #include <platform/native_rt.h>
 
-// Special Nights RT lighting: log the 3D positions behind the 1P track and
+// Special Nights RT lighting: register the players' cameras, hand over the
+// level mesh once per level, and log the 3D positions behind the track and
 // instance draws (see platform/native_rt.h).
-static void MainFrame_RtBeginCapture(struct GameTracker *gGT)
+static void MainFrame_RtUploadLevel(struct GameTracker *gGT)
 {
-	struct PushBuffer *pb = &gGT->pushBuffer[0];
+	struct Level *level = gGT->level1;
+	struct mesh_info *mesh = (level != NULL) ? level->ptr_mesh_info : NULL;
+	if ((mesh == NULL) || (mesh->bspRoot == NULL) || (mesh->ptrVertexArray == NULL))
+	{
+		return;
+	}
+
+	const u32 key = (u32)(uintptr_t)mesh ^ ((u32)mesh->numQuadBlock << 16) ^ ((u32)gGT->levelID << 8) ^ 0x5u;
+	if (!NativeRt_WantsStaticGeometry(key))
+	{
+		return;
+	}
+
+	// Quad blocks split like the collision code's high LOD: 3x3 vertices,
+	// corners 0 1 at the top and 2 3 at the bottom, 4-8 the midpoints. Each
+	// triangle lies in one of the four sub-quads (ptr_texture_mid order: top
+	// left, top right, bottom left, bottom right), and its corners map to that
+	// sub-quad's texture corners (0 top left, 1 top right, 2 bottom left, 3
+	// bottom right).
+	static const u8 s_hiTris[8][3] = {{0, 4, 5}, {4, 6, 5}, {6, 4, 1}, {5, 6, 2}, {8, 6, 7}, {7, 3, 8}, {1, 7, 6}, {2, 6, 8}};
+	static const u8 s_hiTriFace[8] = {0, 0, 1, 2, 3, 3, 1, 2};
+	static const u8 s_hiTriCorner[8][3] = {{0, 1, 2}, {1, 3, 2}, {2, 0, 1}, {0, 1, 2}, {2, 0, 1}, {1, 3, 2}, {1, 3, 2}, {2, 1, 3}};
+	// Which texture layouts have see-through texels, by address.
+	enum
+	{
+		RT_HOLE_CACHE = 4096
+	};
+	static const struct TextureLayout *s_holeKeys[RT_HOLE_CACHE];
+	static u8 s_holeValues[RT_HOLE_CACHE];
+	memset(s_holeKeys, 0, sizeof(s_holeKeys));
+	const u32 exclude = NativeRt_LevelExcludeFlags();
+	s32 capacity = 0;
+	for (int i = 0; i < mesh->numBspNodes; i++)
+	{
+		const struct BSP *bsp = &mesh->bspRoot[i];
+		if (((bsp->flag & BSP_NODE_FLAG_LEAF) != 0) && (bsp->data.leaf.numQuads > 0))
+		{
+			capacity += bsp->data.leaf.numQuads * 8;
+		}
+	}
+
+	float *verts = (capacity > 0) ? (float *)malloc(sizeof(float) * 9 * (size_t)capacity) : NULL;
+	u8 *uvs = (capacity > 0) ? (u8 *)malloc(6 * (size_t)capacity) : NULL;
+	u32 *textures = (capacity > 0) ? (u32 *)malloc(sizeof(u32) * (size_t)capacity) : NULL;
+	if ((uvs == NULL) || (textures == NULL))
+	{
+		free(verts);
+		verts = NULL;
+	}
+	s32 count = 0;
+	for (int i = 0; (verts != NULL) && (i < mesh->numBspNodes); i++)
+	{
+		const struct BSP *bsp = &mesh->bspRoot[i];
+		// Water is see-through and moves: it neither blocks the sun nor stays put.
+		if (((bsp->flag & BSP_NODE_FLAG_LEAF) == 0) || ((bsp->flag & BSP_LEAF_FLAG_WATER) != 0) || (bsp->data.leaf.ptrQuadBlockArray == NULL))
+		{
+			continue;
+		}
+		for (int q = 0; q < bsp->data.leaf.numQuads; q++)
+		{
+			const struct QuadBlock *quad = &bsp->data.leaf.ptrQuadBlockArray[q];
+			if (((quad->quadFlags & exclude) != 0) || (quad->ptr_texture_low == NULL))
+			{
+				continue;
+			}
+			// The nearest of each sub-quad's texture levels (far, middle, near);
+			// tagged pointers lead to the current frame of an animated texture.
+			const struct TextureLayout *faceTex[4];
+			u8 faceHoles[4];
+			for (int f = 0; f < 4; f++)
+			{
+				uintptr_t ptr = (uintptr_t)quad->ptr_texture_mid[f];
+				if ((ptr & 1u) != 0)
+				{
+					ptr = (uintptr_t) * (void *const *)(ptr - 1u);
+				}
+				faceTex[f] = (ptr != 0) ? &((const struct TextureLayout *)ptr)[2] : NULL;
+				faceHoles[f] = 0;
+				if (faceTex[f] != NULL)
+				{
+					const u32 slot = ((u32)(uintptr_t)faceTex[f] >> 2) & (RT_HOLE_CACHE - 1);
+					if (s_holeKeys[slot] != faceTex[f])
+					{
+						const struct TextureLayout *tl = faceTex[f];
+						const u8 corners[8] = {tl->u0, tl->v0, tl->u1, tl->v1, tl->u2, tl->v2, tl->u3, tl->v3};
+						s_holeKeys[slot] = tl;
+						s_holeValues[slot] = (u8)NativeRt_TextureHasHoles((u32)tl->tpage | ((u32)tl->clut << 16), corners, 4);
+					}
+					faceHoles[f] = s_holeValues[slot];
+				}
+			}
+
+			const int triCount = (quad->index[2] != quad->index[3]) ? 8 : 4;
+			for (int t = 0; t < triCount; t++)
+			{
+				const struct TextureLayout *tl = faceTex[s_hiTriFace[t]];
+				textures[count] = 0;
+				if ((tl != NULL) && faceHoles[s_hiTriFace[t]])
+				{
+					const u8 corners[4][2] = {{tl->u0, tl->v0}, {tl->u1, tl->v1}, {tl->u2, tl->v2}, {tl->u3, tl->v3}};
+					for (int k = 0; k < 3; k++)
+					{
+						uvs[count * 6 + k * 2 + 0] = corners[s_hiTriCorner[t][k]][0];
+						uvs[count * 6 + k * 2 + 1] = corners[s_hiTriCorner[t][k]][1];
+					}
+					// Bit 15 marks the record as used; the tpage itself is 9 bits.
+					textures[count] = ((u32)tl->tpage & 0x1ffu) | 0x8000u | ((u32)tl->clut << 16);
+				}
+				int valid = 1;
+				for (int k = 0; k < 3; k++)
+				{
+					const u16 vi = quad->index[s_hiTris[t][k]];
+					if ((int)vi >= mesh->numVertex)
+					{
+						valid = 0;
+						break;
+					}
+					const SVec3 *pos = &mesh->ptrVertexArray[vi].pos;
+					verts[count * 9 + k * 3 + 0] = (float)pos->x;
+					verts[count * 9 + k * 3 + 1] = (float)pos->y;
+					verts[count * 9 + k * 3 + 2] = (float)pos->z;
+				}
+				count += valid;
+			}
+		}
+	}
+
+	NativeRt_SetStaticGeometry(key, verts, uvs, textures, count);
+	free(verts);
+	free(uvs);
+	free(textures);
+}
+
+static void MainFrame_RtBeginCapture(struct GameTracker *gGT, int kind)
+{
 	struct PrimMem *primMem = &gGT->backBuffer->primMem;
+	const int players = (gGT->numPlyrCurrGame < 1) ? 1 : ((gGT->numPlyrCurrGame > NATIVE_RT_MAX_VIEWPORTS) ? NATIVE_RT_MAX_VIEWPORTS : gGT->numPlyrCurrGame);
+	for (int p = 0; p < players; p++)
+	{
+		struct PushBuffer *pb = &gGT->pushBuffer[p];
+		NativeRt_SetViewport(p, &pb->matrix_CameraTranspose.m[0][0], &pb->pos.x, &pb->matrix_ViewProj);
+	}
+	MainFrame_RtUploadLevel(gGT);
+
+	struct PushBuffer *pb = &gGT->pushBuffer[0];
 	struct Driver *driver = gGT->drivers[0];
 	s32 cameraToPlayer = 0;
-
 	if ((driver != NULL) && (driver->instSelf != NULL))
 	{
 		const float dx = (float)(driver->instSelf->matrix.t[0] - pb->pos.x);
@@ -43,7 +188,7 @@ static void MainFrame_RtBeginCapture(struct GameTracker *gGT)
 		cameraToPlayer = (s32)sqrtf(dx * dx + dy * dy + dz * dz);
 	}
 
-	NativeRt_BeginCapture(&primMem->cursor, primMem->start, primMem->end, &pb->matrix_CameraTranspose.m[0][0], gGT->levelID, cameraToPlayer);
+	NativeRt_BeginCapture(&primMem->cursor, primMem->start, primMem->end, gGT->levelID, cameraToPlayer, kind);
 }
 #endif
 
@@ -821,9 +966,9 @@ void RenderBucket_ExecuteAllInstances(struct GameTracker *gGT)
 	}
 
 #if defined(CTR_NATIVE)
-	if (gGT->numPlyrCurrGame == 1)
+	if (NativeRt_IsEnabled())
 	{
-		MainFrame_RtBeginCapture(gGT);
+		MainFrame_RtBeginCapture(gGT, NATIVE_RT_CAPTURE_INSTANCES);
 	}
 #endif
 	RenderBucket_Execute(gGT->ptrRenderBucketInstance, &gGT->backBuffer->primMem);
@@ -872,7 +1017,7 @@ void RenderAllShadows(struct GameTracker *gGT)
 	}
 #if defined(CTR_NATIVE)
 	// RT lighting casts real kart shadows instead of the blob decals.
-	if ((gGT->numPlyrCurrGame == 1) && NativeRt_HideBlobShadows())
+	if (NativeRt_HideBlobShadows())
 	{
 		return;
 	}
@@ -990,7 +1135,10 @@ void RenderAllLevelGeometry(struct GameTracker *gGT, struct Level *level1, struc
 
 		// 226-229
 #if defined(CTR_NATIVE)
-		MainFrame_RtBeginCapture(gGT);
+		if (NativeRt_IsEnabled())
+		{
+			MainFrame_RtBeginCapture(gGT, NATIVE_RT_CAPTURE_LEVEL);
+		}
 #endif
 		DrawLevelOvr1P(&gGT->LevRenderLists[0], pushBuffer, (struct BSP *)ptr_mesh_info, &gGT->backBuffer->primMem, gGT->visMem1->visFaceList[0],
 		               level1->ptr_tex_waterEnvMap); // waterEnvMap?
@@ -1031,9 +1179,18 @@ void RenderAllLevelGeometry(struct GameTracker *gGT, struct Level *level1, struc
 		}
 
 		// 226-229
+#if defined(CTR_NATIVE)
+		if (NativeRt_IsEnabled())
+		{
+			MainFrame_RtBeginCapture(gGT, NATIVE_RT_CAPTURE_LEVEL);
+		}
+#endif
 		DrawLevelOvr2P(&gGT->LevRenderLists[0], &gGT->pushBuffer[0], (struct BSP *)ptr_mesh_info, &gGT->backBuffer->primMem, gGT->visMem1->visFaceList[0],
 		               gGT->visMem1->visFaceList[1],
 		               level1->ptr_tex_waterEnvMap); // waterEnvMap?
+#if defined(CTR_NATIVE)
+		NativeRt_EndCapture();
+#endif
 
 		goto SkyboxGlow;
 	}
@@ -1071,17 +1228,35 @@ void RenderAllLevelGeometry(struct GameTracker *gGT, struct Level *level1, struc
 	if (numPlyrCurrGame == 3)
 	{
 		// 226-229
+#if defined(CTR_NATIVE)
+		if (NativeRt_IsEnabled())
+		{
+			MainFrame_RtBeginCapture(gGT, NATIVE_RT_CAPTURE_LEVEL);
+		}
+#endif
 		DrawLevelOvr3P(&gGT->LevRenderLists[0], &gGT->pushBuffer[0], (struct BSP *)ptr_mesh_info, &gGT->backBuffer->primMem, gGT->visMem1->visFaceList[0],
 		               gGT->visMem1->visFaceList[1], gGT->visMem1->visFaceList[2],
 		               level1->ptr_tex_waterEnvMap); // waterEnvMap?
+#if defined(CTR_NATIVE)
+		NativeRt_EndCapture();
+#endif
 	}
 
 	else // 4P mode
 	{
 		// 226-229
+#if defined(CTR_NATIVE)
+		if (NativeRt_IsEnabled())
+		{
+			MainFrame_RtBeginCapture(gGT, NATIVE_RT_CAPTURE_LEVEL);
+		}
+#endif
 		DrawLevelOvr4P(&gGT->LevRenderLists[0], &gGT->pushBuffer[0], (struct BSP *)ptr_mesh_info, &gGT->backBuffer->primMem, gGT->visMem1->visFaceList[0],
 		               gGT->visMem1->visFaceList[1], gGT->visMem1->visFaceList[2], gGT->visMem1->visFaceList[3],
 		               level1->ptr_tex_waterEnvMap); // waterEnvMap?
+#if defined(CTR_NATIVE)
+		NativeRt_EndCapture();
+#endif
 	}
 
 SkyboxGlow:

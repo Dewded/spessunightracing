@@ -93,6 +93,8 @@ typedef struct
 } GPUDrawSplit;
 
 #define MAX_DRAW_SPLITS 16384
+// Room for one primitive past a full vertex buffer; ParsePrimitive drops it again.
+#define NATIVE_GPU_VERTEX_SLACK 256
 
 typedef struct
 {
@@ -105,7 +107,7 @@ typedef struct
 	bool psxDrawMaskSet;
 	bool framebufferFeedbackRunActive;
 
-	GrVertex vertexBuffer[MAX_VERTEX_BUFFER_SIZE];
+	GrVertex vertexBuffer[MAX_VERTEX_BUFFER_SIZE + NATIVE_GPU_VERTEX_SLACK];
 	GPUDrawSplit splits[MAX_DRAW_SPLITS];
 	int vertexIndex;
 	int splitIndex;
@@ -118,9 +120,13 @@ global_variable NativeGpuState s_gpu;
 // so the fragment shader can rebuild the exact view-space position.
 typedef struct
 {
-	float vertex[MAX_VERTEX_BUFFER_SIZE][4];
+	float vertex[MAX_VERTEX_BUFFER_SIZE + NATIVE_GPU_VERTEX_SLACK][4];
 	float pending[4][3];
 	u32 primFlags;
+	u32 primInfo;
+	u8 uv[4][2];
+	u32 tpageClut;
+	bool primTextured;
 	bool primHas3D;
 } NativeGpuRtState;
 
@@ -1947,6 +1953,23 @@ internal int ProcessPsyXPrims(P_TAG *polyTag)
 		vertexCount = 3;                    \
 	}
 
+#define NATIVE_GPU_RT_TRI_UV(type)                                          \
+	{                                                                       \
+		type *poly = (type *)polyTag;                                       \
+		s_gpuRt.uv[0][0] = poly->u0, s_gpuRt.uv[0][1] = poly->v0;           \
+		s_gpuRt.uv[1][0] = poly->u1, s_gpuRt.uv[1][1] = poly->v1;           \
+		s_gpuRt.uv[2][0] = poly->u2, s_gpuRt.uv[2][1] = poly->v2;           \
+		s_gpuRt.tpageClut = (u32)poly->tpage | ((u32)poly->clut << 16);     \
+		s_gpuRt.primTextured = true;                                        \
+	}
+
+#define NATIVE_GPU_RT_QUAD_UV(type)                                         \
+	{                                                                       \
+		NATIVE_GPU_RT_TRI_UV(type);                                         \
+		s_gpuRt.uv[3][0] = ((type *)polyTag)->u3;                           \
+		s_gpuRt.uv[3][1] = ((type *)polyTag)->v3;                           \
+	}
+
 #define NATIVE_GPU_RT_QUAD_XY(type)         \
 	{                                       \
 		type *poly = (type *)polyTag;       \
@@ -1960,6 +1983,7 @@ internal int ProcessPsyXPrims(P_TAG *polyTag)
 internal void NativeGpu_RtPreparePrimitive(P_TAG *polyTag)
 {
 	s_gpuRt.primHas3D = false;
+	s_gpuRt.primTextured = false;
 
 	const u8 code = polyTag->code;
 	if ((code & 0xE0) != 0x20)
@@ -1976,34 +2000,45 @@ internal void NativeGpu_RtPreparePrimitive(P_TAG *polyTag)
 		break;
 	case 0x04:
 		NATIVE_GPU_RT_TRI_XY(POLY_FT3);
+		NATIVE_GPU_RT_TRI_UV(POLY_FT3);
 		break;
 	case 0x08:
 		NATIVE_GPU_RT_QUAD_XY(POLY_F4);
 		break;
 	case 0x0C:
 		NATIVE_GPU_RT_QUAD_XY(POLY_FT4);
+		NATIVE_GPU_RT_QUAD_UV(POLY_FT4);
 		break;
 	case 0x10:
 		NATIVE_GPU_RT_TRI_XY(POLY_G3);
 		break;
 	case 0x14:
 		NATIVE_GPU_RT_TRI_XY(POLY_GT3);
+		NATIVE_GPU_RT_TRI_UV(POLY_GT3);
 		break;
 	case 0x18:
 		NATIVE_GPU_RT_QUAD_XY(POLY_G4);
 		break;
 	default:
 		NATIVE_GPU_RT_QUAD_XY(POLY_GT4);
+		NATIVE_GPU_RT_QUAD_UV(POLY_GT4);
 		break;
 	}
 
+	u32 info[4];
 	for (int i = 0; i < vertexCount; i++)
 	{
-		if (!NativeRt_LookupVertex(xy[i], s_gpuRt.pending[i]))
+		if (!NativeRt_LookupVertex(xy[i], s_gpuRt.pending[i], &info[i]))
+		{
+			return;
+		}
+		// All corners must come from the same player's view.
+		if ((i > 0) && ((info[i] & 3u) != (info[0] & 3u)))
 		{
 			return;
 		}
 	}
+	s_gpuRt.primInfo = info[0];
 
 	s_gpuRt.primFlags = ((code & 2) != 0) ? 0u : NATIVE_RT_TRI_CASTS_SHADOW;
 	s_gpuRt.primHas3D = true;
@@ -2036,7 +2071,15 @@ internal void NativeGpu_RtFinishPrimitive(int startVertex)
 		const float *p0 = s_gpuRt.pending[map[t + 0]];
 		const float *p1 = s_gpuRt.pending[map[t + 1]];
 		const float *p2 = s_gpuRt.pending[map[t + 2]];
-		const u32 id = NativeRt_AddTriangle(p0, p1, p2, s_gpuRt.primFlags);
+		u8 uv[6];
+		for (int k = 0; k < 3; k++)
+		{
+			uv[k * 2 + 0] = s_gpuRt.uv[map[t + k]][0];
+			uv[k * 2 + 1] = s_gpuRt.uv[map[t + k]][1];
+		}
+		// Textures the native renderer swaps in (override) are not in VRAM.
+		const bool alphaTest = s_gpuRt.primTextured && (s_gpu.overrideTexture == 0);
+		const u32 id = NativeRt_AddTriangle(p0, p1, p2, s_gpuRt.primFlags, s_gpuRt.primInfo, alphaTest ? uv : NULL, s_gpuRt.tpageClut);
 		for (int k = 0; k < 3; k++)
 		{
 			const float *p = s_gpuRt.pending[map[t + k]];
@@ -2064,15 +2107,29 @@ internal int NativeGpu_ParsePrimitiveRaw(P_TAG *polyTag);
 
 int ParsePrimitive(P_TAG *polyTag)
 {
+	const int startVertex = s_gpu.vertexIndex;
+	int primLength;
 	if (!NativeRt_IsCollecting())
 	{
-		return NativeGpu_ParsePrimitiveRaw(polyTag);
+		primLength = NativeGpu_ParsePrimitiveRaw(polyTag);
+	}
+	else
+	{
+		NativeGpu_RtPreparePrimitive(polyTag);
+		primLength = NativeGpu_ParsePrimitiveRaw(polyTag);
+		if (s_gpu.vertexIndex <= MAX_VERTEX_BUFFER_SIZE)
+		{
+			NativeGpu_RtFinishPrimitive(startVertex);
+		}
+		s_gpuRt.primHas3D = false;
 	}
 
-	const int startVertex = s_gpu.vertexIndex;
-	NativeGpu_RtPreparePrimitive(polyTag);
-	const int primLength = NativeGpu_ParsePrimitiveRaw(polyTag);
-	NativeGpu_RtFinishPrimitive(startVertex);
+	// NOTE: a full vertex buffer used to run into the draw split array. Drop
+	// the primitive that does not fit instead (the renderer logs the overflow).
+	if (s_gpu.vertexIndex > MAX_VERTEX_BUFFER_SIZE)
+	{
+		s_gpu.vertexIndex = startVertex;
+	}
 	return primLength;
 }
 
