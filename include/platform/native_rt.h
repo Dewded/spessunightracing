@@ -18,10 +18,14 @@
 // position. When the GPU parses a polygon, each vertex's screen position is
 // matched against that log (the newest projection made before the polygon
 // was allocated), which yields per-vertex 3D positions in that player's view
-// space, converted to world space with the player's camera. Models form a
-// per-frame BVH; the track itself is a static BVH built once per level from
-// its quad blocks, so geometry off screen or facing away still casts shadows.
-// Split screen works the same way, each viewport with its own camera.
+// space, converted to world space with the player's camera. Split screen works
+// the same way, each viewport with its own camera.
+//
+// What casts shadows does not depend on what is drawn, so that shadows hold
+// still while the camera moves: the track is a static BVH built once per level
+// from the full detail of its quad blocks, models are decoded whole every frame
+// (sides facing away and models off screen too). Pixels of the track are lit
+// from that static mesh as well, whatever detail level they were drawn with.
 
 enum NativeRtView
 {
@@ -39,6 +43,7 @@ enum NativeRtView
 // Triangle flags (also read by the shaders).
 #define NATIVE_RT_TRI_CASTS_SHADOW   1u
 #define NATIVE_RT_TRI_EMISSIVE       2u // glows
+#define NATIVE_RT_TRI_NO_SELF        8u // its own model casts no shadow on it
 #define NATIVE_RT_TRI_VIEWPORT_SHIFT 4  // 2 bits: which player's view the triangle came from
 #define NATIVE_RT_TRI_LEVEL          64u
 #define NATIVE_RT_TRI_CUTOUT         128u // alpha-tested against its PS1 texture
@@ -49,6 +54,8 @@ enum NativeRtView
 
 // NativeRt_SetCaptureOwner flags.
 #define NATIVE_RT_OWNER_EMISSIVE     1u
+#define NATIVE_RT_OWNER_MODEL        2u // drawn from its model data: NativeRt_AddModel has its shadow
+#define NATIVE_RT_OWNER_FACING       4u // turns to face the camera
 
 // Configuration.
 void NativeRt_ConfigureFromArgs(int argc, char **argv);
@@ -70,6 +77,8 @@ struct NativeRtLook
 	float azimuth;   // where the sun (or moon) stands, degrees
 	float elevation; // degrees above the horizon
 	float shadows;   // 1: it shines from there and casts shadows, 0: an even fill (caves)
+	float depth;     // how much of the sun a shadow takes away, 1 = all of it
+	float soft;      // width of the shadows' soft edges, 1 = default, 0 = sharp
 	float sun;       // its strength, 1 = default
 	float sky;       // strength of the light from the sky
 	float warmth;    // 0 neutral, 1 default: warm sun and cool sky
@@ -129,6 +138,23 @@ void NativeRt_SetVertexScale(float v0, float v1, float v2);
 // owner's own model does not shadow it (a headlight inside its kart). Lights
 // added twice for one source (drawn for several players) count once.
 void NativeRt_AddLight(const float *pos, float radius, const float *color, const float *spotDir, float spotCos, const void *owner, const void *source);
+// The direction towards the sun or moon, for models that face the camera: their
+// shadows face the light instead. 0 when it does not shine.
+int NativeRt_GetSunDirection(float *out);
+
+// A whole model as a shadow caster for this frame, world space: every opaque
+// triangle, whichever way it faces. While the owner has one, its captured
+// triangles (NATIVE_RT_OWNER_MODEL) receive light but cast nothing. shape: what
+// the triangles were decoded from; its BVH is kept and refitted to each pose.
+struct NativeRtModelTri
+{
+	float pos[3][3];
+	u8 uv[6];
+	u32 tpageClut;  // tpage | clut << 16, 0 when not textured
+	float color[3]; // vertex colour, 1 = neutral
+};
+void NativeRt_AddModel(const void *owner, const void *shape, const struct NativeRtModelTri *tris, s32 count, u32 ownerFlags);
+
 // World units of the chase camera's usual distance to a kart (scale for light sizes).
 float NativeRt_SceneScale(void);
 
@@ -181,6 +207,7 @@ struct NativeRtSurface
 	const u8 *uv;   // u0 v0 u1 v1 u2 v2 when textured from VRAM, else NULL
 	u32 tpageClut;  // tpage | clut << 16
 	float color[3]; // vertex colour, 1 = neutral (PS1 128 when textured, 255 when not)
+	s32 winding;    // twice the signed area on screen, as the game's facing test sees it; 0 = unknown
 };
 u32 NativeRt_AddTriangle(const float *p0, const float *p1, const float *p2, u32 flags, u32 info, const struct NativeRtSurface *surface);
 
@@ -215,6 +242,8 @@ struct NativeRtScene
 	float sunEnabled;
 	float sunStatic; // 1: the level mesh blocks the sun; 0: only models do (menu scenes)
 	float sunColor[3];
+	float shadowDepth; // how much of the sun a shadow takes away
+	float shadowSoft;  // radius of the sun's disc as a tangent
 	float skyColor[3];
 	float groundColor[3];  // light from below the horizon beyond the bounce range
 	float ambientFloor[3]; // nothing gets darker than this

@@ -35,7 +35,7 @@
 #define SN_LIGHT_PANEL_W       250
 #define SN_LIGHT_PANEL_Y       4
 #define SN_LIGHT_ROW_Y0        24
-#define SN_LIGHT_ROW_STEP      10
+#define SN_LIGHT_ROW_STEP      9
 
 #define SN_LIGHT_REPEAT_FIRST  0.35f // seconds a direction is held before it repeats
 #define SN_LIGHT_REPEAT_NEXT   0.06f
@@ -61,6 +61,8 @@ enum SpecialNightsLightRow
 	SN_LIGHT_ROW_HEIGHT,
 	SN_LIGHT_ROW_AIM,
 	SN_LIGHT_ROW_SHADOWS,
+	SN_LIGHT_ROW_DEPTH,
+	SN_LIGHT_ROW_SOFT,
 	SN_LIGHT_ROW_SUN,
 	SN_LIGHT_ROW_SKY,
 	SN_LIGHT_ROW_WARMTH,
@@ -96,6 +98,8 @@ global_variable const struct SpecialNightsLightRowInfo s_snLightRows[SN_LIGHT_RO
     [SN_LIGHT_ROW_HEIGHT] = {"SUN HEIGHT", "MOON HEIGHT", "height", SN_LIGHT_FIELD(elevation), 1.0f, 2, 90, 2, 0},
     [SN_LIGHT_ROW_AIM] = {"PUT SUN IN VIEW", "PUT MOON IN VIEW", NULL, 0, 0.0f, 0, 0, 0, 0},
     [SN_LIGHT_ROW_SHADOWS] = {"SHADOWS", "SHADOWS", "shadows", SN_LIGHT_FIELD(shadows), 1.0f, 0, 1, 1, 0},
+    [SN_LIGHT_ROW_DEPTH] = {"SHADOW DEPTH", "SHADOW DEPTH", "depth", SN_LIGHT_FIELD(depth), 0.01f, 0, 100, 5, 0},
+    [SN_LIGHT_ROW_SOFT] = {"SOFT EDGES", "SOFT EDGES", "soft", SN_LIGHT_FIELD(soft), 0.01f, 0, 400, 10, 0},
     [SN_LIGHT_ROW_SUN] = {"SUNLIGHT", "MOONLIGHT", "sun", SN_LIGHT_FIELD(sun), 0.01f, 0, 400, 5, 0},
     [SN_LIGHT_ROW_SKY] = {"SKY LIGHT", "SKY LIGHT", "sky", SN_LIGHT_FIELD(sky), 0.01f, 0, 400, 5, 0},
     [SN_LIGHT_ROW_WARMTH] = {"WARMTH", "WARMTH", "warmth", SN_LIGHT_FIELD(warmth), 0.01f, 0, 200, 5, 0},

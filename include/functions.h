@@ -402,6 +402,11 @@ void RedBeaker_RenderRain(struct PushBuffer *pb, struct PrimMem *primMem, struct
 void *RenderBucket_QueueLevInstances(struct CameraDC *cDC, struct OTMem *otMem, void *rbi, u32 lodMask, u8 numPlyr, int gameMode1);
 void *RenderBucket_QueueNonLevInstances(struct Item *item, struct OTMem *otMem, void *rbi, u32 lodMask, u8 numPlyr, int gameMode1);
 void RenderBucket_Execute(void *param_1, struct PrimMem *param_2);
+#if defined(CTR_NATIVE)
+// Hands the ray tracer every 3D model as a shadow caster, and the lights of
+// those that glow, on screen or not. After the draws were queued.
+void RenderBucket_RtAddModels(struct GameTracker *gGT, u32 lodMask);
+#endif
 void DrawTires_Solid(struct Thread *thread, struct PrimMem *primMem, u8 numPlyr);
 void DrawTires_Reflection(struct Thread *thread, struct PrimMem *primMem, u8 numPlyr);
 void Torch_Main(void *particleList_heatWarp, struct PushBuffer *pb, struct PrimMem *primMem, u8 numPlyr, int swapchainIndex);

@@ -17,7 +17,6 @@
 #define NATIVE_RT_HASH_SIZE             (1 << NATIVE_RT_HASH_BITS)
 #define NATIVE_RT_CHAIN_WALK_MAX        512
 #define NATIVE_RT_TRI_CAPACITY          (1 << 17)
-#define NATIVE_RT_NODE_CAPACITY         (2 * NATIVE_RT_TRI_CAPACITY)
 #define NATIVE_RT_LEAF_SIZE             4
 #define NATIVE_RT_BIN_COUNT             12
 #define NATIVE_RT_STATS_INTERVAL        600
@@ -27,6 +26,13 @@
 #define NATIVE_RT_PAD_CAPACITY          512
 #define NATIVE_RT_PAD_LIGHTS            64
 #define NATIVE_RT_TINT_RANGES           16
+#define NATIVE_RT_MODEL_CAPACITY        1024
+#define NATIVE_RT_MODEL_TRI_CAPACITY    (1 << 16)
+#define NATIVE_RT_SHAPE_CAPACITY        1024
+
+// The sun's disc at SOFT EDGES 100%: 1 degree to its rim, wider than the
+// real one so that its soft edges show at PS1 scale.
+#define NATIVE_RT_SUN_DISC              0.0175f
 
 // PushBuffer.c squashes view-space Y by 0x360/0x600 for the PS1's non-square
 // pixels. RT works in metric view space, so undo it.
@@ -35,7 +41,8 @@
 // Default sun: 35 degrees azimuth, 55 degrees above the horizon. The moon
 // (Spessu Night) sits lower, from another side.
 #define NATIVE_RT_SUN_AZIMUTH_DEG       35.0f
-#define NATIVE_RT_SUN_ELEVATION_DEG     55.0f
+#define NATIVE_RT_SUN_ELEVATION_DEG     70.0f
+#define NATIVE_RT_DAY_SKY               2.0f
 #define NATIVE_RT_MOON_AZIMUTH_DEG      200.0f
 #define NATIVE_RT_MOON_ELEVATION_DEG    38.0f
 
@@ -45,12 +52,15 @@
 #define NATIVE_RT_LEVEL_EXCLUDE_DEFAULT 0x8201u
 
 // Log entry info: viewport in bits 0-1, level geometry in bit 2, glowing
-// owner in bit 3, drawn away from its true screen position in bit 4, owner key
-// (instance) from bit 8.
+// owner in bit 3, drawn away from its true screen position in bit 4, drawn from
+// model data in bit 5, turned to the camera in bit 6, owner key (instance) from
+// bit 8.
 #define NATIVE_RT_INFO_VIEWPORT_MASK    3u
 #define NATIVE_RT_INFO_LEVEL            4u
 #define NATIVE_RT_INFO_EMISSIVE         8u
 #define NATIVE_RT_INFO_CLAMPED          16u
+#define NATIVE_RT_INFO_MODEL            32u
+#define NATIVE_RT_INFO_FACING           64u
 #define NATIVE_RT_INFO_OWNER_SHIFT      8
 
 struct NativeRtLogEntry
@@ -104,6 +114,29 @@ struct NativeRtBvhBuild
 	struct NativeRtNode *nodes;
 	s32 nodeCount;
 	s32 nodeCapacity;
+};
+
+// A model handed over for this frame.
+struct NativeRtModel
+{
+	const void *shape;
+	s32 first; // into modelTris
+	s32 count;
+	float bmin[3];
+	float bmax[3];
+	s32 node; // where its root lands in the frame's BVH
+};
+
+// The BVH layout of a model, kept between frames: the order of its triangles
+// and its nodes (a and b as in NativeRtNode, counted from 0). Bounds are worked
+// out anew for each pose.
+struct NativeRtShape
+{
+	const void *key;
+	s32 triCount;
+	u32 *order;
+	float *links; // a, b per node
+	s32 nodeCount;
 };
 
 struct NativeRtViewport
@@ -184,6 +217,8 @@ struct NativeRtState
 	float sunEnabled;
 	float sunStatic;
 	float sunColor[3];
+	float shadowDepth;
+	float shadowSoft;
 	float skyColor[3];
 	float groundColor[3];
 	float ambientFloor[3];
@@ -222,6 +257,7 @@ struct NativeRtState
 	// Average texture colours of recently drawn polygons, by texture and UVs.
 	u64 texAvgKeys[NATIVE_RT_TEXAVG_SLOTS];
 	float texAvg[NATIVE_RT_TEXAVG_SLOTS][3];
+	u8 texHoles[NATIVE_RT_TEXAVG_SLOTS]; // has see-through texels
 
 	// Triangles collected while the GPU parses the frame.
 	struct NativeRtTri *tris;
@@ -241,6 +277,17 @@ struct NativeRtState
 	u8 ownerViewport[NATIVE_RT_OWNER_SLOTS];
 
 	struct NativeRtStatic levelMesh;
+
+	// Whole models of this frame, and the BVH layouts to build them by.
+	struct NativeRtTri *modelTris;
+	s32 modelTriCount;
+	struct NativeRtModel models[NATIVE_RT_MODEL_CAPACITY + 1]; // and the captured casters
+	s32 modelCount;
+	s32 modelOrder[NATIVE_RT_MODEL_CAPACITY + 1]; // scratch for the BVH over them
+	u32 modelOwners[NATIVE_RT_OWNER_SLOTS];
+	struct NativeRtShape shapes[NATIVE_RT_SHAPE_CAPACITY];
+	u32 *shapeIndex; // scratch for a new layout
+	struct NativeRtNode *shapeNodes;
 
 	// Stats.
 	u32 statsFrames;
@@ -288,14 +335,19 @@ internal int NativeRt_Allocate(void)
 	}
 	s_nativeRt.tris = (struct NativeRtTri *)malloc(sizeof(struct NativeRtTri) * NATIVE_RT_TRI_CAPACITY);
 	s_nativeRt.casterIndex = (u32 *)malloc(sizeof(u32) * NATIVE_RT_TRI_CAPACITY);
-	s_nativeRt.nodes = (struct NativeRtNode *)malloc(sizeof(struct NativeRtNode) * NATIVE_RT_NODE_CAPACITY);
-	s_nativeRt.triTexels = (float *)malloc(sizeof(float) * 4 * NATIVE_RT_TRI_TEXELS * NATIVE_RT_TRI_CAPACITY);
+	const size_t casters = NATIVE_RT_TRI_CAPACITY + NATIVE_RT_MODEL_TRI_CAPACITY;
+	s_nativeRt.nodes = (struct NativeRtNode *)malloc(sizeof(struct NativeRtNode) * (2 * casters + 2 * NATIVE_RT_MODEL_CAPACITY));
+	s_nativeRt.triTexels = (float *)malloc(sizeof(float) * 4 * NATIVE_RT_TRI_TEXELS * casters);
+	s_nativeRt.modelTris = (struct NativeRtTri *)malloc(sizeof(struct NativeRtTri) * NATIVE_RT_MODEL_TRI_CAPACITY);
+	s_nativeRt.shapeIndex = (u32 *)malloc(sizeof(u32) * NATIVE_RT_MODEL_TRI_CAPACITY);
+	s_nativeRt.shapeNodes = (struct NativeRtNode *)malloc(sizeof(struct NativeRtNode) * 2 * NATIVE_RT_MODEL_TRI_CAPACITY);
 	s_nativeRt.normalTexels = (float *)malloc(sizeof(float) * 4 * NATIVE_RT_TRI_CAPACITY);
-	s_nativeRt.texTexels = (float *)malloc(sizeof(float) * 8 * NATIVE_RT_TRI_CAPACITY);
+	s_nativeRt.texTexels = (float *)malloc(sizeof(float) * 8 * casters);
 	s_nativeRt.cutouts = NativeRt_EnvFloat("CTR_RT_CUTOUTS", 1.0f) > 0.0f;
 
 	b32 ok = (s_nativeRt.tris != NULL) && (s_nativeRt.casterIndex != NULL) && (s_nativeRt.nodes != NULL) && (s_nativeRt.triTexels != NULL) &&
-	         (s_nativeRt.normalTexels != NULL) && (s_nativeRt.texTexels != NULL);
+	         (s_nativeRt.normalTexels != NULL) && (s_nativeRt.texTexels != NULL) && (s_nativeRt.modelTris != NULL) && (s_nativeRt.shapeIndex != NULL) &&
+	         (s_nativeRt.shapeNodes != NULL);
 	for (int i = 0; i < 2; i++)
 	{
 		ok = ok && (s_nativeRtLogs[i] != NULL) && (s_nativeRtLogs[i]->entries != NULL);
@@ -456,6 +508,7 @@ int NativeRt_NightTint(const void *prim, int additive, float *outScale)
 // Looks
 
 internal int NativeRt_LevelHasSun(s32 levelId);
+internal int NativeRt_LevelIsStudio(s32 levelId);
 
 void NativeRt_DefaultLook(s32 levelId, int night, struct NativeRtLook *out)
 {
@@ -465,8 +518,12 @@ void NativeRt_DefaultLook(s32 levelId, int night, struct NativeRtLook *out)
 	out->elevation = night ? NativeRt_EnvFloat("CTR_RT_MOON_ELEVATION", NATIVE_RT_MOON_ELEVATION_DEG)
 	                       : NativeRt_EnvFloat("CTR_RT_SUN_ELEVATION", NATIVE_RT_SUN_ELEVATION_DEG);
 	out->shadows = (sunOverride >= 0.0f) ? ((sunOverride > 0.0f) ? 1.0f : 0.0f) : (float)NativeRt_LevelHasSun(levelId);
+	out->depth = 0.8f;
+	out->soft = 1.0f;
 	out->sun = night ? NativeRt_EnvFloat("CTR_RT_MOON", 1.0f) : 1.0f;
-	out->sky = 1.0f;
+	// Track daylight leans on the sky, which reaches everywhere and evens a track
+	// out. A night's sky setting also dims the backdrop, and menu sets have fill.
+	out->sky = (night || NativeRt_LevelIsStudio(levelId)) ? 1.0f : NativeRt_EnvFloat("CTR_RT_SKY", NATIVE_RT_DAY_SKY);
 	out->warmth = SDL_clamp(NativeRt_EnvFloat("CTR_RT_WARMTH", 1.0f), 0.0f, 2.0f);
 	out->minimum = 1.0f;
 	out->bounce = 1.0f;
@@ -925,6 +982,8 @@ internal void NativeRt_SetFrameParams(s32 levelId, s32 cameraToPlayerDistance)
 	s_nativeRt.sunDir[1] = s_nativeRt.upSign * sinf(el);
 	s_nativeRt.sunDir[2] = cosf(el) * sinf(az);
 	s_nativeRt.sunEnabled = (look.shadows > 0.5f) ? 1.0f : 0.0f;
+	s_nativeRt.shadowDepth = SDL_clamp(look.depth, 0.0f, 1.0f);
+	s_nativeRt.shadowSoft = SDL_max(look.soft, 0.0f) * NATIVE_RT_SUN_DISC;
 	s_nativeRt.glow = SDL_max(look.glow, 0.0f);
 	s_nativeRt.bounceStrength = SDL_max(look.bounce, 0.0f);
 
@@ -1098,6 +1157,14 @@ void NativeRt_RecordProjection(int vertex, u32 sxy, s32 x, s32 y, s32 z)
 		if ((s_nativeRt.captureOwnerFlags & NATIVE_RT_OWNER_EMISSIVE) != 0)
 		{
 			info |= NATIVE_RT_INFO_EMISSIVE;
+		}
+		if ((s_nativeRt.captureOwnerFlags & NATIVE_RT_OWNER_MODEL) != 0)
+		{
+			info |= NATIVE_RT_INFO_MODEL;
+		}
+		if ((s_nativeRt.captureOwnerFlags & NATIVE_RT_OWNER_FACING) != 0)
+		{
+			info |= NATIVE_RT_INFO_FACING;
 		}
 	}
 
@@ -1274,8 +1341,9 @@ internal void NativeRt_WriteTexRecord(float *out, const u8 *uv, u32 tpageClut)
 	out[7] = (float)(tpageClut >> 16);
 }
 
-// Average colour of a triangle's texture area, cached by texture and UV box.
-internal void NativeRt_CachedTextureAverage(u32 tpageClut, const u8 *uv, float *out)
+// What a triangle's texture area looks like, cached by texture and UV box: a
+// slot of texAvg (average colour) and texHoles.
+internal u32 NativeRt_CachedTexture(u32 tpageClut, const u8 *uv)
 {
 	u32 u0 = 255, v0 = 255, u1 = 0, v1 = 0;
 	for (int i = 0; i < 3; i++)
@@ -1289,12 +1357,55 @@ internal void NativeRt_CachedTextureAverage(u32 tpageClut, const u8 *uv, float *
 	const u32 slot = (u32)((key * 0x9E3779B97F4A7C15ull) >> 52) & (NATIVE_RT_TEXAVG_SLOTS - 1);
 	if (s_nativeRt.texAvgKeys[slot] != key)
 	{
-		NativeRt_TextureAverage(tpageClut, uv, 3, s_nativeRt.texAvg[slot]);
+		const u8 corners[8] = {(u8)u0, (u8)v0, (u8)u1, (u8)v0, (u8)u0, (u8)v1, (u8)u1, (u8)v1};
 		s_nativeRt.texAvgKeys[slot] = key;
+		s_nativeRt.texHoles[slot] = (u8)NativeRt_TextureHasHoles(tpageClut, corners, 4);
+		NativeRt_TextureAverage(tpageClut, corners, 4, s_nativeRt.texAvg[slot]);
 	}
-	out[0] = s_nativeRt.texAvg[slot][0];
-	out[1] = s_nativeRt.texAvg[slot][1];
-	out[2] = s_nativeRt.texAvg[slot][2];
+	return slot;
+}
+
+// The triangle's bounce colour and, for see-through textures, its texture record.
+internal void NativeRt_SetTriTexture(struct NativeRtTri *tri, const u8 *uv, u32 tpageClut, const float *vertexColor, b32 casts)
+{
+	const float white[3] = {1.0f, 1.0f, 1.0f};
+	const float *texColor = white;
+	tri->tex = -1;
+	if (uv != NULL)
+	{
+		const u32 slot = NativeRt_CachedTexture(tpageClut, uv);
+		texColor = s_nativeRt.texAvg[slot];
+		if (casts && s_nativeRt.cutouts && (s_nativeRt.texHoles[slot] != 0))
+		{
+			tri->tex = s_nativeRt.texCount++;
+			NativeRt_WriteTexRecord(&s_nativeRt.texTexels[tri->tex * 8], uv, tpageClut);
+		}
+	}
+	for (int i = 0; i < 3; i++)
+	{
+		tri->color[i] = SDL_clamp(texColor[i] * vertexColor[i], 0.0f, 1.0f);
+	}
+}
+
+// Slot of an owner in the set of owners with a whole model, or its free slot.
+internal u32 *NativeRt_ModelOwnerSlot(u32 owner)
+{
+	const u32 slot = (owner * 2654435761u) >> 21;
+	for (u32 probe = 0; probe < NATIVE_RT_OWNER_SLOTS; probe++)
+	{
+		u32 *entry = &s_nativeRt.modelOwners[(slot + probe) & (NATIVE_RT_OWNER_SLOTS - 1)];
+		if ((*entry == owner) || (*entry == 0))
+		{
+			return entry;
+		}
+	}
+	return NULL;
+}
+
+internal b32 NativeRt_OwnerHasModel(u32 owner)
+{
+	const u32 *entry = NativeRt_ModelOwnerSlot(owner);
+	return (entry != NULL) && (*entry == owner);
 }
 
 u32 NativeRt_AddTriangle(const float *p0, const float *p1, const float *p2, u32 flags, u32 info, const struct NativeRtSurface *surface)
@@ -1310,7 +1421,17 @@ u32 NativeRt_AddTriangle(const float *p0, const float *p1, const float *p2, u32 
 	const float e1[3] = {p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]};
 	const float e2[3] = {p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]};
 	float n[3] = {e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]};
-	if ((n[0] * p0[0] + n[1] * p0[1] + n[2] * p0[2]) > 0.0f)
+	float away = n[0] * p0[0] + n[1] * p0[1] + n[2] * p0[2];
+	// The game picks the faces to draw by their corners rounded to pixels. Of a
+	// nearly edge-on one it may draw the front while the camera is really just
+	// behind it; that must not be lit as if seen from under the ground.
+	const float edgeOn = 0.15f;
+	if ((surface->winding != 0) &&
+	    ((away * away) < (edgeOn * edgeOn * (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) * (p0[0] * p0[0] + p0[1] * p0[1] + p0[2] * p0[2]))))
+	{
+		away = (float)surface->winding;
+	}
+	if (away > 0.0f)
 	{
 		n[0] = -n[0], n[1] = -n[1], n[2] = -n[2];
 	}
@@ -1346,24 +1467,19 @@ u32 NativeRt_AddTriangle(const float *p0, const float *p1, const float *p2, u32 
 			flags &= ~NATIVE_RT_TRI_CASTS_SHADOW;
 		}
 	}
-	const u8 *uv = surface->uv;
-	tri->tex = -1;
-	if ((uv != NULL) && s_nativeRt.cutouts && ((flags & NATIVE_RT_TRI_CASTS_SHADOW) != 0))
+	else if (((info & NATIVE_RT_INFO_MODEL) != 0) && NativeRt_OwnerHasModel(info >> NATIVE_RT_INFO_OWNER_SHIFT))
 	{
-		tri->tex = s_nativeRt.texCount++;
-		NativeRt_WriteTexRecord(&s_nativeRt.texTexels[tri->tex * 8], uv, surface->tpageClut);
+		// Likewise: the whole model casts the shadow.
+		flags &= ~NATIVE_RT_TRI_CASTS_SHADOW;
+	}
+	if (!level && ((info & NATIVE_RT_INFO_FACING) != 0))
+	{
+		flags |= NATIVE_RT_TRI_NO_SELF;
+	}
+	NativeRt_SetTriTexture(tri, surface->uv, surface->tpageClut, surface->color, (flags & NATIVE_RT_TRI_CASTS_SHADOW) != 0);
+	if (tri->tex >= 0)
+	{
 		flags |= NATIVE_RT_TRI_CUTOUT;
-	}
-
-	// Bounce colour: the texture's average modulated by the vertex colour.
-	float texColor[3] = {1.0f, 1.0f, 1.0f};
-	if (uv != NULL)
-	{
-		NativeRt_CachedTextureAverage(surface->tpageClut, uv, texColor);
-	}
-	for (int i = 0; i < 3; i++)
-	{
-		tri->color[i] = SDL_clamp(texColor[i] * surface->color[i], 0.0f, 1.0f);
 	}
 	tri->emissive = 0.0f;
 	if (level)
@@ -1587,6 +1703,257 @@ internal void NativeRt_WriteTriTexels(const struct NativeRtTri *tris, const u32 
 }
 
 //--------------------------------------------------------------------------------------------
+// Whole models
+//
+// Splitting thousands of triangles anew every frame would cost milliseconds.
+// Moving, turning and bending a model hardly changes which of its triangles are
+// neighbours, so its BVH layout is worked out once and only the boxes follow the
+// pose. A small BVH over the models ties them together.
+
+internal void NativeRt_FreeShapes(void)
+{
+	for (s32 i = 0; i < NATIVE_RT_SHAPE_CAPACITY; i++)
+	{
+		free(s_nativeRt.shapes[i].order);
+		free(s_nativeRt.shapes[i].links);
+	}
+	memset(s_nativeRt.shapes, 0, sizeof(s_nativeRt.shapes));
+}
+
+internal u32 NativeRt_Key(const void *object)
+{
+	const u32 key = ((u32)(uintptr_t)object >> 2) & 0x00ffffffu;
+	return (key != 0) ? key : 1u;
+}
+
+void NativeRt_AddModel(const void *owner, const void *shape, const struct NativeRtModelTri *tris, s32 count, u32 ownerFlags)
+{
+	if (!s_nativeRt.enabled || !s_nativeRt.allocated || (count <= 0) || (s_nativeRt.modelCount >= NATIVE_RT_MODEL_CAPACITY) ||
+	    (count > NATIVE_RT_MODEL_TRI_CAPACITY - s_nativeRt.modelTriCount))
+	{
+		return;
+	}
+	const u32 key = NativeRt_Key(owner);
+	u32 *slot = NativeRt_ModelOwnerSlot(key);
+	if ((slot == NULL) || (*slot == key))
+	{
+		return;
+	}
+	*slot = key;
+
+	struct NativeRtModel *model = &s_nativeRt.models[s_nativeRt.modelCount++];
+	model->shape = shape;
+	model->first = s_nativeRt.modelTriCount;
+	model->count = count;
+	NativeRt_BoundsReset(model->bmin, model->bmax);
+	for (s32 i = 0; i < count; i++)
+	{
+		const struct NativeRtModelTri *in = &tris[i];
+		struct NativeRtTri *tri = &s_nativeRt.modelTris[s_nativeRt.modelTriCount++];
+		// A triangle without area stays: no ray hits it, and the layout counts on it.
+		NativeRt_FillTri(tri, in->pos[0], in->pos[1], in->pos[2]);
+		NativeRt_SetTriTexture(tri, (in->tpageClut != 0) ? in->uv : NULL, in->tpageClut, in->color, true);
+		tri->owner = key;
+		tri->emissive = ((ownerFlags & NATIVE_RT_OWNER_EMISSIVE) != 0) ? 1.0f : 0.0f;
+		NativeRt_BoundsGrow(model->bmin, model->bmax, tri->bmin, tri->bmax);
+	}
+}
+
+// The BVH layout for a model of this frame; NULL when out of memory.
+internal const struct NativeRtShape *NativeRt_GetShape(const struct NativeRtModel *model)
+{
+	const u32 home = (((u32)(uintptr_t)model->shape >> 2) * 2654435761u) >> 22;
+	struct NativeRtShape *shape = &s_nativeRt.shapes[home & (NATIVE_RT_SHAPE_CAPACITY - 1)];
+	for (u32 probe = 0; probe < 32; probe++)
+	{
+		struct NativeRtShape *candidate = &s_nativeRt.shapes[(home + probe) & (NATIVE_RT_SHAPE_CAPACITY - 1)];
+		if ((candidate->key == model->shape) || (candidate->key == NULL))
+		{
+			shape = candidate;
+			break;
+		}
+	}
+	if ((shape->key == model->shape) && (shape->triCount == model->count))
+	{
+		return shape;
+	}
+
+	for (s32 i = 0; i < model->count; i++)
+	{
+		s_nativeRt.shapeIndex[i] = (u32)i;
+	}
+	struct NativeRtBvhBuild bvh = {&s_nativeRt.modelTris[model->first], s_nativeRt.shapeIndex, s_nativeRt.shapeNodes, 1, model->count * 2};
+	NativeRt_BuildNode(&bvh, 0, 0, model->count, 0);
+
+	free(shape->order);
+	free(shape->links);
+	shape->key = model->shape;
+	shape->triCount = model->count;
+	shape->nodeCount = bvh.nodeCount;
+	shape->order = (u32 *)malloc(sizeof(u32) * (size_t)model->count);
+	shape->links = (float *)malloc(sizeof(float) * 2 * (size_t)bvh.nodeCount);
+	if ((shape->order == NULL) || (shape->links == NULL))
+	{
+		free(shape->order);
+		free(shape->links);
+		memset(shape, 0, sizeof(*shape));
+		return NULL;
+	}
+	memcpy(shape->order, s_nativeRt.shapeIndex, sizeof(u32) * (size_t)model->count);
+	for (s32 i = 0; i < bvh.nodeCount; i++)
+	{
+		shape->links[i * 2 + 0] = s_nativeRt.shapeNodes[i].a;
+		shape->links[i * 2 + 1] = s_nativeRt.shapeNodes[i].b;
+	}
+	return shape;
+}
+
+// Splits the models halfway along their longest spread, down to one per leaf.
+// The leaves' nodes are filled in by the models themselves.
+internal void NativeRt_BuildModelTree(s32 nodeIndex, s32 first, s32 count, int depth)
+{
+	s32 *order = &s_nativeRt.modelOrder[first];
+	if (count == 1)
+	{
+		s_nativeRt.models[order[0]].node = nodeIndex;
+		return;
+	}
+
+	struct NativeRtNode *node = &s_nativeRt.nodes[nodeIndex];
+	float cmin[3];
+	float cmax[3];
+	NativeRt_BoundsReset(node->bmin, node->bmax);
+	NativeRt_BoundsReset(cmin, cmax);
+	for (s32 i = 0; i < count; i++)
+	{
+		const struct NativeRtModel *model = &s_nativeRt.models[order[i]];
+		NativeRt_BoundsGrow(node->bmin, node->bmax, model->bmin, model->bmax);
+		for (int k = 0; k < 3; k++)
+		{
+			const float centre = (model->bmin[k] + model->bmax[k]) * 0.5f;
+			cmin[k] = SDL_min(cmin[k], centre);
+			cmax[k] = SDL_max(cmax[k], centre);
+		}
+	}
+	int axis = 0;
+	axis = (cmax[1] - cmin[1] > cmax[axis] - cmin[axis]) ? 1 : axis;
+	axis = (cmax[2] - cmin[2] > cmax[axis] - cmin[axis]) ? 2 : axis;
+	const float middle = (cmin[axis] + cmax[axis]) * 0.5f;
+
+	s32 left = 0;
+	for (s32 i = 0; i < count; i++)
+	{
+		const struct NativeRtModel *model = &s_nativeRt.models[order[i]];
+		if ((model->bmin[axis] + model->bmax[axis]) * 0.5f < middle)
+		{
+			const s32 swap = order[i];
+			order[i] = order[left];
+			order[left++] = swap;
+		}
+	}
+	// The shader's stack holds 32 levels: no lopsided splits far down.
+	if ((left == 0) || (left == count) || (depth > 10))
+	{
+		left = count / 2;
+	}
+
+	const s32 child = s_nativeRt.nodeCount;
+	s_nativeRt.nodeCount += 2;
+	node->a = (float)child;
+	node->b = 0.0f;
+	NativeRt_BuildModelTree(child, first, left, depth + 1);
+	NativeRt_BuildModelTree(child + 1, first + left, count - left, depth + 1);
+}
+
+// Fits the model's boxes to this frame's pose and appends its nodes and
+// triangles to the frame's BVH.
+internal void NativeRt_EmitModel(const struct NativeRtModel *model)
+{
+	const struct NativeRtShape *shape = NativeRt_GetShape(model);
+	struct NativeRtNode *root = &s_nativeRt.nodes[model->node];
+	if (shape == NULL)
+	{
+		// Out of memory: an empty leaf.
+		NativeRt_BoundsReset(root->bmin, root->bmax);
+		root->a = 0.0f;
+		root->b = 1.0f;
+		return;
+	}
+
+	const struct NativeRtTri *tris = &s_nativeRt.modelTris[model->first];
+	const s32 base = s_nativeRt.nodeCount - 1;      // of every node but the root
+	for (s32 k = shape->nodeCount - 1; k >= 0; k--) // children come after their parents
+	{
+		struct NativeRtNode *node = (k == 0) ? root : &s_nativeRt.nodes[base + k];
+		const s32 a = (s32)shape->links[k * 2 + 0];
+		const s32 b = (s32)shape->links[k * 2 + 1];
+		NativeRt_BoundsReset(node->bmin, node->bmax);
+		if (b > 0)
+		{
+			for (s32 i = a; i < a + b; i++)
+			{
+				const struct NativeRtTri *tri = &tris[shape->order[i]];
+				NativeRt_BoundsGrow(node->bmin, node->bmax, tri->bmin, tri->bmax);
+			}
+			node->a = (float)(s_nativeRt.casterCount + a);
+		}
+		else
+		{
+			const struct NativeRtNode *children = &s_nativeRt.nodes[base + a];
+			NativeRt_BoundsGrow(node->bmin, node->bmax, children[0].bmin, children[0].bmax);
+			NativeRt_BoundsGrow(node->bmin, node->bmax, children[1].bmin, children[1].bmax);
+			node->a = (float)(base + a);
+		}
+		node->b = (float)b;
+	}
+	NativeRt_WriteTriTexels(tris, shape->order, model->count, &s_nativeRt.triTexels[(size_t)s_nativeRt.casterCount * 4 * NATIVE_RT_TRI_TEXELS], false);
+	s_nativeRt.nodeCount += shape->nodeCount - 1;
+	s_nativeRt.casterCount += model->count;
+}
+
+// The frame's BVH: captured casters (wheels, and whatever no model was handed
+// over for) and whole models.
+internal void NativeRt_BuildCasters(void)
+{
+	s32 count = s_nativeRt.modelCount;
+	s_nativeRt.nodeCount = 0;
+	if (s_nativeRt.casterCount > 0)
+	{
+		struct NativeRtModel *captured = &s_nativeRt.models[count++];
+		NativeRt_BoundsReset(captured->bmin, captured->bmax);
+		for (s32 i = 0; i < s_nativeRt.casterCount; i++)
+		{
+			const struct NativeRtTri *tri = &s_nativeRt.tris[s_nativeRt.casterIndex[i]];
+			NativeRt_BoundsGrow(captured->bmin, captured->bmax, tri->bmin, tri->bmax);
+		}
+	}
+	if (count == 0)
+	{
+		return;
+	}
+
+	for (s32 i = 0; i < count; i++)
+	{
+		s_nativeRt.modelOrder[i] = i;
+	}
+	s_nativeRt.nodeCount = 1;
+	NativeRt_BuildModelTree(0, 0, count, 0);
+
+	if (count > s_nativeRt.modelCount)
+	{
+		struct NativeRtBvhBuild bvh = {s_nativeRt.tris, s_nativeRt.casterIndex, s_nativeRt.nodes, s_nativeRt.nodeCount,
+		                               s_nativeRt.nodeCount + 2 * s_nativeRt.casterCount};
+		NativeRt_BuildNode(&bvh, s_nativeRt.models[s_nativeRt.modelCount].node, 0, s_nativeRt.casterCount, 0);
+		s_nativeRt.nodeCount = bvh.nodeCount;
+		NativeRt_WriteTriTexels(s_nativeRt.tris, s_nativeRt.casterIndex, s_nativeRt.casterCount, s_nativeRt.triTexels, true);
+	}
+	for (s32 i = 0; i < s_nativeRt.modelCount; i++)
+	{
+		NativeRt_EmitModel(&s_nativeRt.models[i]);
+	}
+}
+
+//--------------------------------------------------------------------------------------------
 // Static level mesh
 
 internal void NativeRt_FreeStatic(void)
@@ -1643,6 +2010,7 @@ void NativeRt_SetStaticGeometry(u32 key, const float *triVerts, const u8 *triUv,
 	NativeRt_FreeStatic();
 	st->key = key;
 	st->version++;
+	NativeRt_FreeShapes();
 	memset(s_nativeRt.texAvgKeys, 0, sizeof(s_nativeRt.texAvgKeys));
 	if ((triVerts == NULL) || (triCount <= 0))
 	{
@@ -1750,12 +2118,6 @@ internal u8 *NativeRt_OwnerSlot(u32 owner)
 	return NULL;
 }
 
-internal u32 NativeRt_Key(const void *object)
-{
-	const u32 key = ((u32)(uintptr_t)object >> 2) & 0x00ffffffu;
-	return (key != 0) ? key : 1u;
-}
-
 void NativeRt_AddLight(const float *pos, float radius, const float *color, const float *spotDir, float spotCos, const void *owner, const void *source)
 {
 	if (!s_nativeRt.enabled || (pos == NULL) || (color == NULL) || !(radius > 0.0f))
@@ -1798,6 +2160,16 @@ void NativeRt_AddLight(const float *pos, float radius, const float *color, const
 		light->dir[0] = light->dir[1] = light->dir[2] = 0.0f;
 		light->spotCos = -2.0f;
 	}
+}
+
+int NativeRt_GetSunDirection(float *out)
+{
+	if (!s_nativeRt.haveFrameParams || (s_nativeRt.sunEnabled <= 0.0f))
+	{
+		return 0;
+	}
+	memcpy(out, s_nativeRt.sunDir, sizeof(s_nativeRt.sunDir));
+	return 1;
 }
 
 // The lights nearest to any player's camera, relative to their reach.
@@ -1905,19 +2277,11 @@ int NativeRt_BuildScene(struct NativeRtScene *scene)
 	}
 
 	const struct NativeRtStatic *st = &s_nativeRt.levelMesh;
-	if ((s_nativeRt.casterCount == 0) && (!st->loaded || (st->triCount == 0)))
+	if ((s_nativeRt.casterCount == 0) && (s_nativeRt.modelCount == 0) && (!st->loaded || (st->triCount == 0)))
 	{
 		return 0;
 	}
-
-	s_nativeRt.nodeCount = 0;
-	if (s_nativeRt.casterCount > 0)
-	{
-		struct NativeRtBvhBuild bvh = {s_nativeRt.tris, s_nativeRt.casterIndex, s_nativeRt.nodes, 1, NATIVE_RT_NODE_CAPACITY};
-		NativeRt_BuildNode(&bvh, 0, 0, s_nativeRt.casterCount, 0);
-		s_nativeRt.nodeCount = bvh.nodeCount;
-		NativeRt_WriteTriTexels(s_nativeRt.tris, s_nativeRt.casterIndex, s_nativeRt.casterCount, s_nativeRt.triTexels, true);
-	}
+	NativeRt_BuildCasters();
 
 	s_nativeRt.statBuildTicks += SDL_GetPerformanceCounter() - start;
 	s_nativeRt.statTris += (u32)s_nativeRt.triCount;
@@ -1954,6 +2318,8 @@ int NativeRt_BuildScene(struct NativeRtScene *scene)
 	scene->bounceRays = bounceLevel->rays;
 	scene->night = s_nativeRt.night ? 1.0f : 0.0f;
 	memcpy(scene->sunColor, s_nativeRt.sunColor, sizeof(scene->sunColor));
+	scene->shadowDepth = s_nativeRt.shadowDepth;
+	scene->shadowSoft = s_nativeRt.shadowSoft;
 	memcpy(scene->skyColor, s_nativeRt.skyColor, sizeof(scene->skyColor));
 	memcpy(scene->groundColor, s_nativeRt.groundColor, sizeof(scene->groundColor));
 	memcpy(scene->ambientFloor, s_nativeRt.ambientFloor, sizeof(scene->ambientFloor));
@@ -2006,6 +2372,9 @@ void NativeRt_EndFrame(void)
 	s_nativeRt.triCount = 0;
 	s_nativeRt.texCount = 0;
 	s_nativeRt.lightCount = 0;
+	s_nativeRt.modelCount = 0;
+	s_nativeRt.modelTriCount = 0;
+	memset(s_nativeRt.modelOwners, 0, sizeof(s_nativeRt.modelOwners));
 	s_nativeRt.tintCount = 0;
 	s_nativeRt.tintOpen = 0;
 	NativeRt_UpdatePadColors();

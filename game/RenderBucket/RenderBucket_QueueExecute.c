@@ -5068,9 +5068,9 @@ static int RenderBucket_RunInstanceSetupCallback(struct RenderBucketDrawContext 
 // instance's draws.
 static u32 RenderBucket_RtGlow(struct Instance *inst)
 {
-	if ((inst == NULL) || (inst->model == NULL))
+	if ((inst == NULL) || (inst->model == NULL) || (inst->scale.x == 0))
 	{
-		return 0;
+		return 0; // picked up: shrunk to nothing until it comes back
 	}
 
 	const int night = NativeRt_NightActive();
@@ -5131,6 +5131,76 @@ static u32 RenderBucket_RtGlow(struct Instance *inst)
 		color[0] = 1.80f, color[1] = 0.70f, color[2] = 0.18f;
 		reach = 1.8f;
 		break;
+	case STATIC_BEAKER_RED:
+		color[0] = 1.70f, color[1] = 0.26f, color[2] = 0.22f;
+		reach = 1.3f;
+		break;
+	case STATIC_BEAKER_GREEN:
+		color[0] = 0.34f, color[1] = 1.55f, color[2] = 0.30f;
+		reach = 1.3f;
+		break;
+	case DYNAMIC_SHIELD:
+	case DYNAMIC_SHIELD_GREEN:
+	case DYNAMIC_SHIELD_DARK:
+	case DYNAMIC_HIGHLIGHT:
+	{
+		// The bubble around a kart is three instances of one thread; fired off,
+		// it flies as one of its own.
+		const struct Instance *body = (inst->thread != NULL) ? inst->thread->inst : NULL;
+		const struct Instance *tinted = inst;
+		float fullSize = 1024.0f; // the scale it is fired off with
+		if ((body != NULL) && (body->model != NULL) && (body->model->id == DYNAMIC_SHIELD_DARK))
+		{
+			const struct Shield *shield = (const struct Shield *)inst->thread->object;
+			const struct Thread *parent = inst->thread->parentThread;
+			float fade = (float)(0x1000 - (s32)(u16)body->alphaScale) / 3072.0f; // runs out from 0x400 on
+			fade = (fade < 0.0f) ? 0.0f : ((fade > 1.0f) ? 1.0f : fade);
+			strength *= fade;
+			source = inst->thread;
+			fullSize = 1792.0f; // around a kart, between its pulses
+			if ((shield != NULL) && (shield->instColor != NULL) && (shield->instColor->model != NULL))
+			{
+				tinted = shield->instColor;
+			}
+			if ((parent != NULL) && (parent->object != NULL))
+			{
+				owner = ((const struct Driver *)parent->object)->instSelf;
+			}
+		}
+		else if ((id == DYNAMIC_SHIELD_DARK) || (id == DYNAMIC_HIGHLIGHT))
+		{
+			return 0;
+		}
+		const int green = tinted->model->id == DYNAMIC_SHIELD_GREEN;
+		// It pulses, and swells when it bursts.
+		const float size = (float)tinted->scale.x / fullSize;
+		strength *= (size < 0.0f) ? 0.0f : ((size > 1.5f) ? 1.5f : size);
+		color[0] = green ? 0.40f : 0.45f;
+		color[1] = green ? 1.70f : 0.95f;
+		color[2] = green ? 0.55f : 2.10f;
+		reach = 1.7f;
+		raise = 0.15f;
+		break;
+	}
+	case STATIC_AKUBEAM:
+	case STATIC_UKABEAM:
+	{
+		// The glow around the mask that protects a kart.
+		const struct Thread *mask = inst->thread;
+		const int uka = id == STATIC_UKABEAM;
+		if ((mask != NULL) && (mask->inst != NULL) && (mask->inst->model != NULL) &&
+		    ((mask->inst->model->id == STATIC_AKUAKU) || (mask->inst->model->id == STATIC_UKAUKA)) && (mask->parentThread != NULL) &&
+		    (mask->parentThread->object != NULL))
+		{
+			owner = ((const struct Driver *)mask->parentThread->object)->instSelf;
+		}
+		color[0] = uka ? 1.60f : 1.70f;
+		color[1] = uka ? 0.40f : 1.15f;
+		color[2] = uka ? 1.10f : 0.35f;
+		reach = 1.8f;
+		raise = 0.25f;
+		break;
+	}
 	case STATIC_TURBO_EFFECT:
 	case STATIC_TURBO_EFFECT1:
 	case STATIC_TURBO_EFFECT2:
@@ -5390,6 +5460,313 @@ static int RenderBucket_PrepareDrawContext(struct RenderBucketDrawContext *ctx, 
 	return 1;
 }
 
+#if defined(CTR_NATIVE)
+// RT lighting: shadows and lights of the 3D models, whether or not they are on
+// screen. A model drawn on the PS1 loses the sides that face away; its shadow
+// must not, or it would change with every turn of the camera.
+
+#define RB_RT_MODEL_TRIS   3072     // the largest models have around a thousand
+#define RB_RT_MODEL_REACH  16000.0f // farther from every camera, a shadow is too small to see
+#define RB_RT_SCRATCH_SIZE 0x400
+
+// How an instance's flags say its polygons are drawn: index into the retail table.
+static int RenderBucket_RtPrimKind(const struct Instance *inst)
+{
+	return (int)((inst->flags >> 16) & 7);
+}
+
+// Whether the instance is something solid.
+static int RenderBucket_RtCasts(const struct Instance *inst)
+{
+	const int kind = RenderBucket_RtPrimKind(inst);
+
+	if ((kind == 1) || (kind == 7) || ((inst->flags & (SCREENSPACE_INSTANCE | DEPTH_FADE)) != 0))
+	{
+		return 0;
+	}
+	// Ghosts are see-through; anything else at 0x1000 has faded away.
+	return (kind == 6) ? (inst->alphaScale == 0) : ((u16)inst->alphaScale < 0x1000);
+}
+
+// Turned towards the camera when drawn.
+static int RenderBucket_RtFacesCamera(const struct Instance *inst, const struct ModelHeader *mh)
+{
+	return RenderBucket_NeedsCustomMatrix(inst->flags, mh);
+}
+
+// From the decoder's packed coordinates to the world.
+static void RenderBucket_RtPlaceModel(const struct Instance *inst, const struct ModelHeader *mh, const struct PushBuffer *pb, int viewDepth, float out[3][3])
+{
+	float pixelLod = 1.0f;
+	if ((inst->flags & PIXEL_LOD) != 0)
+	{
+		pixelLod = (float)((((viewDepth > 0) ? viewDepth : 0) >> 1) + 0x1000) / 4096.0f;
+	}
+	const float unit = pixelLod / (4.0f * 4096.0f * 4096.0f * 4096.0f);
+	const float scale[3] = {
+	    (float)(u16)mh->scale.x * (float)inst->scale.x * unit,
+	    (float)(u16)mh->scale.y * (float)inst->scale.y * unit,
+	    (float)(u16)mh->scale.z * (float)inst->scale.z * unit,
+	};
+	for (int row = 0; row < 3; row++)
+	{
+		for (int column = 0; column < 3; column++)
+		{
+			out[row][column] = (float)inst->matrix.m[row][column] * scale[column];
+		}
+	}
+	if (!RenderBucket_RtFacesCamera(inst, mh))
+	{
+		return;
+	}
+
+	// Such a model is flat, and drawn it follows the camera around. Its shadow
+	// follows the sun instead: it never moves, and is as wide as the thing looks.
+	float towards[3];
+	if (!NativeRt_GetSunDirection(towards))
+	{
+		towards[0] = (float)(pb->pos.x - inst->matrix.t[0]);
+		towards[2] = (float)(pb->pos.z - inst->matrix.t[2]);
+	}
+	const float length = sqrtf(towards[0] * towards[0] + towards[2] * towards[2]);
+	const float x = (length > 1e-3f) ? towards[0] / length : 0.0f;
+	const float z = (length > 1e-3f) ? towards[2] / length : -1.0f;
+	for (int column = 0; column < 3; column++)
+	{
+		// The model's axes seen from there: right, up (the PS1 view draws it a
+		// ninth taller) and away.
+		const float right = out[0][column];
+		const float up = out[1][column] * (0.625f * 1536.0f / 864.0f);
+		const float away = out[2][column];
+		out[0][column] = right * z - away * x;
+		out[1][column] = up;
+		out[2][column] = -right * x - away * z;
+	}
+}
+
+// Every solid triangle of the model in the context's pose. Returns how many.
+static s32 RenderBucket_RtDecodeModel(struct RenderBucketDrawContext *ctx, const float place[3][3], struct NativeRtModelTri *out, s32 capacity)
+{
+	static float s_world[256][3]; // the decoder's vertex slots
+	const s32 *origin = ctx->inst->matrix.t;
+	const int kind = RenderBucket_RtPrimKind(ctx->inst);
+	const u32 *pCmd = (const u32 *)ctx->idpp->ptrCommandList + 1;
+	float strip[4][3] = {{0.0f}};
+	s32 count = 0;
+
+	// The strips run as in RenderBucket_DrawFunc_Normal.
+	while ((*pCmd != 0xffffffff) && (count < capacity))
+	{
+		const u32 command = *pCmd++;
+		const u32 flags = command >> 24;
+		const u16 stackIndex = (command >> 16) & 0xff;
+
+		if ((command >> 16) == 0)
+		{
+			RenderBucket_ApplyColorOnlyCommand(ctx, command);
+			continue;
+		}
+
+		const struct RenderBucketUncompressResult decoded = RenderBucket_UncompressAnimationFrame_NextFrame(ctx, command, stackIndex);
+		if ((flags & 4) == 0)
+		{
+			const float x = (float)(s16)decoded.packed.xy;
+			const float y = (float)(s16)(decoded.packed.xy >> 16);
+			const float z = (float)(s16)decoded.packed.z;
+
+			ctx->vertexIndex++;
+			for (int i = 0; i < 3; i++)
+			{
+				s_world[stackIndex][i] = place[i][0] * x + place[i][1] * y + place[i][2] * z + (float)origin[i];
+			}
+		}
+		memmove(&strip[0], &strip[1], sizeof(strip[0]) * 3);
+		memcpy(&strip[3], &s_world[stackIndex], sizeof(strip[3]));
+		memmove(&ctx->tempColor[0], &ctx->tempColor[1], sizeof(ctx->tempColor[0]) * 3);
+		ctx->tempColor[3] = decoded.color;
+
+		if (((flags & 0x80) != 0) || (ctx->stripLength == 0))
+		{
+			ctx->primCommand = command;
+		}
+		if ((flags & 0x80) != 0)
+		{
+			ctx->stripLength = 0;
+		}
+		if ((ctx->stripLength > 2) && ((flags & 0x40) != 0))
+		{
+			memcpy(&strip[1], &strip[0], sizeof(strip[1]));
+			ctx->tempColor[1] = ctx->tempColor[0];
+		}
+		if (ctx->stripLength < 2)
+		{
+			ctx->stripLength++;
+			continue;
+		}
+
+		const u32 drawCommand = (ctx->stripLength == 2) ? ctx->primCommand : command;
+		int isValidTexture;
+		const struct TextureLayout *tex = RenderBucket_GetCommandTexture(ctx, drawCommand, &isValidTexture);
+
+		ctx->stripLength++;
+		if (isValidTexture == 0)
+		{
+			continue;
+		}
+
+		struct NativeRtModelTri *tri = &out[count];
+		float unit = 1.0f / (3.0f * 255.0f);
+		tri->tpageClut = 0;
+		if (tex != NULL)
+		{
+			const u32 blend = tex->tpage & 0x60u;
+			// See-through polygons let the light pass. Keys, relics and tokens
+			// are drawn solid with other blend bits too.
+			if ((blend == 0) || ((blend != 0x60u) && (kind != 2) && (kind != 3)))
+			{
+				continue;
+			}
+			tri->tpageClut = (u32)tex->tpage | ((u32)tex->clut << 16);
+			tri->uv[0] = tex->u0, tri->uv[1] = tex->v0;
+			tri->uv[2] = tex->u1, tri->uv[3] = tex->v1;
+			tri->uv[4] = tex->u2, tri->uv[5] = tex->v2;
+			unit = 1.0f / (3.0f * 128.0f);
+		}
+		memcpy(tri->pos, &strip[1], sizeof(tri->pos));
+		for (int c = 0; c < 3; c++)
+		{
+			const int shift = c * 8;
+			const u32 sum =
+			    (((u32)ctx->tempColor[1] >> shift) & 0xff) + (((u32)ctx->tempColor[2] >> shift) & 0xff) + (((u32)ctx->tempColor[3] >> shift) & 0xff);
+			tri->color[c] = (float)sum * unit;
+		}
+		count++;
+	}
+	return count;
+}
+
+static void RenderBucket_RtAddInstance(struct GameTracker *gGT, struct Instance *inst, u32 lodMask)
+{
+	static struct NativeRtModelTri s_tris[RB_RT_MODEL_TRIS];
+	struct RenderBucketDrawContext ctx = {0};
+	struct InstDrawPerPlayer idpp;
+	struct InstDrawPerPlayer *best = NULL;
+	struct PushBuffer *pb = NULL;
+	int viewDepth = 0;
+	float distance = RB_RT_MODEL_REACH;
+
+	if ((inst->model == NULL) || (inst->model->headers == NULL) || ((inst->flags & HIDE_MODEL) != 0) || ((inst->flags & lodMask) == 0) || (inst->scale.x == 0))
+	{
+		return;
+	}
+
+	// The player whose picture shows it, or else the one nearest to it.
+	for (int p = 0; p < gGT->numPlyrCurrGame; p++)
+	{
+		struct InstDrawPerPlayer *view = &INST_GETIDPP(inst)[p];
+		const int drawn = (view->instFlags & DRAW_SUCCESSFUL) != 0;
+
+		if (view->pushBuffer != &gGT->pushBuffer[p])
+		{
+			continue;
+		}
+		const float dx = (float)(inst->matrix.t[0] - view->pushBuffer->pos.x);
+		const float dy = (float)(inst->matrix.t[1] - view->pushBuffer->pos.y);
+		const float dz = (float)(inst->matrix.t[2] - view->pushBuffer->pos.z);
+		const float away = sqrtf(dx * dx + dy * dy + dz * dz);
+		const int bestDrawn = (best != NULL) && ((best->instFlags & DRAW_SUCCESSFUL) != 0);
+
+		if ((drawn && !bestDrawn) || ((away < distance) && (drawn == bestDrawn)))
+		{
+			const s16 *row = view->pushBuffer->matrix_ViewProj.m[2];
+
+			best = view;
+			pb = view->pushBuffer;
+			distance = away;
+			viewDepth = (int)(((float)row[0] * dx + (float)row[1] * dy + (float)row[2] * dz) / 4096.0f);
+		}
+	}
+	if (best == NULL)
+	{
+		return;
+	}
+	const u32 ownerFlags = RenderBucket_RtGlow(inst);
+	if (!RenderBucket_RtCasts(inst))
+	{
+		return;
+	}
+
+	idpp = *best;
+	if (((best->instFlags & DRAW_SUCCESSFUL) == 0) || (idpp.mh == NULL) || (idpp.ptrCurrFrame == NULL))
+	{
+		// Not drawn: the level of detail it would have, by distance when it is
+		// behind the camera.
+		struct ModelFrame *nextFrame;
+		int lodIndex;
+		int lodExhausted;
+		int lastFrame;
+
+		idpp.mh = RenderBucket_SelectModelHeader(inst, pb, &lodIndex, &lodExhausted, (viewDepth > 0) ? viewDepth : (int)distance);
+		if (idpp.mh == NULL)
+		{
+			return;
+		}
+		idpp.ptrCurrFrame = RenderBucket_GetFrame(inst, idpp.mh, &nextFrame, &idpp.ptrDeltaArray, &lastFrame);
+		idpp.ptrNextFrame = nextFrame;
+	}
+	if ((idpp.ptrCurrFrame == NULL) || (idpp.mh->ptrCommandList == 0) || (idpp.mh->ptrColors == NULL))
+	{
+		return;
+	}
+	idpp.ptrCommandList = idpp.mh->ptrCommandList;
+	idpp.ptrTexLayout = idpp.mh->ptrTexLayout;
+	idpp.ptrColorLayout = (u32)idpp.mh->ptrColors;
+
+	ctx.inst = inst;
+	ctx.idpp = &idpp;
+	ctx.pb = pb;
+	ctx.mh = idpp.mh;
+	ctx.mf = idpp.ptrCurrFrame;
+	ctx.vertData = (char *)ctx.mf + ctx.mf->vertexOffset;
+	ctx.nextVertData = (idpp.ptrNextFrame != NULL) ? (char *)idpp.ptrNextFrame + ctx.mf->vertexOffset : NULL;
+	RenderBucket_CopyScratchColorCache(&ctx);
+
+	float place[3][3];
+	RenderBucket_RtPlaceModel(inst, idpp.mh, pb, viewDepth, place);
+	const s32 count = RenderBucket_RtDecodeModel(&ctx, place, s_tris, RB_RT_MODEL_TRIS);
+	NativeRt_AddModel(inst, idpp.mh, s_tris, count, ownerFlags);
+}
+
+void RenderBucket_RtAddModels(struct GameTracker *gGT, u32 lodMask)
+{
+	u8 scratchBackup[RB_RT_SCRATCH_SIZE];
+	void *scratch = RenderBucket_Scratch();
+
+	// The decoder works in the scratchpad, where others may have left something.
+	memcpy(scratchBackup, scratch, sizeof(scratchBackup));
+	if ((gGT->cameraDC[0].visInstSrc != NULL) && (gGT->level1 != NULL) && (gGT->level1->ptrInstDefPtrArray != NULL))
+	{
+		// While the level runs these are instances from the pool, not the
+		// definitions the file stores.
+		const u8 *pool = (const u8 *)gGT->JitPools.instance.ptrPoolData;
+		const u8 *poolEnd = pool + gGT->JitPools.instance.poolSize;
+
+		for (struct Instance **link = (struct Instance **)gGT->level1->ptrInstDefPtrArray; *link != NULL; link++)
+		{
+			if (((const u8 *)*link >= pool) && ((const u8 *)*link < poolEnd))
+			{
+				RenderBucket_RtAddInstance(gGT, *link, lodMask);
+			}
+		}
+	}
+	for (struct Item *item = gGT->JitPools.instance.taken.first; item != NULL; item = item->next)
+	{
+		RenderBucket_RtAddInstance(gGT, (struct Instance *)item, lodMask);
+	}
+	memcpy(scratch, scratchBackup, sizeof(scratchBackup));
+}
+#endif
+
 void RenderBucket_Execute(void *param_1, struct PrimMem *param_2)
 {
 	struct RenderBucketEntry *entry = (struct RenderBucketEntry *)param_1;
@@ -5424,7 +5801,11 @@ void RenderBucket_Execute(void *param_1, struct PrimMem *param_2)
 			u32 rtOwnerFlags = 0;
 			if (NativeRt_IsEnabled() && (rtViewport >= 0))
 			{
-				rtOwnerFlags = RenderBucket_RtGlow(entry->inst);
+				rtOwnerFlags = RenderBucket_RtGlow(entry->inst) | NATIVE_RT_OWNER_MODEL;
+				if (RenderBucket_RtFacesCamera(entry->inst, ctx.mh))
+				{
+					rtOwnerFlags |= NATIVE_RT_OWNER_FACING;
+				}
 			}
 			NativeRt_SetCaptureOwner(rtViewport, entry->inst, rtOwnerFlags);
 			NativeRt_SetCaptureScale(RenderBucket_RtViewScale(entry->inst, ctx.idpp, ctx.pb));

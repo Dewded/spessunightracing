@@ -53,6 +53,8 @@ struct NativeRtGlTraceLocs
 	GLint sunEnabled;
 	GLint sunStatic;
 	GLint sunColor;
+	GLint shadowDepth;
+	GLint shadowSoft;
 	GLint skyColor;
 	GLint groundColor;
 	GLint up;
@@ -82,8 +84,12 @@ struct NativeRtGlState
 
 	GLuint rtVertexBuffer[MAX_NUM_VERTEX_BUFFERS];
 
-	// Direct light (rgb, depth) at the light resolution.
+	// Direct light (rgb, depth) at the light resolution with its geometry (world
+	// position, packed normal), and the same with its shadows' edges softened.
 	struct NativeRtGlTarget direct;
+	struct NativeRtGlTarget directSoft;
+	GLuint directGeoTexture;
+	GLuint directTraceFramebuffer;
 	s32 directW;
 	s32 directH;
 
@@ -120,12 +126,14 @@ struct NativeRtGlState
 
 	GLuint emptyVertexArray;
 	ShaderID directProgram;
+	ShaderID softenProgram;
 	ShaderID giProgram;
 	ShaderID atrousProgram;
 	ShaderID compositeProgram;
 
 	struct NativeRtGlTraceLocs directLocs;
 	struct NativeRtGlTraceLocs giLocs;
+	GLint sunRaysLoc;
 	GLint giRaysLoc;
 	GLint giBouncesLoc;
 	GLint giRangeLoc;
@@ -151,6 +159,7 @@ struct NativeRtGlState
 	b32 animateNoise;
 
 	// Tunables (environment overrides read once at start-up).
+	s32 sunRays;
 	s32 giRays;    // 0: as the bounce level asks
 	s32 giBounces; // 0: as the bounce level asks
 	s32 giDivisor;
@@ -193,6 +202,8 @@ global_variable struct NativeRtGlState s_rtGl = {.gbufferWrite = -1, .overlayWri
 	"	uniform float u_sunEnabled;\n"                                                                                                                        \
 	"	uniform float u_sunStatic;\n"                                                                                                                         \
 	"	uniform vec3 u_sunColor;\n"                                                                                                                           \
+	"	uniform float u_shadowDepth;\n"                                                                                                                       \
+	"	uniform float u_shadowSoft;\n"                                                                                                                        \
 	"	uniform vec3 u_skyColor;\n"                                                                                                                           \
 	"	uniform vec3 u_groundColor;\n"                                                                                                                        \
 	"	uniform vec3 u_up;\n"                                                                                                                                 \
@@ -305,14 +316,14 @@ global_variable struct NativeRtGlState s_rtGl = {.gbufferWrite = -1, .overlayWri
 	                          "		return u_dynamicCount > 0 && rtTrace(u_nodes, u_tris, u_tex, ro, rd, t, selfId, selfOwner, nearT, skipOwner, true) >= "    \
 	                          "0;\n"                                                                                                                        \
 	                          "	}\n"                                                                                                                        \
-	                          "	bool rtSunBlocked(vec3 ro, float selfId, float selfOwner, float nearT) {\n"                                                 \
-	                          "		if (u_sunStatic > 0.5) { return rtBlocked(ro, u_sunDir, 1e7, selfId, selfOwner, nearT, -1.0); }\n"                         \
+	                          "	bool rtSunBlocked(vec3 ro, vec3 dir, float selfId, float selfOwner, float nearT) {\n"                                       \
+	                          "		if (u_sunStatic > 0.5) { return rtBlocked(ro, dir, 1e7, selfId, selfOwner, nearT, -1.0); }\n"                              \
 	                          "		float t = 1e7;\n"                                                                                                          \
-	                          "		return u_dynamicCount > 0 && rtTrace(u_nodes, u_tris, u_tex, ro, u_sunDir, t, selfId, selfOwner, nearT, -1.0, true) >= "   \
-	                          "0;\n"                                                                                                                        \
+	                          "		return u_dynamicCount > 0 && rtTrace(u_nodes, u_tris, u_tex, ro, dir, t, selfId, selfOwner, nearT, -1.0, true) >= 0;\n"    \
 	                          "	}\n"                                                                                                                        \
 	                          "	// Headlights and glowing pickups: (pos, radius), (colour, owner tag), (spot direction, cos).\n"                            \
-	                          "	vec3 rtLocalLights(vec3 P, vec3 N, vec3 ro, bool shadows, float selfId, float selfOwner, float nearT) {\n"                  \
+	                          "	// jitter: where on the light the shadow ray goes, in radii.\n"                                                             \
+	                          "	vec3 rtLocalLights(vec3 P, vec3 N, vec3 ro, bool shadows, vec3 jitter, float selfId, float selfOwner, float nearT) {\n"     \
 	                          "		vec3 sum = vec3(0.0);\n"                                                                                                   \
 	                          "		for (int i = 0; i < u_lightCount; i++) {\n"                                                                                \
 	                          "			vec4 lp = u_lights[i * 3];\n"                                                                                             \
@@ -334,13 +345,39 @@ global_variable struct NativeRtGlState s_rtGl = {.gbufferWrite = -1, .overlayWri
 	                          "			float x = d2 / r2;\n"                                                                                                     \
 	                          "			// Wrapped falloff: headlight beams read on the road at grazing angles.\n"                                                \
 	                          "			vec3 c = lc.rgb * ((0.35 + 0.65 * ndl) * spot * (1.0 - x) * (1.0 - x) / (1.0 + 6.0 * x));\n"                              \
-	                          "			if (shadows && max(c.r, max(c.g, c.b)) > 0.004 && rtBlocked(ro, L, max(d - 2.0, 0.0), selfId, selfOwner, nearT, "         \
-	                          "lc.w)) { continue; }\n"                                                                                                      \
+	                          "			if (shadows && max(c.r, max(c.g, c.b)) > 0.004) {\n"                                                                      \
+	                          "				vec3 toS = lp.xyz + jitter * lp.w - ro;\n"                                                                               \
+	                          "				float ds = max(length(toS), 1e-3);\n"                                                                                    \
+	                          "				if (rtBlocked(ro, toS / ds, max(ds - 2.0, 0.0), selfId, selfOwner, nearT, lc.w)) { continue; }\n"                        \
+	                          "			}\n"                                                                                                                      \
 	                          "			sum += c;\n"                                                                                                              \
 	                          "		}\n"                                                                                                                       \
 	                          "		return sum;\n"                                                                                                             \
 	                          "	}\n"                                                                                                                        \
 	                          "	float rtNoise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }\n"                        \
+	                          "	// The full-detail track under a drawn piece of track. Far pieces are drawn with\n"                                         \
+	                          "	// less detail, over or under the mesh that casts the shadows: lit where they are\n"                                        \
+	                          "	// drawn they would lie in its shadow, and change with every switch of detail.\n"                                           \
+	                          "	bool rtSnap(inout vec3 P, inout vec3 N, float dist) {\n"                                                                    \
+	                          "		float reach = 4.25 + dist * 0.02;\n"                                                                                       \
+	                          "		vec3 hp = P; vec3 hn = N;\n"                                                                                               \
+	                          "		bool found = false;\n"                                                                                                     \
+	                          "		for (int side = 0; side < 2; side++) {\n"                                                                                  \
+	                          "			vec3 d = (side == 0) ? -N : N;\n"                                                                                         \
+	                          "			vec3 o = P - d * 0.25;\n"                                                                                                 \
+	                          "			float t = reach;\n"                                                                                                       \
+	                          "			int hit = rtTrace(u_staticNodes, u_staticTris, u_staticTex, o, d, t, -1.0, -1.0, 0.0, -1.0, false);\n"                    \
+	                          "			if (hit < 0) { continue; }\n"                                                                                             \
+	                          "			vec3 n = normalize(cross(texelFetch(u_staticTris, hit + 1).xyz, texelFetch(u_staticTris, hit + 2).xyz));\n"               \
+	                          "			float facing = dot(n, N);\n"                                                                                              \
+	                          "			if (abs(facing) < 0.6) { continue; }\n"                                                                                   \
+	                          "			reach = t; found = true;\n"                                                                                               \
+	                          "			hp = o + d * t;\n"                                                                                                        \
+	                          "			hn = (facing < 0.0) ? -n : n;\n"                                                                                          \
+	                          "		}\n"                                                                                                                       \
+	                          "		P = hp; N = hn;\n"                                                                                                         \
+	                          "		return found;\n"                                                                                                           \
+	                          "	}\n"                                                                                                                        \
 	                          "	// The receiver: world position and normal of the G-buffer texel, and the\n"                                                \
 	                          "	// ray start just off its surface.\n"                                                                                       \
 	                          "	bool rtSurface(vec4 g, out vec3 P, out vec3 N, out vec3 ro, out float selfOwner, out float nearT) {\n"                      \
@@ -351,29 +388,103 @@ global_variable struct NativeRtGlState s_rtGl = {.gbufferWrite = -1, .overlayWri
 	                          "		P = u_viewToWorld[vp] * g.xyz + u_viewPos[vp];\n"                                                                          \
 	                          "		N = nt.xyz;\n"                                                                                                             \
 	                          "		float dist = length(g.xyz);\n"                                                                                             \
-	                          "		ro = P + N * (0.5 + dist * 0.002);\n"                                                                                      \
 	                          "		selfOwner = floor(nt.w / 256.0);\n"                                                                                        \
-	                          "		nearT = 3.0 + dist * 0.006;\n"                                                                                             \
+	                          "		if (u_staticCount > 0 && mod(floor(nt.w / 64.0), 2.0) > 0.5 && rtSnap(P, N, dist)) { ro = P + N * 0.3; return true; }\n"   \
+	                          "		ro = P + N * (0.5 + dist * 0.002);\n"                                                                                      \
+	                          "		nearT = (mod(floor(nt.w / 8.0), 2.0) > 0.5) ? 1e9 : 3.0 + dist * 0.006;\n"                                                 \
 	                          "		return true;\n"                                                                                                            \
+	                          "	}\n"                                                                                                                        \
+	                          "	// Octahedral normal, 11 bits a side, packed exactly into one float.\n"                                                     \
+	                          "	float rtPackNormal(vec3 n) {\n"                                                                                             \
+	                          "		vec3 a = n / (abs(n.x) + abs(n.y) + abs(n.z));\n"                                                                          \
+	                          "		vec2 oct = (a.z >= 0.0) ? a.xy : (1.0 - abs(a.yx)) * vec2(a.x >= 0.0 ? 1.0 : -1.0, a.y >= 0.0 ? 1.0 : -1.0);\n"            \
+	                          "		vec2 q = floor((oct * 0.5 + 0.5) * 2047.0 + 0.5);\n"                                                                       \
+	                          "		return q.x * 2048.0 + q.y;\n"                                                                                              \
 	                          "	}\n"
+
+#define NATIVE_RT_GL_UNPACK_NORMAL                                                                              \
+	"	vec3 rtUnpackNormal(float code) {\n"                                                                      \
+	"		vec2 qn = vec2(floor(code / 2048.0), mod(code, 2048.0));\n"                                              \
+	"		vec2 oct = qn / 2047.0 * 2.0 - 1.0;\n"                                                                   \
+	"		vec3 n = vec3(oct, 1.0 - abs(oct.x) - abs(oct.y));\n"                                                    \
+	"		if (n.z < 0.0) { n.xy = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0); }\n" \
+	"		return normalize(n);\n"                                                                                  \
+	"	}\n"
 
 global_variable const char *s_rtDirectShader =
     NATIVE_RT_GL_FULLSCREEN_VS "#ifdef FRAGMENT\n"
-                               "	varying vec2 v_uv;\n" NATIVE_RT_GL_TRACE_COMMON "	void main() {\n"
+                               "	varying vec2 v_uv;\n" NATIVE_RT_GL_TRACE_COMMON "	uniform int u_sunRays;\n"
+                               "	out vec4 fragGbuf;\n"
+                               "	const mat4 c_order = mat4(0.0, 12.0, 3.0, 15.0, 8.0, 4.0, 11.0, 7.0, 2.0, 14.0, 1.0, 13.0, 10.0, 6.0, 9.0, 5.0);\n"
+                               "	// Shadow rays go to points all over the sun's disc, so edges soften with the\n"
+                               "	// distance to what casts them. The 16 pixels of a 4x4 block share out one set\n"
+                               "	// of points; the soften pass averages over such a block.\n"
+                               "	void main() {\n"
                                "		vec4 g = texture2D(u_gbuf, v_uv);\n"
                                "		vec3 P; vec3 N; vec3 ro; float selfOwner; float nearT;\n"
-                               "		if (!rtSurface(g, P, N, ro, selfOwner, nearT)) { fragColor = vec4(0.0); return; }\n"
+                               "		if (!rtSurface(g, P, N, ro, selfOwner, nearT)) { fragColor = vec4(0.0); fragGbuf = vec4(0.0); return; }\n"
+                               "		ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.0));\n"
+                               "		float order = c_order[cell.x][cell.y];\n"
                                "		vec3 direct = u_sunColor;\n"
                                "		if (u_sunEnabled > 0.5) {\n"
                                "			float ndl = dot(N, u_sunDir);\n"
                                "			float sun = smoothstep(-0.05, 0.3, ndl) * (0.7 + 0.3 * clamp(ndl, 0.0, 1.0));\n"
-                               "			if (sun > 0.0 && rtSunBlocked(ro, g.w, selfOwner, nearT)) { sun = 0.0; }\n"
-                               "			direct = u_sunColor * sun;\n"
+                               "			if (sun > 0.0) {\n"
+                               "				vec3 T = normalize(cross(u_sunDir, (abs(u_sunDir.y) < 0.9) ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));\n"
+                               "				vec3 B = cross(u_sunDir, T);\n"
+                               "				float open = 0.0;\n"
+                               "				for (int i = 0; i < u_sunRays; i++) {\n"
+                               "					float k = order + 16.0 * float(i);\n"
+                               "					float r = u_shadowSoft * sqrt((k + 0.5) / (16.0 * float(u_sunRays)));\n"
+                               "					float a = k * 2.3999632;\n"
+                               "					vec3 d = normalize(u_sunDir + T * (cos(a) * r) + B * (sin(a) * r));\n"
+                               "					// Off the edge of a grazed surface the ray would start into it.\n"
+                               "					if (dot(d, N) < 0.004 || !rtSunBlocked(ro, d, g.w, selfOwner, nearT)) { open += 1.0; }\n"
+                               "				}\n"
+                               "				sun *= open / float(u_sunRays);\n"
+                               "			}\n"
+                               "			direct = u_sunColor * mix(1.0 - u_shadowDepth, 1.0, sun);\n"
                                "		}\n"
-                               "		direct += rtLocalLights(P, N, ro, true, g.w, selfOwner, nearT);\n"
+                               "		float jz = 1.0 - (order + 0.5) / 8.0;\n"
+                               "		float jr = sqrt(max(0.0, 1.0 - jz * jz));\n"
+                               "		vec3 jitter = vec3(cos(order * 2.3999632) * jr, jz, sin(order * 2.3999632) * jr) * u_shadowSoft;\n"
+                               "		direct += rtLocalLights(P, N, ro, true, jitter, g.w, selfOwner, nearT);\n"
                                "		fragColor = vec4(direct, max(g.z, 1e-3));\n"
+                               "		fragGbuf = vec4(P, rtPackNormal(N));\n"
                                "	}\n"
                                "#endif\n";
+
+global_variable const char *s_rtSoftenShader = NATIVE_RT_GL_FULLSCREEN_VS
+    "#ifdef FRAGMENT\n"
+    "	uniform sampler2D u_src;\n"
+    "	uniform sampler2D u_geo;\n" NATIVE_RT_GL_UNPACK_NORMAL "	// Averages the direct light over 4x4 pixels of one surface: together they hold\n"
+    "	// every point of the sun the direct pass aims at.\n"
+    "	void main() {\n"
+    "		ivec2 p = ivec2(gl_FragCoord.xy);\n"
+    "		ivec2 size = textureSize(u_src, 0);\n"
+    "		vec4 c = texelFetch(u_src, p, 0);\n"
+    "		fragColor = c;\n"
+    "		if (c.w <= 0.0) { return; }\n"
+    "		vec4 gp = texelFetch(u_geo, p, 0);\n"
+    "		vec3 np = rtUnpackNormal(gp.w);\n"
+    "		float tolerance = 1.0 + c.w * 0.004;\n"
+    "		vec3 acc = c.rgb;\n"
+    "		float wsum = 1.0;\n"
+    "		for (int j = -2; j <= 1; j++) {\n"
+    "			for (int i = -2; i <= 1; i++) {\n"
+    "				ivec2 q = p + ivec2(i, j);\n"
+    "				if ((i == 0 && j == 0) || q.x < 0 || q.y < 0 || q.x >= size.x || q.y >= size.y) { continue; }\n"
+    "				vec4 s = texelFetch(u_src, q, 0);\n"
+    "				if (s.w <= 0.0) { continue; }\n"
+    "				vec4 gq = texelFetch(u_geo, q, 0);\n"
+    "				float w = step(abs(dot(gq.xyz - gp.xyz, np)), tolerance) * step(0.94, dot(rtUnpackNormal(gq.w), np));\n"
+    "				acc += s.rgb * w;\n"
+    "				wsum += w;\n"
+    "			}\n"
+    "		}\n"
+    "		fragColor = vec4(acc / wsum, c.w);\n"
+    "	}\n"
+    "#endif\n";
 
 global_variable const char *s_rtGiShader = NATIVE_RT_GL_FULLSCREEN_VS
     "#ifdef FRAGMENT\n"
@@ -426,10 +537,10 @@ global_variable const char *s_rtGiShader = NATIVE_RT_GL_FULLSCREEN_VS
     "				if (dot(hn, d) > 0.0) { hn = -hn; }\n"
     "				vec3 hp = o + d * t;\n"
     "				vec3 hro = hp + hn * (0.5 + t * 0.002);\n"
-    "				vec3 Lh = rtLocalLights(hp, hn, hro, false, -1.0, -1.0, 0.0);\n"
+    "				vec3 Lh = rtLocalLights(hp, hn, hro, false, vec3(0.0), -1.0, -1.0, 0.0);\n"
     "				if (u_sunEnabled > 0.5) {\n"
     "					float ndl = dot(hn, u_sunDir);\n"
-    "					if (ndl > 0.0 && !rtSunBlocked(hro, -1.0, -1.0, 0.0)) { Lh += u_sunColor * ndl; }\n"
+    "					if (ndl > 0.0 && !rtSunBlocked(hro, u_sunDir, -1.0, -1.0, 0.0)) { Lh += u_sunColor * ndl; }\n"
     "				} else {\n"
     "					Lh += u_sunColor * 0.8;\n"
     "				}\n"
@@ -449,57 +560,45 @@ global_variable const char *s_rtGiShader = NATIVE_RT_GL_FULLSCREEN_VS
     "			}\n"
     "		}\n"
     "		fragColor = vec4(sum / float(max(u_giRays, 1)), max(g.z, 1e-3));\n"
-    "		// Octahedral normal, 11 bits a side, packed exactly into one float.\n"
-    "		vec3 an = N / (abs(N.x) + abs(N.y) + abs(N.z));\n"
-    "		vec2 oct = (an.z >= 0.0) ? an.xy : (1.0 - abs(an.yx)) * vec2(an.x >= 0.0 ? 1.0 : -1.0, an.y >= 0.0 ? 1.0 : -1.0);\n"
-    "		vec2 qn = floor((oct * 0.5 + 0.5) * 2047.0 + 0.5);\n"
-    "		fragGbuf = vec4(P, qn.x * 2048.0 + qn.y);\n"
+    "		fragGbuf = vec4(P, rtPackNormal(N));\n"
     "	}\n"
     "#endif\n";
 
-global_variable const char *s_rtAtrousShader =
-    NATIVE_RT_GL_FULLSCREEN_VS "#ifdef FRAGMENT\n"
-                               "	uniform sampler2D u_src;\n"
-                               "	uniform sampler2D u_geo;\n"
-                               "	uniform int u_step;\n"
-                               "	vec3 rtUnpackNormal(float code) {\n"
-                               "		vec2 qn = vec2(floor(code / 2048.0), mod(code, 2048.0));\n"
-                               "		vec2 oct = qn / 2047.0 * 2.0 - 1.0;\n"
-                               "		vec3 n = vec3(oct, 1.0 - abs(oct.x) - abs(oct.y));\n"
-                               "		if (n.z < 0.0) { n.xy = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0); }\n"
-                               "		return normalize(n);\n"
-                               "	}\n"
-                               "	// Edge-aware a-trous wavelet pass (3x3 B-spline taps, spread by u_step):\n"
-                               "	// neighbours count when they lie on the same surface (plane distance) and\n"
-                               "	// face the same way, so bounce light smooths out without leaking across edges.\n"
-                               "	void main() {\n"
-                               "		ivec2 p = ivec2(gl_FragCoord.xy);\n"
-                               "		ivec2 size = textureSize(u_src, 0);\n"
-                               "		vec4 c = texelFetch(u_src, p, 0);\n"
-                               "		vec4 gp = texelFetch(u_geo, p, 0);\n"
-                               "		if (c.w <= 0.0) { fragColor = c; return; }\n"
-                               "		vec3 np = rtUnpackNormal(gp.w);\n"
-                               "		float tolerance = 1.0 + c.w * 0.004 * float(u_step);\n"
-                               "		vec3 acc = vec3(0.0);\n"
-                               "		float wsum = 0.0;\n"
-                               "		for (int j = -1; j <= 1; j++) {\n"
-                               "			for (int i = -1; i <= 1; i++) {\n"
-                               "				ivec2 q = clamp(p + ivec2(i, j) * u_step, ivec2(0), size - ivec2(1));\n"
-                               "				vec4 s = texelFetch(u_src, q, 0);\n"
-                               "				if (s.w <= 0.0) { continue; }\n"
-                               "				vec4 gq = texelFetch(u_geo, q, 0);\n"
-                               "				float k = ((i == 0) ? 0.5 : 0.25) * ((j == 0) ? 0.5 : 0.25);\n"
-                               "				float plane = abs(dot(gq.xyz - gp.xyz, np)) / tolerance;\n"
-                               "				float facing = max(dot(rtUnpackNormal(gq.w), np), 0.0);\n"
-                               "				facing *= facing; facing *= facing; facing *= facing;\n"
-                               "				float w = k * exp(-plane * plane) * facing;\n"
-                               "				acc += s.rgb * w;\n"
-                               "				wsum += w;\n"
-                               "			}\n"
-                               "		}\n"
-                               "		fragColor = vec4((wsum > 1e-6) ? acc / wsum : c.rgb, c.w);\n"
-                               "	}\n"
-                               "#endif\n";
+global_variable const char *s_rtAtrousShader = NATIVE_RT_GL_FULLSCREEN_VS "#ifdef FRAGMENT\n"
+                                                                          "	uniform sampler2D u_src;\n"
+                                                                          "	uniform sampler2D u_geo;\n"
+                                                                          "	uniform int u_step;\n" NATIVE_RT_GL_UNPACK_NORMAL
+                                                                          "	// Edge-aware a-trous wavelet pass (3x3 B-spline taps, spread by u_step):\n"
+                                                                          "	// neighbours count when they lie on the same surface (plane distance) and\n"
+                                                                          "	// face the same way, so bounce light smooths out without leaking across edges.\n"
+                                                                          "	void main() {\n"
+                                                                          "		ivec2 p = ivec2(gl_FragCoord.xy);\n"
+                                                                          "		ivec2 size = textureSize(u_src, 0);\n"
+                                                                          "		vec4 c = texelFetch(u_src, p, 0);\n"
+                                                                          "		vec4 gp = texelFetch(u_geo, p, 0);\n"
+                                                                          "		if (c.w <= 0.0) { fragColor = c; return; }\n"
+                                                                          "		vec3 np = rtUnpackNormal(gp.w);\n"
+                                                                          "		float tolerance = 1.0 + c.w * 0.004 * float(u_step);\n"
+                                                                          "		vec3 acc = vec3(0.0);\n"
+                                                                          "		float wsum = 0.0;\n"
+                                                                          "		for (int j = -1; j <= 1; j++) {\n"
+                                                                          "			for (int i = -1; i <= 1; i++) {\n"
+                                                                          "				ivec2 q = clamp(p + ivec2(i, j) * u_step, ivec2(0), size - ivec2(1));\n"
+                                                                          "				vec4 s = texelFetch(u_src, q, 0);\n"
+                                                                          "				if (s.w <= 0.0) { continue; }\n"
+                                                                          "				vec4 gq = texelFetch(u_geo, q, 0);\n"
+                                                                          "				float k = ((i == 0) ? 0.5 : 0.25) * ((j == 0) ? 0.5 : 0.25);\n"
+                                                                          "				float plane = abs(dot(gq.xyz - gp.xyz, np)) / tolerance;\n"
+                                                                          "				float facing = max(dot(rtUnpackNormal(gq.w), np), 0.0);\n"
+                                                                          "				facing *= facing; facing *= facing; facing *= facing;\n"
+                                                                          "				float w = k * exp(-plane * plane) * facing;\n"
+                                                                          "				acc += s.rgb * w;\n"
+                                                                          "				wsum += w;\n"
+                                                                          "			}\n"
+                                                                          "		}\n"
+                                                                          "		fragColor = vec4((wsum > 1e-6) ? acc / wsum : c.rgb, c.w);\n"
+                                                                          "	}\n"
+                                                                          "#endif\n";
 
 global_variable const char *s_rtCompositeShader = NATIVE_RT_GL_FULLSCREEN_VS
     "#ifdef FRAGMENT\n"
@@ -622,6 +721,22 @@ internal b32 NativeRtGl_InitColorTarget(struct NativeRtGlTarget *target, GLint i
 	return complete;
 }
 
+// A framebuffer that writes light and a new geometry texture; 0 if the GPU cannot.
+internal GLuint NativeRtGl_InitTraceTarget(GLuint light, GLuint *geometry)
+{
+	const GLenum both[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+	GLuint framebuffer = 0;
+	NativeRtGl_InitTexture2D(geometry, GL_RGBA32F, GL_RGBA, GL_FLOAT);
+	glGenFramebuffers(1, &framebuffer);
+	glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, light, 0);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, *geometry, 0);
+	glDrawBuffers(2, both);
+	const b32 complete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	return complete ? framebuffer : 0;
+}
+
 internal void NativeRtGl_SizeTexture(GLuint texture, s32 w, s32 h, GLint internalFormat, GLenum format, GLenum type)
 {
 	glBindTexture(GL_TEXTURE_2D, texture);
@@ -699,6 +814,8 @@ internal void NativeRtGl_InitTraceProgram(ShaderID program, struct NativeRtGlTra
 	locs->sunEnabled = glGetUniformLocation(program, "u_sunEnabled");
 	locs->sunStatic = glGetUniformLocation(program, "u_sunStatic");
 	locs->sunColor = glGetUniformLocation(program, "u_sunColor");
+	locs->shadowDepth = glGetUniformLocation(program, "u_shadowDepth");
+	locs->shadowSoft = glGetUniformLocation(program, "u_shadowSoft");
 	locs->skyColor = glGetUniformLocation(program, "u_skyColor");
 	locs->groundColor = glGetUniformLocation(program, "u_groundColor");
 	locs->up = glGetUniformLocation(program, "u_up");
@@ -717,6 +834,8 @@ internal void NativeRtGl_SetTraceUniforms(const struct NativeRtGlTraceLocs *locs
 	glUniform1f(locs->sunEnabled, scene->sunEnabled);
 	glUniform1f(locs->sunStatic, scene->sunStatic);
 	glUniform3fv(locs->sunColor, 1, scene->sunColor);
+	glUniform1f(locs->shadowDepth, scene->shadowDepth);
+	glUniform1f(locs->shadowSoft, scene->shadowSoft);
 	glUniform3fv(locs->skyColor, 1, scene->skyColor);
 	glUniform3fv(locs->groundColor, 1, scene->groundColor);
 	glUniform3fv(locs->up, 1, scene->up);
@@ -766,18 +885,13 @@ internal void NativeRtGl_Init(void)
 	ok = ok && NativeRtGl_InitColorTarget(&s_rtGl.gi[0], GL_RGBA16F, GL_RGBA, GL_FLOAT);
 	ok = ok && NativeRtGl_InitColorTarget(&s_rtGl.gi[1], GL_RGBA16F, GL_RGBA, GL_FLOAT);
 	ok = ok && NativeRtGl_InitColorTarget(&s_rtGl.composite, GL_RGBA, GL_RGBA, GL_UNSIGNED_BYTE);
-	NativeRtGl_InitTexture2D(&s_rtGl.giGeoTexture, GL_RGBA32F, GL_RGBA, GL_FLOAT);
+	ok = ok && NativeRtGl_InitColorTarget(&s_rtGl.directSoft, GL_RGBA16F, GL_RGBA, GL_FLOAT);
 	if (ok)
 	{
-		// The bounce pass writes light and geometry together.
-		const GLenum both[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
-		glGenFramebuffers(1, &s_rtGl.giTraceFramebuffer);
-		glBindFramebuffer(GL_FRAMEBUFFER, s_rtGl.giTraceFramebuffer);
-		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_rtGl.gi[0].texture, 0);
-		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, s_rtGl.giGeoTexture, 0);
-		glDrawBuffers(2, both);
-		ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
-		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		// The tracing passes write light and geometry together.
+		s_rtGl.directTraceFramebuffer = NativeRtGl_InitTraceTarget(s_rtGl.direct.texture, &s_rtGl.directGeoTexture);
+		s_rtGl.giTraceFramebuffer = NativeRtGl_InitTraceTarget(s_rtGl.gi[0].texture, &s_rtGl.giGeoTexture);
+		ok = (s_rtGl.directTraceFramebuffer != 0) && (s_rtGl.giTraceFramebuffer != 0);
 	}
 	s_rtGl.directW = s_rtGl.directH = 1;
 	s_rtGl.giW = s_rtGl.giH = 1;
@@ -795,15 +909,21 @@ internal void NativeRtGl_Init(void)
 	glGenVertexArrays(1, &s_rtGl.emptyVertexArray);
 
 	s_rtGl.directProgram = NativeRenderer_Shader_Compile(s_rtDirectShader, false);
+	s_rtGl.softenProgram = NativeRenderer_Shader_Compile(s_rtSoftenShader, false);
 	s_rtGl.giProgram = NativeRenderer_Shader_Compile(s_rtGiShader, false);
 	s_rtGl.atrousProgram = NativeRenderer_Shader_Compile(s_rtAtrousShader, false);
 	s_rtGl.compositeProgram = NativeRenderer_Shader_Compile(s_rtCompositeShader, false);
-	ok = ok && NativeRtGl_ProgramLinked(s_rtGl.directProgram) && NativeRtGl_ProgramLinked(s_rtGl.giProgram) && NativeRtGl_ProgramLinked(s_rtGl.atrousProgram) &&
-	     NativeRtGl_ProgramLinked(s_rtGl.compositeProgram);
+	ok = ok && NativeRtGl_ProgramLinked(s_rtGl.directProgram) && NativeRtGl_ProgramLinked(s_rtGl.softenProgram) && NativeRtGl_ProgramLinked(s_rtGl.giProgram) &&
+	     NativeRtGl_ProgramLinked(s_rtGl.atrousProgram) && NativeRtGl_ProgramLinked(s_rtGl.compositeProgram);
 
 	if (ok)
 	{
 		NativeRtGl_InitTraceProgram(s_rtGl.directProgram, &s_rtGl.directLocs);
+		s_rtGl.sunRaysLoc = glGetUniformLocation(s_rtGl.directProgram, "u_sunRays");
+
+		glUseProgram(s_rtGl.softenProgram);
+		NativeRtGl_SetSampler(s_rtGl.softenProgram, "u_src", NATIVE_RT_GL_UNIT_DIRECT);
+		NativeRtGl_SetSampler(s_rtGl.softenProgram, "u_geo", NATIVE_RT_GL_UNIT_GEO);
 
 		NativeRtGl_InitTraceProgram(s_rtGl.giProgram, &s_rtGl.giLocs);
 		s_rtGl.giRaysLoc = glGetUniformLocation(s_rtGl.giProgram, "u_giRays");
@@ -840,9 +960,11 @@ internal void NativeRtGl_Init(void)
 		s_previousShader = (ShaderID)-1;
 	}
 
+	// CTR_RT_SUN_RAYS shadow rays per pixel towards the sun (soft edges),
 	// CTR_RT_GI_RAYS bounce rays per bounce pixel, CTR_RT_GI_BOUNCES surfaces per
 	// ray (both normally follow the bounce level), CTR_RT_GI_DIV how much coarser
 	// the bounce pass runs than the direct pass.
+	s_rtGl.sunRays = SDL_clamp(NativeRtGl_EnvInt("CTR_RT_SUN_RAYS", 4), 1, 32);
 	s_rtGl.giRays = SDL_clamp(NativeRtGl_EnvInt("CTR_RT_GI_RAYS", 0), 0, 64);
 	s_rtGl.giBounces = SDL_clamp(NativeRtGl_EnvInt("CTR_RT_GI_BOUNCES", 0), 0, 16);
 	s_rtGl.giDivisor = SDL_clamp(NativeRtGl_EnvInt("CTR_RT_GI_DIV", 2), 1, 8);
@@ -1041,7 +1163,14 @@ internal const struct NativeRenderTarget *NativeRtGl_Composite(void)
 	const s32 directH = SDL_max(1, (targetH + divisor - 1) / divisor);
 	const s32 giW = SDL_max(1, (directW + s_rtGl.giDivisor - 1) / s_rtGl.giDivisor);
 	const s32 giH = SDL_max(1, (directH + s_rtGl.giDivisor - 1) / s_rtGl.giDivisor);
-	NativeRtGl_ResizeTexture(s_rtGl.direct.texture, &s_rtGl.directW, &s_rtGl.directH, directW, directH, GL_RGBA16F, GL_RGBA, GL_FLOAT);
+	if ((s_rtGl.directW != directW) || (s_rtGl.directH != directH))
+	{
+		NativeRtGl_SizeTexture(s_rtGl.direct.texture, directW, directH, GL_RGBA16F, GL_RGBA, GL_FLOAT);
+		NativeRtGl_SizeTexture(s_rtGl.directSoft.texture, directW, directH, GL_RGBA16F, GL_RGBA, GL_FLOAT);
+		NativeRtGl_SizeTexture(s_rtGl.directGeoTexture, directW, directH, GL_RGBA32F, GL_RGBA, GL_FLOAT);
+		s_rtGl.directW = directW;
+		s_rtGl.directH = directH;
+	}
 	if ((s_rtGl.giW != giW) || (s_rtGl.giH != giH))
 	{
 		NativeRtGl_SizeTexture(s_rtGl.gi[0].texture, giW, giH, GL_RGBA16F, GL_RGBA, GL_FLOAT);
@@ -1074,12 +1203,27 @@ internal const struct NativeRenderTarget *NativeRtGl_Composite(void)
 	const float frame = s_rtGl.animateNoise ? (float)(s_rtGl.frameIndex++ & 63u) : 0.0f;
 	const b32 night = scene.night > 0.5f;
 
-	// Direct light.
-	glBindFramebuffer(GL_FRAMEBUFFER, s_rtGl.direct.framebuffer);
+	// The write mask of draw buffer 1 is global state the G-buffer toggles.
+	glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+
+	// Direct light, then its shadows' edges.
+	const b32 soft = scene.shadowSoft > 0.0f;
+	glBindFramebuffer(GL_FRAMEBUFFER, s_rtGl.directTraceFramebuffer);
 	glViewport(0, 0, directW, directH);
 	glUseProgram(s_rtGl.directProgram);
 	NativeRtGl_SetTraceUniforms(&s_rtGl.directLocs, &scene, frame);
+	glUniform1i(s_rtGl.sunRaysLoc, soft ? s_rtGl.sunRays : 1);
 	glDrawArrays(GL_TRIANGLES, 0, 3);
+	if (soft)
+	{
+		glBindFramebuffer(GL_FRAMEBUFFER, s_rtGl.directSoft.framebuffer);
+		glUseProgram(s_rtGl.softenProgram);
+		NativeRtGl_BindTexture(NATIVE_RT_GL_UNIT_DIRECT, GL_TEXTURE_2D, s_rtGl.direct.texture);
+		NativeRtGl_BindTexture(NATIVE_RT_GL_UNIT_GEO, GL_TEXTURE_2D, s_rtGl.directGeoTexture);
+		glDrawArrays(GL_TRIANGLES, 0, 3);
+		NativeRtGl_BindTexture(NATIVE_RT_GL_UNIT_DIRECT, GL_TEXTURE_2D, 0);
+		NativeRtGl_BindTexture(NATIVE_RT_GL_UNIT_GEO, GL_TEXTURE_2D, 0);
+	}
 
 	// Bounce light, then the a-trous passes (steps 1, 2, 4, ...) ping-pong.
 	glBindFramebuffer(GL_FRAMEBUFFER, s_rtGl.giTraceFramebuffer);
@@ -1089,8 +1233,6 @@ internal const struct NativeRenderTarget *NativeRtGl_Composite(void)
 	const s32 giBounces = (s_rtGl.giBounces > 0) ? s_rtGl.giBounces : scene.bounceCount;
 	if ((giRays > 0) && (giBounces > 0))
 	{
-		// The write mask of draw buffer 1 is global state the G-buffer toggles.
-		glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 		glUseProgram(s_rtGl.giProgram);
 		NativeRtGl_SetTraceUniforms(&s_rtGl.giLocs, &scene, frame);
 		glUniform1i(s_rtGl.giRaysLoc, giRays);
@@ -1121,7 +1263,7 @@ internal const struct NativeRenderTarget *NativeRtGl_Composite(void)
 	}
 
 	// Composite.
-	NativeRtGl_BindTexture(NATIVE_RT_GL_UNIT_DIRECT, GL_TEXTURE_2D, s_rtGl.direct.texture);
+	NativeRtGl_BindTexture(NATIVE_RT_GL_UNIT_DIRECT, GL_TEXTURE_2D, soft ? s_rtGl.directSoft.texture : s_rtGl.direct.texture);
 	NativeRtGl_BindTexture(NATIVE_RT_GL_UNIT_GI, GL_TEXTURE_2D, s_rtGl.gi[giCurrent].texture);
 	glBindFramebuffer(GL_FRAMEBUFFER, s_rtGl.composite.framebuffer);
 	glViewport(0, 0, targetW, targetH);

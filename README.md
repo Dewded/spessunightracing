@@ -211,8 +211,8 @@ picture at the left and right edges, while the HUD, menus and videos keep their 
 ### Ray-traced lighting and the LIGHTING editor
 
 **PageUp** or the launcher's ray-traced lighting option turns on ray-traced light: a sun with real shadows, light that
-bounces between surfaces, and flames, rockets, explosions, portals, nitro crates and boost pads that light up what is
-around them. **NIGHT ON/OFF** in the main menu and pause menus switches to Spessu Night: moonlight and headlights.
+bounces between surfaces, and flames, rockets, explosions, portals, shields, masks, beakers, nitro crates and boost pads
+that light up what is around them. **NIGHT ON/OFF** in the main menu and pause menus switches to Spessu Night: moonlight and headlights.
 
 **LIGHTING** in the race and battle pause menus opens an editor over the paused race. On the title screen it opens with
 **SELECT** (Space on the keyboard), and the **Home** key opens it from anywhere.
@@ -230,6 +230,9 @@ around them. **NIGHT ON/OFF** in the main menu and pause menus switches to Spess
 - Every track has its own look for day and for night: where the sun or moon stands, shadows, strength of the sunlight
   and sky, warmth, how bright the shade is, bounced light and glow. **PUT SUN IN VIEW** moves the sun to where the camera
   looks. In split screen only player 1's view flies.
+- **SKY LIGHT** evens a track out: it reaches everywhere, in the sun and out of it. **SHADOW DEPTH** is how much of the
+  sunlight a shadow takes away. **SOFT EDGES** blurs shadow edges, more the farther away what casts them is; 0% is sharp
+  and the cheapest.
 - Leaving saves to `track-lighting.txt` in the game's base folder. It is a small text file: commit it to share your
   looks with everyone.
 - **LIGHT BOUNCES** (1 to 12) is the setting that costs frame rate. It is kept per PC, in `graphics-settings.txt`.

@@ -2129,6 +2129,10 @@ internal void NativeGpu_RtFinishPrimitive(int startVertex)
 		struct NativeRtSurface surface;
 		surface.uv = fromVram ? uv : NULL;
 		surface.tpageClut = s_gpuRt.tpageClut;
+		const s16 *const at0 = s_gpuRt.pendingXy[map[t + 0]];
+		const s16 *const at1 = s_gpuRt.pendingXy[map[t + 1]];
+		const s16 *const at2 = s_gpuRt.pendingXy[map[t + 2]];
+		surface.winding = ((at1[0] - at0[0]) * (at2[1] - at0[1])) - ((at2[0] - at0[0]) * (at1[1] - at0[1]));
 		// Textured polygons modulate with 128 as neutral (unless raw); the
 		// others draw the vertex colour itself. Override textures count as mid grey.
 		const bool raw = s_gpuRt.primTextured && ((polyCode & 1) != 0);

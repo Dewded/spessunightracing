@@ -1122,6 +1122,7 @@ void RenderBucket_ExecuteAllInstances(struct GameTracker *gGT)
 	if (NativeRt_IsEnabled())
 	{
 		MainFrame_RtBeginCapture(gGT, NATIVE_RT_CAPTURE_INSTANCES);
+		RenderBucket_RtAddModels(gGT, (u8)sdata->LOD[(gGT->numPlyrCurrGame - 1) | (((gGT->gameMode1 & RELIC_RACE) != 0) ? 4 : 0)]);
 	}
 #endif
 	RenderBucket_Execute(gGT->ptrRenderBucketInstance, &gGT->backBuffer->primMem);
