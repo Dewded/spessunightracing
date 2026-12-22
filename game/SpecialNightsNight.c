@@ -1,6 +1,6 @@
 #include <common.h>
 
-// Special Nights: the "SPESSU NIGHT" toggle (native builds only).
+// Special Nights: the "NIGHT ON" / "NIGHT OFF" toggle (native builds only).
 //
 // One menu row, in the main menu under SPESSU STATS and at the bottom of every
 // race and battle pause menu. Selecting it flips Spessu Night: the ray-traced
@@ -11,7 +11,8 @@
 #if defined(CTR_NATIVE)
 #include <platform/native_rt.h>
 
-// Unused "na" slot in every language file; it becomes the row label.
+// Unused "na" slot in every language file; it becomes the row label. Keep the
+// label short: the main menu box grows with its widest row and covers the logo.
 #define SN_NIGHT_LNG_ROW   LNG_NA_242
 #define SN_NIGHT_MAX_PAUSE 10
 
@@ -21,7 +22,7 @@ void SpecialNights_RefreshNightLabel(void)
 {
 	if ((GAME_LANGUAGE_STRINGS != NULL) && (GAME_LANGUAGE_STRING_COUNT > SN_NIGHT_LNG_ROW))
 	{
-		GAME_LANGUAGE_STRINGS[SN_NIGHT_LNG_ROW] = NativeRt_GetNightMode() ? "SPESSU NIGHT ON" : "SPESSU NIGHT OFF";
+		GAME_LANGUAGE_STRINGS[SN_NIGHT_LNG_ROW] = NativeRt_GetNightMode() ? "NIGHT ON" : "NIGHT OFF";
 	}
 }
 

@@ -12,30 +12,32 @@
 
 // Projection log: one per prim buffer (the game double-buffers them), so a
 // frame's polygons can still be matched while the next frame starts logging.
-#define NATIVE_RT_LOG_CAPACITY    (1 << 18)
-#define NATIVE_RT_HASH_BITS       16
-#define NATIVE_RT_HASH_SIZE       (1 << NATIVE_RT_HASH_BITS)
-#define NATIVE_RT_CHAIN_WALK_MAX  512
-#define NATIVE_RT_TRI_CAPACITY    (1 << 17)
-#define NATIVE_RT_NODE_CAPACITY   (2 * NATIVE_RT_TRI_CAPACITY)
-#define NATIVE_RT_LEAF_SIZE       4
-#define NATIVE_RT_BIN_COUNT       12
-#define NATIVE_RT_STATS_INTERVAL  600
-#define NATIVE_RT_OWNER_SLOTS     2048
-#define NATIVE_RT_TEXAVG_SLOTS    4096
-#define NATIVE_RT_LIGHT_CAPACITY  64
-#define NATIVE_RT_SKY_RANGES      16
+#define NATIVE_RT_LOG_CAPACITY          (1 << 18)
+#define NATIVE_RT_HASH_BITS             16
+#define NATIVE_RT_HASH_SIZE             (1 << NATIVE_RT_HASH_BITS)
+#define NATIVE_RT_CHAIN_WALK_MAX        512
+#define NATIVE_RT_TRI_CAPACITY          (1 << 17)
+#define NATIVE_RT_NODE_CAPACITY         (2 * NATIVE_RT_TRI_CAPACITY)
+#define NATIVE_RT_LEAF_SIZE             4
+#define NATIVE_RT_BIN_COUNT             12
+#define NATIVE_RT_STATS_INTERVAL        600
+#define NATIVE_RT_OWNER_SLOTS           2048
+#define NATIVE_RT_TEXAVG_SLOTS          4096
+#define NATIVE_RT_LIGHT_CAPACITY        128
+#define NATIVE_RT_PAD_CAPACITY          512
+#define NATIVE_RT_PAD_LIGHTS            64
+#define NATIVE_RT_TINT_RANGES           16
 
 // PushBuffer.c squashes view-space Y by 0x360/0x600 for the PS1's non-square
 // pixels. RT works in metric view space, so undo it.
-#define NATIVE_RT_VIEW_Y_UNSCALE  (1536.0f / 864.0f)
+#define NATIVE_RT_VIEW_Y_UNSCALE        (1536.0f / 864.0f)
 
 // Default sun: 35 degrees azimuth, 55 degrees above the horizon. The moon
 // (Spessu Night) sits lower, from another side.
-#define NATIVE_RT_SUN_AZIMUTH_DEG    35.0f
-#define NATIVE_RT_SUN_ELEVATION_DEG  55.0f
-#define NATIVE_RT_MOON_AZIMUTH_DEG   200.0f
-#define NATIVE_RT_MOON_ELEVATION_DEG 38.0f
+#define NATIVE_RT_SUN_AZIMUTH_DEG       35.0f
+#define NATIVE_RT_SUN_ELEVATION_DEG     55.0f
+#define NATIVE_RT_MOON_AZIMUTH_DEG      200.0f
+#define NATIVE_RT_MOON_ELEVATION_DEG    38.0f
 
 // Level quads left out of the static shadow mesh by default: flag 0x0001
 // (invisible in community level docs), 0x8000 (invisible triggers) and
@@ -43,11 +45,13 @@
 #define NATIVE_RT_LEVEL_EXCLUDE_DEFAULT 0x8201u
 
 // Log entry info: viewport in bits 0-1, level geometry in bit 2, glowing
-// owner in bit 3, owner key (instance) from bit 8.
-#define NATIVE_RT_INFO_VIEWPORT_MASK 3u
-#define NATIVE_RT_INFO_LEVEL         4u
-#define NATIVE_RT_INFO_EMISSIVE      8u
-#define NATIVE_RT_INFO_OWNER_SHIFT   8
+// owner in bit 3, drawn away from its true screen position in bit 4, owner key
+// (instance) from bit 8.
+#define NATIVE_RT_INFO_VIEWPORT_MASK    3u
+#define NATIVE_RT_INFO_LEVEL            4u
+#define NATIVE_RT_INFO_EMISSIVE         8u
+#define NATIVE_RT_INFO_CLAMPED          16u
+#define NATIVE_RT_INFO_OWNER_SHIFT      8
 
 struct NativeRtLogEntry
 {
@@ -80,7 +84,7 @@ struct NativeRtTri
 	float centroid[3];
 	u32 flags;
 	u32 owner;
-	s32 tex; // texture record, or -1
+	s32 tex;        // texture record, or -1
 	float color[3]; // what light bounces off with
 	float emissive;
 };
@@ -107,7 +111,9 @@ struct NativeRtViewport
 	u32 stamp; // frame + 1 when registered this frame
 	float viewToWorld[9];
 	float pos[3];
-	u32 gteWords[8]; // the view matrix as the track renderer loads it into the GTE
+	u32 gteWords[8];  // the view matrix as the track renderer loads it into the GTE
+	float projOfs[2]; // GTE screen offset and projection distance (H), from the last clamped vertex
+	float projDist;
 };
 
 struct NativeRtStatic
@@ -133,6 +139,18 @@ struct NativeRtLight
 	float dir[3];
 	float spotCos; // -2: all round
 	u32 ownerKey;
+	u32 sourceKey;
+};
+
+// Boost pad quads that touch, as one light.
+struct NativeRtPadLight
+{
+	float bmin[3];
+	float bmax[3];
+	float normal[3];
+	float color[3];
+	float seenColor[3]; // summed over the pad's triangles drawn this frame
+	s32 seenCount;
 };
 
 struct NativeRtState
@@ -149,6 +167,8 @@ struct NativeRtState
 	s32 captureViewport;
 	u32 captureOwner;
 	u32 captureOwnerFlags;
+	float captureScale;
+	float vertexScale[3];
 	u32 frame;
 	u32 captureFrame;
 	struct NativeRtLog *captureLog;
@@ -162,13 +182,23 @@ struct NativeRtState
 	// Frame parameters from the first capture of the frame.
 	float sunDir[3];
 	float sunEnabled;
+	float sunStatic;
 	float sunColor[3];
 	float skyColor[3];
 	float groundColor[3];
-	float aoRadius;
+	float ambientFloor[3];
+	float glow;
+	float bounceStrength;
 	float bounceRange;
 	float sceneScale;
 	b32 haveFrameParams;
+
+	// Settings.
+	s32 lookLevel; // the level the looks below were set for
+	b32 lookSet[2];
+	struct NativeRtLook looks[2]; // day, night
+	b32 bounceLevelSet;
+	s32 bounceLevel;
 
 	// Spessu Night.
 	b32 night;
@@ -176,11 +206,18 @@ struct NativeRtState
 	b32 enableWhenReady;
 	struct NativeRtLight lights[NATIVE_RT_LIGHT_CAPACITY];
 	s32 lightCount;
-	uintptr_t skyStart[NATIVE_RT_SKY_RANGES];
-	uintptr_t skyEnd[NATIVE_RT_SKY_RANGES];
-	s32 skyCount;
-	uintptr_t skyOpen;
-	float skyScale[3];
+	uintptr_t tintStart[NATIVE_RT_TINT_RANGES];
+	uintptr_t tintEnd[NATIVE_RT_TINT_RANGES];
+	s32 tintKind[NATIVE_RT_TINT_RANGES];
+	s32 tintCount;
+	uintptr_t tintOpen;
+	s32 tintOpenKind;
+
+	// Boost pads of the level.
+	struct NativeRtPad pads[NATIVE_RT_PAD_CAPACITY];
+	s32 padCount;
+	struct NativeRtPadLight padLights[NATIVE_RT_PAD_LIGHTS];
+	s32 padLightCount;
 
 	// Average texture colours of recently drawn polygons, by texture and UVs.
 	u64 texAvgKeys[NATIVE_RT_TEXAVG_SLOTS];
@@ -216,7 +253,8 @@ struct NativeRtState
 };
 
 global_variable struct NativeRtLog *s_nativeRtLogs[2];
-global_variable struct NativeRtState s_nativeRt = {.level = -1, .upSign = 1.0f, .gteMatchCache = -1};
+global_variable struct NativeRtState s_nativeRt = {
+    .level = -1, .lookLevel = -1, .upSign = 1.0f, .gteMatchCache = -1, .captureScale = 1.0f, .vertexScale = {1.0f, 1.0f, 1.0f}};
 int g_nativeRtCaptureActive;
 
 internal float NativeRt_EnvFloat(const char *name, float fallback)
@@ -340,7 +378,8 @@ void NativeRt_SetNightMode(int on)
 		g_nativeRtCaptureActive = 0;
 		s_nativeRt.windowOpen = false;
 	}
-	Platform_LogWarn("[Special Nights] Spessu Night: %s%s\n", on ? "on" : "off", (on && !s_nativeRt.enabled && !s_nativeRt.enableWhenReady) ? " (RT unavailable)" : "");
+	Platform_LogWarn("[Special Nights] Spessu Night: %s%s\n", on ? "on" : "off",
+	                 (on && !s_nativeRt.enabled && !s_nativeRt.enableWhenReady) ? " (RT unavailable)" : "");
 }
 
 int NativeRt_GetNightMode(void)
@@ -362,47 +401,121 @@ internal void NativeRt_SetColor(float *out, float r, float g, float b);
 
 void NativeRt_NightSkyScale(float *outScale)
 {
-	// Deep blue; CTR_RT_NIGHT_SKY scales it.
-	const float k = NativeRt_EnvFloat("CTR_RT_NIGHT_SKY", 1.0f);
-	NativeRt_SetColor(outScale, 0.10f * k, 0.13f * k, 0.25f * k);
+	// Deep blue; CTR_RT_NIGHT_SKY scales it, and so does the night's sky setting.
+	const float k = NativeRt_EnvFloat("CTR_RT_NIGHT_SKY", 1.0f) * (s_nativeRt.lookSet[1] ? s_nativeRt.looks[1].sky : 1.0f);
+	NativeRt_SetColor(outScale, 0.25f * k, 0.30f * k, 0.48f * k);
 }
 
-void NativeRt_BeginSky(const void *primCursor)
+void NativeRt_BeginNightTint(const void *primCursor, int kind)
 {
-	s_nativeRt.skyOpen = NativeRt_NightActive() ? (uintptr_t)primCursor : 0;
+	s_nativeRt.tintOpen = NativeRt_NightActive() ? (uintptr_t)primCursor : 0;
+	s_nativeRt.tintOpenKind = kind;
 }
 
-void NativeRt_EndSky(const void *primCursor)
+void NativeRt_EndNightTint(const void *primCursor)
 {
-	const uintptr_t start = s_nativeRt.skyOpen;
-	s_nativeRt.skyOpen = 0;
-	if ((start == 0) || ((uintptr_t)primCursor <= start) || (s_nativeRt.skyCount >= NATIVE_RT_SKY_RANGES))
+	const uintptr_t start = s_nativeRt.tintOpen;
+	s_nativeRt.tintOpen = 0;
+	if ((start == 0) || ((uintptr_t)primCursor <= start) || (s_nativeRt.tintCount >= NATIVE_RT_TINT_RANGES))
 	{
 		return;
 	}
-	if (s_nativeRt.skyCount == 0)
-	{
-		NativeRt_NightSkyScale(s_nativeRt.skyScale);
-	}
-	s_nativeRt.skyStart[s_nativeRt.skyCount] = start;
-	s_nativeRt.skyEnd[s_nativeRt.skyCount] = (uintptr_t)primCursor;
-	s_nativeRt.skyCount++;
+	s_nativeRt.tintStart[s_nativeRt.tintCount] = start;
+	s_nativeRt.tintEnd[s_nativeRt.tintCount] = (uintptr_t)primCursor;
+	s_nativeRt.tintKind[s_nativeRt.tintCount] = s_nativeRt.tintOpenKind;
+	s_nativeRt.tintCount++;
 }
 
-int NativeRt_SkyTint(const void *prim, float *outScale)
+int NativeRt_NightTint(const void *prim, int additive, float *outScale)
 {
 	const uintptr_t addr = (uintptr_t)prim;
-	for (s32 i = 0; i < s_nativeRt.skyCount; i++)
+	for (s32 i = 0; i < s_nativeRt.tintCount; i++)
 	{
-		if ((addr >= s_nativeRt.skyStart[i]) && (addr < s_nativeRt.skyEnd[i]))
+		if ((addr < s_nativeRt.tintStart[i]) || (addr >= s_nativeRt.tintEnd[i]))
 		{
-			outScale[0] = s_nativeRt.skyScale[0];
-			outScale[1] = s_nativeRt.skyScale[1];
-			outScale[2] = s_nativeRt.skyScale[2];
+			continue;
+		}
+		if (s_nativeRt.tintKind[i] == NATIVE_RT_TINT_SKY)
+		{
+			NativeRt_NightSkyScale(outScale);
 			return 1;
 		}
+		if (additive)
+		{
+			return 0;
+		}
+		NativeRt_SetColor(outScale, 0.42f, 0.47f, 0.62f);
+		return 1;
 	}
 	return 0;
+}
+
+//--------------------------------------------------------------------------------------------
+// Looks
+
+internal int NativeRt_LevelHasSun(s32 levelId);
+
+void NativeRt_DefaultLook(s32 levelId, int night, struct NativeRtLook *out)
+{
+	const float sunOverride = NativeRt_EnvFloat("CTR_RT_SUN", -1.0f);
+	out->azimuth =
+	    night ? NativeRt_EnvFloat("CTR_RT_MOON_AZIMUTH", NATIVE_RT_MOON_AZIMUTH_DEG) : NativeRt_EnvFloat("CTR_RT_SUN_AZIMUTH", NATIVE_RT_SUN_AZIMUTH_DEG);
+	out->elevation = night ? NativeRt_EnvFloat("CTR_RT_MOON_ELEVATION", NATIVE_RT_MOON_ELEVATION_DEG)
+	                       : NativeRt_EnvFloat("CTR_RT_SUN_ELEVATION", NATIVE_RT_SUN_ELEVATION_DEG);
+	out->shadows = (sunOverride >= 0.0f) ? ((sunOverride > 0.0f) ? 1.0f : 0.0f) : (float)NativeRt_LevelHasSun(levelId);
+	out->sun = night ? NativeRt_EnvFloat("CTR_RT_MOON", 1.0f) : 1.0f;
+	out->sky = 1.0f;
+	out->warmth = SDL_clamp(NativeRt_EnvFloat("CTR_RT_WARMTH", 1.0f), 0.0f, 2.0f);
+	out->minimum = 1.0f;
+	out->bounce = 1.0f;
+	out->glow = 1.0f;
+}
+
+void NativeRt_SetLook(s32 levelId, int night, const struct NativeRtLook *look)
+{
+	night = night ? 1 : 0;
+	if (s_nativeRt.lookLevel != levelId)
+	{
+		s_nativeRt.lookSet[0] = s_nativeRt.lookSet[1] = false;
+		s_nativeRt.lookLevel = levelId;
+	}
+	s_nativeRt.looks[night] = *look;
+	s_nativeRt.lookSet[night] = true;
+}
+
+void NativeRt_GetLook(s32 levelId, int night, struct NativeRtLook *out)
+{
+	night = night ? 1 : 0;
+	if ((s_nativeRt.lookLevel == levelId) && s_nativeRt.lookSet[night])
+	{
+		*out = s_nativeRt.looks[night];
+		return;
+	}
+	NativeRt_DefaultLook(levelId, night, out);
+}
+
+struct NativeRtBounceLevel
+{
+	s32 bounces;
+	s32 rays;
+};
+global_variable const struct NativeRtBounceLevel s_nativeRtBounceLevels[NATIVE_RT_BOUNCE_LEVELS] = {{1, 8},  {2, 8},  {3, 12}, {4, 16},
+                                                                                                    {6, 20}, {8, 24}, {12, 32}};
+
+void NativeRt_SetBounceLevel(int level)
+{
+	s_nativeRt.bounceLevel = SDL_clamp(level, 0, NATIVE_RT_BOUNCE_LEVELS - 1);
+	s_nativeRt.bounceLevelSet = true;
+}
+
+int NativeRt_GetBounceLevel(void)
+{
+	return s_nativeRt.bounceLevelSet ? s_nativeRt.bounceLevel : NATIVE_RT_BOUNCE_LEVEL_DEFAULT;
+}
+
+int NativeRt_BounceCount(int level)
+{
+	return s_nativeRtBounceLevels[SDL_clamp(level, 0, NATIVE_RT_BOUNCE_LEVELS - 1)].bounces;
 }
 
 void NativeRt_CycleView(void)
@@ -532,8 +645,7 @@ internal s32 NativeRt_MatchGteViewport(void)
 		words[4] &= 0xffffu;
 	}
 
-	if ((s_nativeRt.gteMatchCache >= 0) && (memcmp(words, s_nativeRt.gteMatchWords, sizeof(words)) == 0) &&
-	    NativeRt_ViewportValid(s_nativeRt.gteMatchCache))
+	if ((s_nativeRt.gteMatchCache >= 0) && (memcmp(words, s_nativeRt.gteMatchWords, sizeof(words)) == 0) && NativeRt_ViewportValid(s_nativeRt.gteMatchCache))
 	{
 		return s_nativeRt.gteMatchCache;
 	}
@@ -582,6 +694,51 @@ internal int NativeRt_LevelHasSun(s32 levelId)
 	}
 }
 
+// Menu scenes: models shown to the camera, not a place with a sun in the sky.
+internal int NativeRt_LevelIsStudio(s32 levelId)
+{
+	return (levelId == 39)     // title screen, character select and the other main menu screens
+	       || (levelId == 40); // adventure character garage
+}
+
+// Points the key light at the subject from above the camera's left shoulder.
+internal b32 NativeRt_AimStudioLight(void)
+{
+	// View space: x right, y down, z into the screen.
+	static const float s_toLight[3] = {-0.42f, -0.60f, -1.0f};
+	if (!NativeRt_ViewportValid(0))
+	{
+		return false;
+	}
+
+	const float *m = s_nativeRt.viewports[0].viewToWorld;
+	float dir[3] = {0.0f, 0.0f, 0.0f};
+	for (int axis = 0; axis < 3; axis++)
+	{
+		// The camera matrix scales its axes for the aspect ratio; keep directions only.
+		const float length = sqrtf(m[axis] * m[axis] + m[3 + axis] * m[3 + axis] + m[6 + axis] * m[6 + axis]);
+		if (length < 1e-6f)
+		{
+			return false;
+		}
+		for (int i = 0; i < 3; i++)
+		{
+			dir[i] += m[i * 3 + axis] / length * s_toLight[axis];
+		}
+	}
+
+	const float length = sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+	if (length < 1e-6f)
+	{
+		return false;
+	}
+	for (int i = 0; i < 3; i++)
+	{
+		s_nativeRt.sunDir[i] = dir[i] / length;
+	}
+	return true;
+}
+
 internal void NativeRt_SetColor(float *out, float r, float g, float b)
 {
 	out[0] = r;
@@ -589,68 +746,238 @@ internal void NativeRt_SetColor(float *out, float r, float g, float b)
 	out[2] = b;
 }
 
+//--------------------------------------------------------------------------------------------
+// Boost pads
+
+#define NATIVE_RT_PAD_MARGIN 24.0f // how far off a pad quad its picture may lie
+
+internal b32 NativeRt_PadContains(const float *bmin, const float *bmax, const float *p)
+{
+	for (int i = 0; i < 3; i++)
+	{
+		const float margin = (i == 1) ? NATIVE_RT_PAD_MARGIN : 2.0f;
+		if ((p[i] < bmin[i] - margin) || (p[i] > bmax[i] + margin))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+// The pad a point of the track lies on, or NULL.
+internal struct NativeRtPadLight *NativeRt_FindPad(const float *p)
+{
+	for (s32 l = 0; l < s_nativeRt.padLightCount; l++)
+	{
+		struct NativeRtPadLight *light = &s_nativeRt.padLights[l];
+		if (!NativeRt_PadContains(light->bmin, light->bmax, p))
+		{
+			continue;
+		}
+		for (s32 i = 0; i < s_nativeRt.padCount; i++)
+		{
+			if (NativeRt_PadContains(s_nativeRt.pads[i].bmin, s_nativeRt.pads[i].bmax, p))
+			{
+				return light;
+			}
+		}
+	}
+	return NULL;
+}
+
+void NativeRt_SetPads(const struct NativeRtPad *pads, s32 count)
+{
+	const float reach = 32.0f;     // quads this close are one pad
+	const float largest = 1100.0f; // but a light covers no more than this
+	count = SDL_min(count, NATIVE_RT_PAD_CAPACITY);
+	s_nativeRt.padCount = count;
+	s_nativeRt.padLightCount = 0;
+	for (s32 i = 0; i < count; i++)
+	{
+		s_nativeRt.pads[i] = pads[i];
+		struct NativeRtPadLight *target = NULL;
+		for (s32 l = 0; (l < s_nativeRt.padLightCount) && (target == NULL); l++)
+		{
+			struct NativeRtPadLight *light = &s_nativeRt.padLights[l];
+			b32 near = true;
+			for (int k = 0; k < 3; k++)
+			{
+				const float lo = SDL_min(light->bmin[k], pads[i].bmin[k]);
+				const float hi = SDL_max(light->bmax[k], pads[i].bmax[k]);
+				near = near && (pads[i].bmin[k] <= light->bmax[k] + reach) && (pads[i].bmax[k] >= light->bmin[k] - reach) && (hi - lo <= largest);
+			}
+			target = near ? light : NULL;
+		}
+		if (target != NULL)
+		{
+			for (int k = 0; k < 3; k++)
+			{
+				target->bmin[k] = SDL_min(target->bmin[k], pads[i].bmin[k]);
+				target->bmax[k] = SDL_max(target->bmax[k], pads[i].bmax[k]);
+				target->normal[k] += pads[i].normal[k];
+			}
+			continue;
+		}
+		if (s_nativeRt.padLightCount >= NATIVE_RT_PAD_LIGHTS)
+		{
+			continue;
+		}
+		target = &s_nativeRt.padLights[s_nativeRt.padLightCount++];
+		memset(target, 0, sizeof(*target));
+		memcpy(target->bmin, pads[i].bmin, sizeof(target->bmin));
+		memcpy(target->bmax, pads[i].bmax, sizeof(target->bmax));
+		memcpy(target->normal, pads[i].normal, sizeof(target->normal));
+		// Until the pad has been seen: orange, or light blue for super turbo pads.
+		if (pads[i].super)
+		{
+			NativeRt_SetColor(target->color, 0.35f, 0.70f, 1.0f);
+		}
+		else
+		{
+			NativeRt_SetColor(target->color, 1.0f, 0.55f, 0.16f);
+		}
+	}
+}
+
+// Frame end: pad lights follow the colour of the pads as drawn.
+internal void NativeRt_UpdatePadColors(void)
+{
+	for (s32 l = 0; l < s_nativeRt.padLightCount; l++)
+	{
+		struct NativeRtPadLight *light = &s_nativeRt.padLights[l];
+		if (light->seenCount > 0)
+		{
+			float c[3];
+			const float k = 1.0f / (float)light->seenCount;
+			const float luma = (light->seenColor[0] * 0.299f + light->seenColor[1] * 0.587f + light->seenColor[2] * 0.114f) * k;
+			float peak = 0.0f;
+			for (int i = 0; i < 3; i++)
+			{
+				c[i] = SDL_max(luma + (light->seenColor[i] * k - luma) * 2.5f, 0.0f);
+				peak = SDL_max(peak, c[i]);
+			}
+			const float low = SDL_min(c[0], SDL_min(c[1], c[2]));
+			// Grey pictures say nothing about the light: keep the colour as it is.
+			if ((peak > 0.05f) && (low < peak * 0.75f))
+			{
+				for (int i = 0; i < 3; i++)
+				{
+					light->color[i] += (c[i] / peak - light->color[i]) * 0.06f;
+				}
+			}
+		}
+		light->seenCount = 0;
+		light->seenColor[0] = light->seenColor[1] = light->seenColor[2] = 0.0f;
+	}
+}
+
+internal void NativeRt_AddPadLights(void)
+{
+	const float strength = s_nativeRt.night ? 1.5f : 0.7f;
+	for (s32 l = 0; l < s_nativeRt.padLightCount; l++)
+	{
+		const struct NativeRtPadLight *light = &s_nativeRt.padLights[l];
+		const float *n = light->normal;
+		const float length = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+		float pos[3];
+		float color[3];
+		float diagonal = 0.0f;
+		for (int i = 0; i < 3; i++)
+		{
+			const float size = light->bmax[i] - light->bmin[i];
+			diagonal += size * size;
+		}
+		diagonal = sqrtf(diagonal);
+		const float height = SDL_clamp(diagonal * 0.3f, 50.0f, 160.0f);
+		for (int i = 0; i < 3; i++)
+		{
+			const float up = (length > 1e-3f) ? n[i] / length : ((i == 1) ? s_nativeRt.upSign : 0.0f);
+			pos[i] = (light->bmin[i] + light->bmax[i]) * 0.5f + up * height;
+			color[i] = light->color[i] * strength;
+		}
+		NativeRt_AddLight(pos, SDL_clamp(diagonal * 1.4f, 420.0f, 1400.0f), color, NULL, 0.0f, NULL, light);
+	}
+}
+
 internal void NativeRt_SetFrameParams(s32 levelId, s32 cameraToPlayerDistance)
 {
 	s_nativeRt.level = levelId;
-	s_nativeRt.sceneScale = (float)cameraToPlayerDistance;
 	const b32 night = s_nativeRt.night;
 
+	// The chase camera's distance tracks kart size. Fly-bys and the free camera
+	// roam: they keep the usual scale.
+	const float distance = (float)cameraToPlayerDistance;
+	s_nativeRt.sceneScale = ((distance >= 150.0f) && (distance <= 420.0f)) ? distance : 256.0f;
+
+	struct NativeRtLook look;
+	NativeRt_GetLook(levelId, night, &look);
 	const float deg = 3.14159265f / 180.0f;
-	const float az = (night ? NativeRt_EnvFloat("CTR_RT_MOON_AZIMUTH", NATIVE_RT_MOON_AZIMUTH_DEG)
-	                        : NativeRt_EnvFloat("CTR_RT_SUN_AZIMUTH", NATIVE_RT_SUN_AZIMUTH_DEG)) * deg;
-	const float el = (night ? NativeRt_EnvFloat("CTR_RT_MOON_ELEVATION", NATIVE_RT_MOON_ELEVATION_DEG)
-	                        : NativeRt_EnvFloat("CTR_RT_SUN_ELEVATION", NATIVE_RT_SUN_ELEVATION_DEG)) * deg;
+	const float az = look.azimuth * deg;
+	const float el = SDL_clamp(look.elevation, 1.0f, 90.0f) * deg;
 	s_nativeRt.sunDir[0] = cosf(el) * cosf(az);
 	s_nativeRt.sunDir[1] = s_nativeRt.upSign * sinf(el);
 	s_nativeRt.sunDir[2] = cosf(el) * sinf(az);
+	s_nativeRt.sunEnabled = (look.shadows > 0.5f) ? 1.0f : 0.0f;
+	s_nativeRt.glow = SDL_max(look.glow, 0.0f);
+	s_nativeRt.bounceStrength = SDL_max(look.bounce, 0.0f);
 
-	float sunOverride = NativeRt_EnvFloat("CTR_RT_SUN", -1.0f);
-	s_nativeRt.sunEnabled = (sunOverride >= 0.0f) ? (sunOverride > 0.0f ? 1.0f : 0.0f) : (float)NativeRt_LevelHasSun(levelId);
+	const b32 studio = NativeRt_LevelIsStudio(levelId) && (NativeRt_EnvFloat("CTR_RT_SUN", -1.0f) < 0.0f) && NativeRt_AimStudioLight();
+	// Walls and ceilings of a menu set must not shade what it shows off.
+	s_nativeRt.sunStatic = studio ? 0.0f : 1.0f;
 
 	// Light colours. Together, full sun and open sky come to about 1.1, so a lit
 	// surface keeps its PS1 colours; warmth tints the sun warm and the sky (and
-	// with it the shadows) cool. Indoors the "sun" is a flat fill.
+	// with it the shadows) cool. Indoors the "sun" is a flat fill. The floor is
+	// the least light anything gets, so a shadow is never a black hole.
+	const float warmth = look.warmth;
 	if (night)
 	{
-		const float moon = NativeRt_EnvFloat("CTR_RT_MOON", 1.0f);
-		NativeRt_SetColor(s_nativeRt.sunColor, 0.14f * moon, 0.19f * moon, 0.32f * moon);
-		NativeRt_SetColor(s_nativeRt.skyColor, 0.040f * moon, 0.052f * moon, 0.100f * moon);
+		// Moonlit: dark enough for headlights and flames to stand out, bright
+		// enough to read the track and the karts by.
+		NativeRt_SetColor(s_nativeRt.sunColor, 0.35f - 0.01f * warmth, 0.42f, 0.60f + 0.03f * warmth);
+		NativeRt_SetColor(s_nativeRt.skyColor, 0.19f - 0.01f * warmth, 0.215f, 0.30f + 0.02f * warmth);
+		NativeRt_SetColor(s_nativeRt.ambientFloor, 0.22f - 0.01f * warmth, 0.245f, 0.32f + 0.01f * warmth);
+	}
+	else if (studio)
+	{
+		// A soft key with plenty of fill.
+		NativeRt_SetColor(s_nativeRt.sunColor, 0.50f + 0.05f * warmth, 0.50f + 0.01f * warmth, 0.50f - 0.05f * warmth);
+		NativeRt_SetColor(s_nativeRt.skyColor, 0.60f - 0.03f * warmth, 0.60f, 0.60f + 0.04f * warmth);
+		NativeRt_SetColor(s_nativeRt.ambientFloor, 0.36f, 0.36f, 0.38f);
 	}
 	else if (s_nativeRt.sunEnabled > 0.0f)
 	{
-		const float warmth = SDL_clamp(NativeRt_EnvFloat("CTR_RT_WARMTH", 1.0f), 0.0f, 2.0f);
 		NativeRt_SetColor(s_nativeRt.sunColor, 0.60f + 0.10f * warmth, 0.60f + 0.02f * warmth, 0.60f - 0.14f * warmth);
 		NativeRt_SetColor(s_nativeRt.skyColor, 0.50f - 0.08f * warmth, 0.50f - 0.02f * warmth, 0.50f + 0.10f * warmth);
+		NativeRt_SetColor(s_nativeRt.ambientFloor, 0.36f - 0.03f * warmth, 0.36f - 0.01f * warmth, 0.36f + 0.05f * warmth);
 	}
 	else
 	{
 		// Indoors: an even fill (no shadow ray) and neutral ambient; the bounce
 		// still carries colour between surfaces.
-		const float warmth = SDL_clamp(NativeRt_EnvFloat("CTR_RT_WARMTH", 1.0f), 0.0f, 2.0f);
 		NativeRt_SetColor(s_nativeRt.sunColor, 0.62f + 0.04f * warmth, 0.60f, 0.58f - 0.06f * warmth);
 		NativeRt_SetColor(s_nativeRt.skyColor, 0.48f, 0.50f, 0.52f);
+		NativeRt_SetColor(s_nativeRt.ambientFloor, 0.40f, 0.40f, 0.40f);
 	}
+	for (int i = 0; i < 3; i++)
+	{
+		s_nativeRt.sunColor[i] *= SDL_max(look.sun, 0.0f);
+		s_nativeRt.skyColor[i] *= SDL_max(look.sky, 0.0f);
+		s_nativeRt.ambientFloor[i] *= SDL_max(look.minimum, 0.0f);
+	}
+
 	// Rays that leave downwards without a hit: average ground lit by sun and sky.
 	const float sunHeight = (s_nativeRt.sunEnabled > 0.0f) ? sinf(el) : 0.6f;
 	for (int i = 0; i < 3; i++)
 	{
-		s_nativeRt.groundColor[i] = 0.3f * (s_nativeRt.sunColor[i] * sunHeight + s_nativeRt.skyColor[i]);
+		// Nothing lies below a menu scene: fill it from underneath too.
+		s_nativeRt.groundColor[i] = studio ? (0.75f * s_nativeRt.skyColor[i]) : (0.3f * (s_nativeRt.sunColor[i] * sunHeight + s_nativeRt.skyColor[i]));
 	}
 
-	// AO reach follows the chase camera distance, which tracks kart size.
-	float radius = (cameraToPlayerDistance > 0) ? (float)cameraToPlayerDistance * 0.35f : 96.0f;
-	if (radius < 24.0f)
-	{
-		radius = 24.0f;
-	}
-	if (radius > 512.0f)
-	{
-		radius = 512.0f;
-	}
-	s_nativeRt.aoRadius = NativeRt_EnvFloat("CTR_RT_AO_RADIUS", radius);
-	// Bounce rays reach further than contact shadows, to pick up walls and the ground.
-	s_nativeRt.bounceRange = NativeRt_EnvFloat("CTR_RT_GI_RANGE", SDL_clamp(s_nativeRt.aoRadius * 8.0f, 200.0f, 3000.0f));
+	// Bounce rays reach well past a kart, to pick up walls and the ground.
+	s_nativeRt.bounceRange = NativeRt_EnvFloat("CTR_RT_GI_RANGE", SDL_clamp(s_nativeRt.sceneScale * 5.0f, 800.0f, 3000.0f));
 	s_nativeRt.haveFrameParams = true;
+	NativeRt_AddPadLights();
 }
 
 void NativeRt_BeginCapture(void *primMemCursorPtr, const void *primStart, const void *primEnd, s32 levelId, s32 cameraToPlayerDistance, int kind)
@@ -689,6 +1016,8 @@ void NativeRt_BeginCapture(void *primMemCursorPtr, const void *primStart, const 
 	s_nativeRt.captureViewport = -1;
 	s_nativeRt.captureOwner = 0;
 	s_nativeRt.captureOwnerFlags = 0;
+	s_nativeRt.captureScale = 1.0f;
+	NativeRt_SetVertexScale(1.0f, 1.0f, 1.0f);
 	s_nativeRt.gteMatchCache = -1;
 	// Instance windows log nothing until NativeRt_SetCaptureOwner names the viewport.
 	g_nativeRtCaptureActive = (kind == NATIVE_RT_CAPTURE_LEVEL) ? 1 : 0;
@@ -708,10 +1037,23 @@ void NativeRt_SetCaptureOwner(int viewport, const void *owner, u32 ownerFlags)
 	}
 	s_nativeRt.captureViewport = viewport;
 	s_nativeRt.captureOwnerFlags = ownerFlags;
+	s_nativeRt.captureScale = 1.0f;
 	// Owner keys tell copies of one instance in several viewports apart.
 	const u32 key = ((u32)(uintptr_t)owner >> 2) & 0x00ffffffu;
 	s_nativeRt.captureOwner = (key != 0) ? key : 1u;
 	g_nativeRtCaptureActive = NativeRt_ViewportValid(viewport) ? 1 : 0;
+}
+
+void NativeRt_SetCaptureScale(float scale)
+{
+	s_nativeRt.captureScale = scale;
+}
+
+void NativeRt_SetVertexScale(float v0, float v1, float v2)
+{
+	s_nativeRt.vertexScale[0] = v0;
+	s_nativeRt.vertexScale[1] = v1;
+	s_nativeRt.vertexScale[2] = v2;
 }
 
 internal u32 NativeRt_Hash(u32 key)
@@ -719,7 +1061,7 @@ internal u32 NativeRt_Hash(u32 key)
 	return (key * 2654435761u) >> (32 - NATIVE_RT_HASH_BITS);
 }
 
-void NativeRt_RecordProjection(u32 sxy, s32 x, s32 y, s32 z)
+void NativeRt_RecordProjection(int vertex, u32 sxy, s32 x, s32 y, s32 z)
 {
 	struct NativeRtLog *log = s_nativeRt.captureLog;
 	if ((log == NULL) || (log->count >= NATIVE_RT_LOG_CAPACITY) || (z <= 0))
@@ -752,14 +1094,31 @@ void NativeRt_RecordProjection(u32 sxy, s32 x, s32 y, s32 z)
 		}
 	}
 
+	// Right in front of the camera the GTE's divide saturates and its screen
+	// coordinates clamp, so the corner is drawn somewhere else than it projects.
+	const float ofx = (float)C2_OFX / 65536.0f;
+	const float ofy = (float)C2_OFY / 65536.0f;
+	const float dist = (float)C2_H;
+	const float trueX = ofx + (float)x * dist / (float)z;
+	const float trueY = ofy + (float)y * dist / (float)z;
+	if ((fabsf(trueX - (float)(s16)(sxy & 0xffffu)) > 1.5f) || (fabsf(trueY - (float)(s16)(sxy >> 16)) > 1.5f))
+	{
+		struct NativeRtViewport *viewport = &s_nativeRt.viewports[info & NATIVE_RT_INFO_VIEWPORT_MASK];
+		viewport->projOfs[0] = ofx;
+		viewport->projOfs[1] = ofy;
+		viewport->projDist = dist;
+		info |= NATIVE_RT_INFO_CLAMPED;
+	}
+
+	const float scale = s_nativeRt.captureScale * s_nativeRt.vertexScale[vertex];
 	const s32 index = log->count++;
 	struct NativeRtLogEntry *entry = &log->entries[index];
 	entry->sxy = sxy;
 	entry->cursor = (u32)(uintptr_t)*s_nativeRt.cursorPtr;
 	entry->info = info;
-	entry->pos[0] = (float)x;
-	entry->pos[1] = (float)y * NATIVE_RT_VIEW_Y_UNSCALE;
-	entry->pos[2] = (float)z;
+	entry->pos[0] = (float)x * scale;
+	entry->pos[1] = (float)y * scale * NATIVE_RT_VIEW_Y_UNSCALE;
+	entry->pos[2] = (float)z * scale;
 
 	const u32 hash = NativeRt_Hash(sxy);
 	entry->next = log->heads[hash];
@@ -813,6 +1172,54 @@ int NativeRt_LookupVertex(const void *xyAddr, float *outPos, u32 *outInfo)
 	}
 
 	return 0;
+}
+
+int NativeRt_InfoIsEmissive(u32 info)
+{
+	return (info & (NATIVE_RT_INFO_EMISSIVE | NATIVE_RT_INFO_LEVEL)) == NATIVE_RT_INFO_EMISSIVE;
+}
+
+void NativeRt_TriangleAttributes(const float *const pos[3], const s16 *const xy[3], const u32 info[3], float out[3][3])
+{
+	const struct NativeRtViewport *vp = &s_nativeRt.viewports[info[0] & NATIVE_RT_INFO_VIEWPORT_MASK];
+	b32 clamped = false;
+	for (int k = 0; k < 3; k++)
+	{
+		const float *p = pos[k];
+		out[k][0] = p[0] / p[2];
+		out[k][1] = p[1] / p[2];
+		out[k][2] = 1.0f / p[2];
+		clamped = clamped || ((info[k] & NATIVE_RT_INFO_CLAMPED) != 0);
+	}
+	if (!clamped || !(vp->projDist > 0.0f))
+	{
+		return;
+	}
+
+	const float *p0 = pos[0];
+	const float e1[3] = {pos[1][0] - p0[0], pos[1][1] - p0[1], pos[1][2] - p0[2]};
+	const float e2[3] = {pos[2][0] - p0[0], pos[2][1] - p0[1], pos[2][2] - p0[2]};
+	const float n[3] = {e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]};
+	const float planeDist = n[0] * p0[0] + n[1] * p0[1] + n[2] * p0[2];
+	const float size = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+	if (!(fabsf(planeDist) > size * 1e-3f))
+	{
+		return; // edge-on: no plane to speak of
+	}
+	for (int k = 0; k < 3; k++)
+	{
+		if ((info[k] & NATIVE_RT_INFO_CLAMPED) == 0)
+		{
+			continue;
+		}
+		// The view ray through the corner as drawn, and where it meets the plane.
+		// Behind the camera 1/z comes out negative; it interpolates all the same.
+		const float dx = ((float)xy[k][0] - vp->projOfs[0]) / vp->projDist;
+		const float dy = ((float)xy[k][1] - vp->projOfs[1]) / vp->projDist * NATIVE_RT_VIEW_Y_UNSCALE;
+		out[k][0] = dx;
+		out[k][1] = dy;
+		out[k][2] = (n[0] * dx + n[1] * dy + n[2]) / planeDist;
+	}
 }
 
 internal void NativeRt_ViewToWorld(const struct NativeRtViewport *vp, const float *v, float *out)
@@ -952,6 +1359,20 @@ u32 NativeRt_AddTriangle(const float *p0, const float *p1, const float *p2, u32 
 		tri->color[i] = SDL_clamp(texColor[i] * surface->color[i], 0.0f, 1.0f);
 	}
 	tri->emissive = 0.0f;
+	if (level)
+	{
+		struct NativeRtPadLight *pad = NativeRt_FindPad(tri->centroid);
+		if (pad != NULL)
+		{
+			flags |= NATIVE_RT_TRI_EMISSIVE;
+			tri->emissive = 1.0f;
+			for (int i = 0; i < 3; i++)
+			{
+				pad->seenColor[i] += tri->color[i];
+			}
+			pad->seenCount++;
+		}
+	}
 	if ((info & NATIVE_RT_INFO_EMISSIVE) != 0)
 	{
 		flags |= NATIVE_RT_TRI_EMISSIVE;
@@ -1252,7 +1673,7 @@ void NativeRt_SetStaticGeometry(u32 key, const float *triVerts, const u8 *triUv,
 			tri->flags = NATIVE_RT_TRI_CASTS_SHADOW | NATIVE_RT_TRI_LEVEL;
 			tri->owner = 0;
 			tri->tex = -1;
-			tri->emissive = 0.0f;
+			tri->emissive = (NativeRt_FindPad(tri->centroid) != NULL) ? 1.0f : 0.0f;
 			for (int k = 0; k < 3; k++)
 			{
 				tri->color[k] = (triColor != NULL) ? SDL_clamp(triColor[i * 3 + k], 0.0f, 1.0f) : 0.4f;
@@ -1281,8 +1702,8 @@ void NativeRt_SetStaticGeometry(u32 key, const float *triVerts, const u8 *triUv,
 	st->loaded = true;
 
 	const f64 ms = (f64)(SDL_GetPerformanceCounter() - start) * 1000.0 / (f64)SDL_GetPerformanceFrequency();
-	Platform_LogWarn("[Special Nights] RT: level shadow mesh %d triangles (%d see-through), %d BVH nodes, built in %.1f ms\n", (int)count,
-	                 (int)st->texCount, (int)st->nodeCount, ms);
+	Platform_LogWarn("[Special Nights] RT: level shadow mesh %d triangles (%d see-through), %d BVH nodes, built in %.1f ms\n", (int)count, (int)st->texCount,
+	                 (int)st->nodeCount, ms);
 }
 
 //--------------------------------------------------------------------------------------------
@@ -1322,22 +1743,22 @@ internal u8 *NativeRt_OwnerSlot(u32 owner)
 	return NULL;
 }
 
-void NativeRt_AddLight(const float *pos, float radius, const float *color, const float *spotDir, float spotCos, const void *owner)
+internal u32 NativeRt_Key(const void *object)
+{
+	const u32 key = ((u32)(uintptr_t)object >> 2) & 0x00ffffffu;
+	return (key != 0) ? key : 1u;
+}
+
+void NativeRt_AddLight(const float *pos, float radius, const float *color, const float *spotDir, float spotCos, const void *owner, const void *source)
 {
 	if (!s_nativeRt.enabled || (pos == NULL) || (color == NULL) || !(radius > 0.0f))
 	{
 		return;
 	}
-	// Same key as NativeRt_SetCaptureOwner, so the owner's own model can be told apart.
-	u32 key = 0;
-	if (owner != NULL)
+	const u32 sourceKey = (source != NULL) ? NativeRt_Key(source) : 0u;
+	for (s32 i = 0; (sourceKey != 0) && (i < s_nativeRt.lightCount); i++)
 	{
-		key = ((u32)(uintptr_t)owner >> 2) & 0x00ffffffu;
-		key = (key != 0) ? key : 1u;
-	}
-	for (s32 i = 0; (key != 0) && (i < s_nativeRt.lightCount); i++)
-	{
-		if (s_nativeRt.lights[i].ownerKey == key)
+		if (s_nativeRt.lights[i].sourceKey == sourceKey)
 		{
 			return;
 		}
@@ -1348,9 +1769,14 @@ void NativeRt_AddLight(const float *pos, float radius, const float *color, const
 	}
 	struct NativeRtLight *light = &s_nativeRt.lights[s_nativeRt.lightCount++];
 	memcpy(light->pos, pos, sizeof(light->pos));
-	memcpy(light->color, color, sizeof(light->color));
+	for (int i = 0; i < 3; i++)
+	{
+		light->color[i] = color[i] * s_nativeRt.glow;
+	}
 	light->radius = radius;
-	light->ownerKey = key;
+	// Same key as NativeRt_SetCaptureOwner, so the owner's own model can be told apart.
+	light->ownerKey = (owner != NULL) ? NativeRt_Key(owner) : 0u;
+	light->sourceKey = sourceKey;
 	if (spotDir != NULL)
 	{
 		const float len = sqrtf(spotDir[0] * spotDir[0] + spotDir[1] * spotDir[1] + spotDir[2] * spotDir[2]);
@@ -1513,12 +1939,17 @@ int NativeRt_BuildScene(struct NativeRtScene *scene)
 	scene->sunDir[1] = s_nativeRt.sunDir[1];
 	scene->sunDir[2] = s_nativeRt.sunDir[2];
 	scene->sunEnabled = s_nativeRt.sunEnabled;
-	scene->aoRadius = s_nativeRt.aoRadius;
+	scene->sunStatic = s_nativeRt.sunStatic;
 	scene->bounceRange = s_nativeRt.bounceRange;
+	scene->bounceStrength = s_nativeRt.bounceStrength;
+	const struct NativeRtBounceLevel *bounceLevel = &s_nativeRtBounceLevels[NativeRt_GetBounceLevel()];
+	scene->bounceCount = bounceLevel->bounces;
+	scene->bounceRays = bounceLevel->rays;
 	scene->night = s_nativeRt.night ? 1.0f : 0.0f;
 	memcpy(scene->sunColor, s_nativeRt.sunColor, sizeof(scene->sunColor));
 	memcpy(scene->skyColor, s_nativeRt.skyColor, sizeof(scene->skyColor));
 	memcpy(scene->groundColor, s_nativeRt.groundColor, sizeof(scene->groundColor));
+	memcpy(scene->ambientFloor, s_nativeRt.ambientFloor, sizeof(scene->ambientFloor));
 	scene->up[0] = 0.0f;
 	scene->up[1] = s_nativeRt.upSign;
 	scene->up[2] = 0.0f;
@@ -1549,9 +1980,10 @@ void NativeRt_ReportStats(int pixelsLit)
 	const f64 buildMs = (f64)s_nativeRt.statBuildTicks * 1000.0 / (f64)SDL_GetPerformanceFrequency() / frames;
 	const f64 hitRate = (s_nativeRt.statLookups > 0) ? 100.0 * (f64)s_nativeRt.statHits / (f64)s_nativeRt.statLookups : 0.0;
 	Platform_LogWarn("[Special Nights] RT: %.0f tris/frame (%.0f dynamic casters, %d level), %.0f projections/frame, vertex match %.1f%%, BVH build "
-	                 "%.2f ms, sun %s, AO radius %.0f\n",
+	                 "%.2f ms, sun %s, %d bounces\n",
 	                 (f64)s_nativeRt.statTris / frames, (f64)s_nativeRt.statCasters / frames, (int)s_nativeRt.levelMesh.triCount,
-	                 (f64)s_nativeRt.statLogEntries / frames, hitRate, buildMs, s_nativeRt.sunEnabled > 0.0f ? "on" : "off", (f64)s_nativeRt.aoRadius);
+	                 (f64)s_nativeRt.statLogEntries / frames, hitRate, buildMs, s_nativeRt.sunEnabled > 0.0f ? "on" : "off",
+	                 NativeRt_BounceCount(NativeRt_GetBounceLevel()));
 
 	s_nativeRt.statsFrames = 0;
 	s_nativeRt.statLookups = 0;
@@ -1567,8 +1999,9 @@ void NativeRt_EndFrame(void)
 	s_nativeRt.triCount = 0;
 	s_nativeRt.texCount = 0;
 	s_nativeRt.lightCount = 0;
-	s_nativeRt.skyCount = 0;
-	s_nativeRt.skyOpen = 0;
+	s_nativeRt.tintCount = 0;
+	s_nativeRt.tintOpen = 0;
+	NativeRt_UpdatePadColors();
 	if ((s_nativeRt.frame % 600u) == 599u)
 	{
 		// VRAM changes now and then (menus, animated textures): refresh colours.

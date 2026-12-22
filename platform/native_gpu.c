@@ -85,6 +85,7 @@ typedef struct
 	bool psxTextureOutputSTP;
 	bool psxDrawMaskSet;
 	bool rtHas3D;
+	bool framebufferFeedback;
 
 	u16 startVertex;
 	u16 numVerts;
@@ -122,6 +123,8 @@ typedef struct
 {
 	float vertex[MAX_VERTEX_BUFFER_SIZE + NATIVE_GPU_VERTEX_SLACK][4];
 	float pending[4][3];
+	s16 pendingXy[4][2];
+	u32 pendingInfo[4];
 	u32 primFlags;
 	u32 primInfo;
 	u8 uv[4][2];
@@ -945,7 +948,7 @@ internal void AddSplit(bool semiTrans, bool textured, bool framebufferFeedback)
 	    curSplit->psxTextureOutputSTP == psxTextureOutputSTP && curSplit->psxDrawMaskSet == s_gpu.psxDrawMaskSet &&
 	    curSplit->drawenv.clip.x == activeDrawEnv.clip.x && curSplit->drawenv.clip.y == activeDrawEnv.clip.y &&
 	    curSplit->drawenv.clip.w == activeDrawEnv.clip.w && curSplit->drawenv.clip.h == activeDrawEnv.clip.h && curSplit->drawenv.dfe == activeDrawEnv.dfe &&
-	    curSplit->debugText == s_gpu.currentSplitDebugText && curSplit->rtHas3D == s_gpuRt.primHas3D)
+	    curSplit->debugText == s_gpu.currentSplitDebugText && curSplit->rtHas3D == s_gpuRt.primHas3D && curSplit->framebufferFeedback == framebufferFeedback)
 	{
 		return;
 	}
@@ -967,6 +970,7 @@ internal void AddSplit(bool semiTrans, bool textured, bool framebufferFeedback)
 	split->psxTextureOutputSTP = psxTextureOutputSTP;
 	split->psxDrawMaskSet = s_gpu.psxDrawMaskSet;
 	split->rtHas3D = s_gpuRt.primHas3D;
+	split->framebufferFeedback = framebufferFeedback;
 	split->drawenv = activeDrawEnv;
 	split->dispenv = activeDispEnv;
 	split->debugText = s_gpu.currentSplitDebugText;
@@ -1017,9 +1021,12 @@ void DrawSplit(const GPUDrawSplit *split)
 	NativeRenderer_SetProjection(&split->drawenv.clip, &split->dispenv, !drawOnScreen);
 
 	// RT G-buffer: 3D polygons record their surface; opaque 2D draws clear it
-	// (HUD, sprites); blended 2D draws (smoke, glows) leave it alone.
+	// (HUD, sprites); blended 2D draws (smoke, glows) leave it alone and go to
+	// the overlay, which stays unlit. Heat shimmer moves pixels of the unlit
+	// picture around: they are lit like what they cover.
 	const bool splitBlended = (split->blendMode != BM_NONE) || split->psxTexturedSemiTrans;
-	NativeRenderer_RtSetGbufferWrite(drawOnScreen && (split->rtHas3D || !splitBlended));
+	const bool rtWrites = drawOnScreen && !split->framebufferFeedback;
+	NativeRenderer_RtSetWrites(rtWrites && (split->rtHas3D || !splitBlended), rtWrites);
 
 	if (split->psxTexturedSemiTrans)
 	{
@@ -1044,7 +1051,7 @@ void DrawSplit(const GPUDrawSplit *split)
 		NativeRenderer_DrawTriangles(split->startVertex, split->numVerts / 3);
 	}
 
-	NativeRenderer_RtSetGbufferWrite(false);
+	NativeRenderer_RtSetWrites(false, false);
 
 	if (split->debugText)
 	{
@@ -2056,9 +2063,11 @@ internal void NativeGpu_RtPreparePrimitive(P_TAG *polyTag)
 		break;
 	}
 
-	u32 info[4];
+	u32 *info = s_gpuRt.pendingInfo;
 	for (int i = 0; i < vertexCount; i++)
 	{
+		s_gpuRt.pendingXy[i][0] = xy[i][0];
+		s_gpuRt.pendingXy[i][1] = xy[i][1];
 		if (!NativeRt_LookupVertex(xy[i], s_gpuRt.pending[i], &info[i]))
 		{
 			return;
@@ -2068,6 +2077,11 @@ internal void NativeGpu_RtPreparePrimitive(P_TAG *polyTag)
 		{
 			return;
 		}
+	}
+	if (((code & 2) != 0) && NativeRt_InfoIsEmissive(info[0]))
+	{
+		// Flames, blasts and beams are light, not a surface: overlay.
+		return;
 	}
 	s_gpuRt.primInfo = info[0];
 
@@ -2129,23 +2143,18 @@ internal void NativeGpu_RtFinishPrimitive(int startVertex)
 			}
 		}
 		const u32 id = NativeRt_AddTriangle(p0, p1, p2, s_gpuRt.primFlags, s_gpuRt.primInfo, &surface);
+		float attributes[3][3] = {{0.0f}};
+		if (id != 0)
+		{
+			const float *const corners[3] = {p0, p1, p2};
+			const s16 *const xy[3] = {s_gpuRt.pendingXy[map[t + 0]], s_gpuRt.pendingXy[map[t + 1]], s_gpuRt.pendingXy[map[t + 2]]};
+			const u32 info[3] = {s_gpuRt.pendingInfo[map[t + 0]], s_gpuRt.pendingInfo[map[t + 1]], s_gpuRt.pendingInfo[map[t + 2]]};
+			NativeRt_TriangleAttributes(corners, xy, info, attributes);
+		}
 		for (int k = 0; k < 3; k++)
 		{
-			const float *p = s_gpuRt.pending[map[t + k]];
-			if (id != 0)
-			{
-				out[t + k][0] = p[0] / p[2];
-				out[t + k][1] = p[1] / p[2];
-				out[t + k][2] = 1.0f / p[2];
-				out[t + k][3] = (float)id;
-			}
-			else
-			{
-				out[t + k][0] = 0.0f;
-				out[t + k][1] = 0.0f;
-				out[t + k][2] = 0.0f;
-				out[t + k][3] = 0.0f;
-			}
+			memcpy(out[t + k], attributes[k], sizeof(attributes[k]));
+			out[t + k][3] = (float)id;
 		}
 	}
 
@@ -2154,7 +2163,31 @@ internal void NativeGpu_RtFinishPrimitive(int startVertex)
 
 internal int NativeGpu_ParsePrimitiveRaw(P_TAG *polyTag);
 
-// Spessu Night sky: scale the colours of a primitive in place before it is
+// Whether a polygon adds its colour to the picture (blend mode 1 or 3).
+internal bool NativeGpu_IsAdditive(const P_TAG *polyTag)
+{
+	u16 tpage;
+	switch (polyTag->code & 0xFE)
+	{
+	case 0x26:
+		tpage = ((const POLY_FT3 *)polyTag)->tpage;
+		break;
+	case 0x2E:
+		tpage = ((const POLY_FT4 *)polyTag)->tpage;
+		break;
+	case 0x36:
+		tpage = ((const POLY_GT3 *)polyTag)->tpage;
+		break;
+	case 0x3E:
+		tpage = ((const POLY_GT4 *)polyTag)->tpage;
+		break;
+	default:
+		return false;
+	}
+	return ((tpage >> 5) & 1) != 0;
+}
+
+// Spessu Night: scale the colours of a primitive in place before it is
 // parsed (polygons, tiles, sprites and fills keep r g b at these offsets).
 internal void NativeGpu_TintPrimitive(P_TAG *polyTag, const float *scale)
 {
@@ -2198,10 +2231,10 @@ int ParsePrimitive(P_TAG *polyTag)
 	}
 	else
 	{
-		float skyScale[3];
-		if (NativeRt_SkyTint(polyTag, skyScale))
+		float nightScale[3];
+		if (NativeRt_NightTint(polyTag, NativeGpu_IsAdditive(polyTag), nightScale))
 		{
-			NativeGpu_TintPrimitive(polyTag, skyScale);
+			NativeGpu_TintPrimitive(polyTag, nightScale);
 		}
 		NativeGpu_RtPreparePrimitive(polyTag);
 		primLength = NativeGpu_ParsePrimitiveRaw(polyTag);

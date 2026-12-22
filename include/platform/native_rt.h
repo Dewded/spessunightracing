@@ -7,8 +7,10 @@
 // default; PageUp toggles it, PageDown cycles debug views, --rt starts with it
 // on. The PS1 raster output (snapped vertices, affine textures, dithering) is
 // untouched; RT relights it with a warm sun and its shadows, cool sky light,
-// and one bounce of coloured light off nearby surfaces. Spessu Night mode
-// swaps the sun for the moon and adds kart headlights and glowing pickups.
+// coloured light bouncing between surfaces, and the light of flames, rockets,
+// explosions, portals, nitro crates and boost pads. Spessu Night mode swaps the
+// sun for the moon and adds kart headlights and glowing pickups. The HUD,
+// smoke and flames are never shaded.
 //
 // How the 3D scene is recovered: the game hands the GPU 2D screen positions
 // only. While the track and the 3D instances (karts, items, scenery) render,
@@ -31,22 +33,22 @@ enum NativeRtView
 	NATIVE_RT_VIEW_COUNT
 };
 
-#define NATIVE_RT_MAX_VIEWPORTS 4
-#define NATIVE_RT_MAX_LIGHTS    16
+#define NATIVE_RT_MAX_VIEWPORTS      4
+#define NATIVE_RT_MAX_LIGHTS         24
 
 // Triangle flags (also read by the shaders).
-#define NATIVE_RT_TRI_CASTS_SHADOW    1u
-#define NATIVE_RT_TRI_EMISSIVE        2u // glows (Spessu Night pickups)
-#define NATIVE_RT_TRI_VIEWPORT_SHIFT  4  // 2 bits: which player's view the triangle came from
-#define NATIVE_RT_TRI_LEVEL           64u
-#define NATIVE_RT_TRI_CUTOUT          128u // alpha-tested against its PS1 texture
+#define NATIVE_RT_TRI_CASTS_SHADOW   1u
+#define NATIVE_RT_TRI_EMISSIVE       2u // glows
+#define NATIVE_RT_TRI_VIEWPORT_SHIFT 4  // 2 bits: which player's view the triangle came from
+#define NATIVE_RT_TRI_LEVEL          64u
+#define NATIVE_RT_TRI_CUTOUT         128u // alpha-tested against its PS1 texture
 
 // What a capture window draws.
-#define NATIVE_RT_CAPTURE_LEVEL     0 // track geometry, drawn with each player's view matrix
-#define NATIVE_RT_CAPTURE_INSTANCES 1 // models; the viewport comes from NativeRt_SetCaptureOwner
+#define NATIVE_RT_CAPTURE_LEVEL      0 // track geometry, drawn with each player's view matrix
+#define NATIVE_RT_CAPTURE_INSTANCES  1 // models; the viewport comes from NativeRt_SetCaptureOwner
 
 // NativeRt_SetCaptureOwner flags.
-#define NATIVE_RT_OWNER_EMISSIVE 1u
+#define NATIVE_RT_OWNER_EMISSIVE     1u
 
 // Configuration.
 void NativeRt_ConfigureFromArgs(int argc, char **argv);
@@ -61,12 +63,44 @@ void NativeRt_SetNightMode(int on);
 int NativeRt_GetNightMode(void);
 // Whether the frame is being lit as night (night mode and RT both active).
 int NativeRt_NightActive(void);
-// The night sky: what the game writes to prim memory between these two calls
-// (sky box, horizon glow, clear fills) is dimmed when the GPU parses it.
-void NativeRt_BeginSky(const void *primCursor);
-void NativeRt_EndSky(const void *primCursor);
-// GPU side: the colour scale for a primitive in a sky range, or 0.
-int NativeRt_SkyTint(const void *prim, float *outScale);
+// How a place is lit, by day and by night.
+struct NativeRtLook
+{
+	float azimuth;   // where the sun (or moon) stands, degrees
+	float elevation; // degrees above the horizon
+	float shadows;   // 1: it shines from there and casts shadows, 0: an even fill (caves)
+	float sun;       // its strength, 1 = default
+	float sky;       // strength of the light from the sky
+	float warmth;    // 0 neutral, 1 default: warm sun and cool sky
+	float minimum;   // light level nothing gets darker than, 1 = default
+	float bounce;    // strength of the light surfaces pass on, 1 = default
+	float glow;      // strength of flames, rockets, pads, headlights
+};
+void NativeRt_DefaultLook(s32 levelId, int night, struct NativeRtLook *out);
+// The look in use for the level being played (day or night); defaults until set.
+void NativeRt_SetLook(s32 levelId, int night, const struct NativeRtLook *look);
+void NativeRt_GetLook(s32 levelId, int night, struct NativeRtLook *out);
+
+// How far light bounces: each level adds surfaces per ray and rays per pixel.
+#define NATIVE_RT_BOUNCE_LEVELS        7
+#define NATIVE_RT_BOUNCE_LEVEL_DEFAULT 3
+void NativeRt_SetBounceLevel(int level);
+int NativeRt_GetBounceLevel(void);
+// How many surfaces a ray visits at that level.
+int NativeRt_BounceCount(int level);
+
+// Night colours for what stays outside the lighting: what the game writes to
+// prim memory between these two calls is dimmed when the GPU parses it.
+enum NativeRtNightTint
+{
+	NATIVE_RT_TINT_SKY,       // sky box, horizon glow, clear fills
+	NATIVE_RT_TINT_PARTICLES, // smoke and dust; additive ones (fire, sparks) stay bright
+};
+void NativeRt_BeginNightTint(const void *primCursor, int kind);
+void NativeRt_EndNightTint(const void *primCursor);
+// GPU side: the colour scale for a primitive in such a range, or 0. additive:
+// whether the primitive adds light.
+int NativeRt_NightTint(const void *prim, int additive, float *outScale);
 // The night sky colour scale (for the frame's background clear too).
 void NativeRt_NightSkyScale(float *outScale);
 
@@ -79,17 +113,34 @@ void NativeRt_BeginCapture(void *primMemCursorPtr, const void *primStart, const 
 void NativeRt_EndCapture(void);
 // Instance captures: the viewport the next draws belong to (-1: skip them) and
 // the instance, so one seen by several players casts a single shadow.
-// ownerFlags: NATIVE_RT_OWNER_*.
+// ownerFlags: NATIVE_RT_OWNER_*. Resets the capture scale to 1.
 void NativeRt_SetCaptureOwner(int viewport, const void *owner, u32 ownerFlags);
+// Some draws hand the GTE enlarged coordinates (nearby models and all wheels
+// come 4 times as big and 4 times as far away, for precision): the factor that
+// brings them back to world size, for the current owner's draws.
+void NativeRt_SetCaptureScale(float scale);
+// The same per GTE input vertex, for the track's near-plane clip pass, which
+// doubles some of a triangle's corners. Callers put it back to 1 afterwards.
+void NativeRt_SetVertexScale(float v0, float v1, float v2);
 
 // A light for this frame, world space. spotDir NULL for a light that shines
 // all round, else the direction and the cosine of the cone's half angle. The
 // owner's own model does not shadow it (a headlight inside its kart). Lights
-// added twice for one owner (drawn for several players) count once.
-void NativeRt_AddLight(const float *pos, float radius, const float *color, const float *spotDir, float spotCos, const void *owner);
-// World units of the chase camera's distance to player 1's kart this frame
-// (scale for light sizes), 0 when unknown.
+// added twice for one source (drawn for several players) count once.
+void NativeRt_AddLight(const float *pos, float radius, const float *color, const float *spotDir, float spotCos, const void *owner, const void *source);
+// World units of the chase camera's usual distance to a kart (scale for light sizes).
 float NativeRt_SceneScale(void);
+
+// Boost pads: one per track quad, handed over before the level mesh. Quads that
+// touch act as one light, in the colour of the pad's texture.
+struct NativeRtPad
+{
+	float bmin[3];
+	float bmax[3];
+	float normal[3];
+	int super; // super turbo pad
+};
+void NativeRt_SetPads(const struct NativeRtPad *pads, s32 count);
 
 // Static level mesh: the whole track casts shadows, not just what is on screen.
 // The game side builds it once per level (9 floats per triangle, world space).
@@ -110,11 +161,18 @@ int NativeRt_HideBlobShadows(void);
 
 // GTE side.
 extern int g_nativeRtCaptureActive;
-void NativeRt_RecordProjection(u32 sxy, s32 x, s32 y, s32 z);
+void NativeRt_RecordProjection(int vertex, u32 sxy, s32 x, s32 y, s32 z);
 
 // GPU side.
 int NativeRt_IsCollecting(void);
 int NativeRt_LookupVertex(const void *xyAddr, float *outPos, u32 *outInfo);
+// Whether a polygon with this info belongs to a glowing owner (its blended
+// polygons are light themselves: drawn over the lit picture, never shaded).
+int NativeRt_InfoIsEmissive(u32 info);
+// The G-buffer attributes (x/z, y/z, 1/z) of a triangle's corners. xy: the
+// corners as drawn. A corner the GTE could not put where it belongs (its screen
+// coordinates clamp at 1023) takes the values the triangle's plane has there.
+void NativeRt_TriangleAttributes(const float *const pos[3], const s16 *const xy[3], const u32 info[3], float out[3][3]);
 
 // What a polygon looks like, for alpha testing and bounce colour.
 struct NativeRtSurface
@@ -154,12 +212,16 @@ struct NativeRtScene
 
 	float sunDir[3]; // world space, towards the sun (or moon)
 	float sunEnabled;
+	float sunStatic; // 1: the level mesh blocks the sun; 0: only models do (menu scenes)
 	float sunColor[3];
 	float skyColor[3];
-	float groundColor[3]; // light from below the horizon beyond the bounce range
+	float groundColor[3];  // light from below the horizon beyond the bounce range
+	float ambientFloor[3]; // nothing gets darker than this
 	float up[3];
-	float aoRadius;
 	float bounceRange;
+	s32 bounceCount;      // surfaces per ray
+	s32 bounceRays;       // rays per bounce pixel
+	float bounceStrength; // 1 = default
 	float night;
 
 	// Lights: (pos, radius), (colour, owner tag), (spot direction, cos), 12 floats each.

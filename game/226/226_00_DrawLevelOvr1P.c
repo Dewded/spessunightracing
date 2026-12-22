@@ -2625,6 +2625,19 @@ static void DrawLevelOvr1P_GetClipRecordSourceVector(const struct DrawLevelOvr1P
 	source->pad = 0;
 }
 
+#if defined(CTR_NATIVE)
+#include <platform/native_rt.h>
+
+// RT lighting: this pass works at twice the true size for corners in front of
+// the near threshold and for the vertices it interpolates (workspace 4-6), so
+// the divide cannot overflow. That lands on the same screen position but twice
+// as far away.
+static float DrawLevelOvr1P_RtClipVertexScale(const struct DrawLevelOvr1PScratchVertex *projected, int index)
+{
+	return ((index >= 4) || (DrawLevelOvr1P_GetClipRecordSourceDelta(&projected[index]) < 0)) ? 0.5f : 1.0f;
+}
+#endif
+
 static s32 DrawLevelOvr1P_ProjectClipRecordEmitVertices(struct DrawLevelOvr1PScratchVertex *dst, const struct DrawLevelOvr1PScratchVertex *projected,
                                                         const int *indices, int count)
 {
@@ -2637,6 +2650,10 @@ static s32 DrawLevelOvr1P_ProjectClipRecordEmitVertices(struct DrawLevelOvr1PScr
 		DrawLevelOvr1P_GetClipRecordSourceVector(&projected[indices[vertexIndex]], &source[vertexIndex]);
 	}
 
+#if defined(CTR_NATIVE)
+	NativeRt_SetVertexScale(DrawLevelOvr1P_RtClipVertexScale(projected, indices[0]), DrawLevelOvr1P_RtClipVertexScale(projected, indices[1]),
+	                        DrawLevelOvr1P_RtClipVertexScale(projected, indices[2]));
+#endif
 	CTR_GteLoadSV3(&source[0], &source[1], &source[2]);
 	gte_rtpt();
 	CTR_GteStoreSXY3(&dst[0].posScreen[0], &dst[1].posScreen[0], &dst[2].posScreen[0]);
@@ -2645,24 +2662,36 @@ static s32 DrawLevelOvr1P_ProjectClipRecordEmitVertices(struct DrawLevelOvr1PScr
 
 	if (count == 4)
 	{
+#if defined(CTR_NATIVE)
+		NativeRt_SetVertexScale(DrawLevelOvr1P_RtClipVertexScale(projected, indices[3]), 1.0f, 1.0f);
+#endif
 		CTR_GteLoadSV0(&source[3]);
 		gte_rtps();
 		CTR_GteStoreSXY(&dst[3].posScreen[0]);
 	}
+#if defined(CTR_NATIVE)
+	NativeRt_SetVertexScale(1.0f, 1.0f, 1.0f);
+#endif
 
 	return nclip;
 }
 
-static void DrawLevelOvr1P_ProjectClipRecordEmitVertex(struct DrawLevelOvr1PScratchVertex *dst, const struct DrawLevelOvr1PScratchVertex *projected)
+static void DrawLevelOvr1P_ProjectClipRecordEmitVertex(struct DrawLevelOvr1PScratchVertex *dst, const struct DrawLevelOvr1PScratchVertex *projected, int index)
 {
 	SVECTOR source;
 
-	*dst = *projected;
-	DrawLevelOvr1P_GetClipRecordSourceVector(projected, &source);
+	*dst = projected[index];
+	DrawLevelOvr1P_GetClipRecordSourceVector(&projected[index], &source);
 
+#if defined(CTR_NATIVE)
+	NativeRt_SetVertexScale(DrawLevelOvr1P_RtClipVertexScale(projected, index), 1.0f, 1.0f);
+#endif
 	CTR_GteLoadSV0(&source);
 	gte_rtps();
 	CTR_GteStoreSXY(&dst->posScreen[0]);
+#if defined(CTR_NATIVE)
+	NativeRt_SetVertexScale(1.0f, 1.0f, 1.0f);
+#endif
 }
 
 static int Ovr226_800aac00_EmitClipRecordGT3(struct PushBuffer *pb, struct PrimMem *primMem, u32 *otEntry, const struct DrawLevelOvr1PScratchVertex *projected,
@@ -2686,7 +2715,7 @@ static int Ovr226_800aad44_EmitClipRecordGT4(struct PushBuffer *pb, struct PrimM
 		return Ovr226_800aac00_EmitClipRecordGT3(pb, primMem, otEntry, projected, fallbackIndices, record);
 	}
 
-	DrawLevelOvr1P_ProjectClipRecordEmitVertex(&emit[3], &projected[indices[3]]);
+	DrawLevelOvr1P_ProjectClipRecordEmitVertex(&emit[3], projected, indices[3]);
 
 	if (DrawLevelOvr1P_IsProjectedFaceOffscreen(pb, emit, emitIndices))
 	{

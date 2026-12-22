@@ -107,6 +107,9 @@ struct NativeRenderTarget
 };
 
 global_variable struct NativeRenderTarget s_mainRenderTarget;
+// NOTE: what this frame shows and what its VRAM copy is made of, once it is
+// complete: the RT lit picture (native_rt_gl.c), or NULL for the main target.
+global_variable const struct NativeRenderTarget *s_presentTarget = NULL;
 global_variable struct NativeRenderTarget s_offscreenRenderTarget;
 
 // NOTE: The main target holds the PS1 display plus optional widescreen side
@@ -212,7 +215,7 @@ global_variable int s_boundVertexBuffer = -1;
 internal void NativeRtGl_Init(void);
 internal void NativeRtGl_BeginFrame(void);
 internal void NativeRtGl_AfterBlendEnable(void);
-internal GLuint NativeRtGl_Composite(void);
+internal const struct NativeRenderTarget *NativeRtGl_Composite(void);
 
 global_variable GLuint s_glVramFramebuffer;
 
@@ -390,6 +393,7 @@ void NativeRenderer_BeginScene(void)
 
 	NativeRenderer_UpdatePresentationViewport();
 	NativeRenderer_ClearPresentationBars();
+	s_presentTarget = NULL;
 	NativeRenderer_BindMainRenderTarget();
 	NativeRtGl_BeginFrame();
 
@@ -970,16 +974,21 @@ global_variable const char *gpu_shader_common = "	varying vec4 v_texcoord;\n"
 
 // NOTE: RT lighting G-buffer (colour attachment 1 of the main target, only
 // attached while RT is on). v_rtPos carries (x/z, y/z, 1/z), which is linear
-// in screen space, so this rebuilds the exact view-space position.
-#define GPU_RT_GBUFFER                                                                 \
-	"	out vec4 fragGbuf;\n"                                                            \
-	"	void rtWriteGbuffer() {\n"                                                       \
-	"		if (v_rtId > 0.5) {\n"                                                          \
-	"			float z = 1.0 / v_rtPos.z;\n"                                                  \
-	"			fragGbuf = vec4(v_rtPos.xy * z, z, v_rtId);\n"                                 \
-	"		} else {\n"                                                                     \
-	"			fragGbuf = vec4(0.0);\n"                                                       \
-	"		}\n"                                                                            \
+// in screen space, so this rebuilds the exact view-space position. Attachment 2
+// (overlay) collects, with the same blending, how much of each pixel's colour
+// came from draws without 3D (HUD, smoke, flames): RT leaves that part unlit.
+#define GPU_RT_GBUFFER                                 \
+	"	out vec4 fragGbuf;\n"                            \
+	"	out vec4 fragOverlay;\n"                         \
+	"	void rtWriteGbuffer() {\n"                       \
+	"		if (v_rtId > 0.5) {\n"                          \
+	"			float z = 1.0 / max(v_rtPos.z, 2e-5);\n"       \
+	"			fragGbuf = vec4(v_rtPos.xy * z, z, v_rtId);\n" \
+	"			fragOverlay = vec4(0.0);\n"                    \
+	"		} else {\n"                                     \
+	"			fragGbuf = vec4(0.0);\n"                       \
+	"			fragOverlay = vec4(fragColor.rgb, 1.0);\n"     \
+	"		}\n"                                            \
 	"	}\n"
 
 const char *gte_shader_4 = GPU_FRAGMENT_SAMPLE_SHADER(4);
@@ -1147,11 +1156,15 @@ internal ShaderID NativeRenderer_Shader_Compile(const char *source, bool isPsxSh
 	{
 		glBindAttribLocation(program, a_rt, "a_rt");
 	}
-	// Second output: the RT G-buffer for PSX draws, a second target for RT passes.
+	// Further outputs: the RT G-buffer and overlay for PSX draws, a second target for RT passes.
 	if (glBindFragDataLocation != NULL)
 	{
 		glBindFragDataLocation(program, 0, "fragColor");
 		glBindFragDataLocation(program, 1, "fragGbuf");
+		if (isPsxShader)
+		{
+			glBindFragDataLocation(program, 2, "fragOverlay");
+		}
 	}
 
 	glLinkProgram(program);
@@ -2138,7 +2151,8 @@ void NativeRenderer_StoreFrameBuffer(int x, int y, int w, int h)
 	// Only the 4:3 display region exists in PS1 VRAM; widescreen sides stay host-only.
 	const float totalW = (float)(s_mainLayout.displayW + 2 * s_mainLayout.sideExtension);
 	const float displayUV[4] = {(float)s_mainLayout.sideExtension / totalW, 0.0f, (float)s_mainLayout.displayW / totalW, 1.0f};
-	NativeRenderer_GpuPackTextureToVRAM(s_mainRenderTarget.texture, displayUV, x, y, w, h, true);
+	const TextureID source = (s_presentTarget != NULL) ? s_presentTarget->texture : s_mainRenderTarget.texture;
+	NativeRenderer_GpuPackTextureToVRAM(source, displayUV, x, y, w, h, true);
 
 	NativePerf_EndScope(NATIVE_PERF_BUCKET_FRAMEBUFFER_STORE);
 }
@@ -2316,12 +2330,17 @@ void NativeRenderer_PresentVRAMRect(int displayX, int displayY, int displayW, in
 	s_lastBoundTexture = (TextureID)-1;
 }
 
+void NativeRenderer_ResolveMainTarget(void)
+{
+	NativeRenderer_SetScissorState(0);
+	s_presentTarget = NativeRtGl_Composite();
+}
+
 void NativeRenderer_PresentMainTarget(void)
 {
 	NativeRenderer_SetScissorState(0);
 
-	// NOTE: RT lighting composites into its own target, presented the same way.
-	const GLuint presentFramebuffer = NativeRtGl_Composite();
+	const GLuint presentFramebuffer = (s_presentTarget != NULL) ? s_presentTarget->framebuffer : s_mainRenderTarget.framebuffer;
 
 	// NOTE: Present the (possibly upscaled, possibly widescreen) main target
 	// directly; its packed VRAM copy is PS1-resolution and 4:3 only.

@@ -2,6 +2,7 @@
 
 #include "RenderBucket_ProjectedBounds.h"
 #if defined(CTR_NATIVE)
+#include <math.h>
 #include <platform/native_rt.h>
 #endif
 
@@ -5062,57 +5063,172 @@ static int RenderBucket_RunInstanceSetupCallback(struct RenderBucketDrawContext 
 }
 
 #if defined(CTR_NATIVE)
-// Spessu Night: pickups and flying weapons glow and light their surroundings.
-// Returns the RT owner flags for the instance's draws.
-static u32 RenderBucket_RtNightGlow(struct Instance *inst)
+// Things that give off light: weapons, flames, explosions and portals always,
+// pickups in Spessu Night. Adds the light and returns the RT owner flags for the
+// instance's draws.
+static u32 RenderBucket_RtGlow(struct Instance *inst)
 {
 	if ((inst == NULL) || (inst->model == NULL))
 	{
 		return 0;
 	}
 
+	const int night = NativeRt_NightActive();
+	const float scale = NativeRt_SceneScale();
+	// Daylight drowns part of a light out.
+	float strength = night ? 1.0f : 0.7f;
 	float color[3];
-	float reach;
-	switch (inst->model->id)
+	float reach;               // in kart-to-camera distances
+	float raise = 0.12f;       // above the instance's origin, which is often on the ground
+	const void *owner = inst;  // casts no shadow in its own light
+	const void *source = inst; // instances that share a source count once
+	const int id = inst->model->id;
+	switch (id)
 	{
 	case PU_WUMPA_FRUIT:
 		color[0] = 1.30f, color[1] = 0.62f, color[2] = 0.14f;
 		reach = 0.9f;
+		strength = night ? 1.0f : 0.0f;
 		break;
 	case PU_RANDOM_CRATE:
 		color[0] = 0.85f, color[1] = 0.50f, color[2] = 1.45f;
 		reach = 1.3f;
+		strength = night ? 1.0f : 0.0f;
 		break;
 	case PU_FRUIT_CRATE:
 		color[0] = 1.00f, color[1] = 0.55f, color[2] = 0.18f;
 		reach = 1.0f;
+		strength = night ? 1.0f : 0.0f;
+		break;
+	case PU_EXPLOSIVE_CRATE:
+	case STATIC_CRATE_NITRO:
+		color[0] = 0.30f, color[1] = 1.50f, color[2] = 0.35f;
+		reach = 1.4f;
+		break;
+	case STATIC_CRATE_TNT:
+		color[0] = 1.30f, color[1] = 0.28f, color[2] = 0.14f;
+		reach = 1.1f;
 		break;
 	case DYNAMIC_MISSILE:
 	case DYNAMIC_ROCKET:
 	case DYNAMIC_BIGROCKET:
-		color[0] = 1.40f, color[1] = 0.45f, color[2] = 0.18f;
-		reach = 1.4f;
+		color[0] = 1.90f, color[1] = 0.75f, color[2] = 0.24f;
+		reach = 1.8f;
+		break;
+	case DYNAMIC_BOMB:
+		color[0] = 1.10f, color[1] = 0.55f, color[2] = 0.22f;
+		reach = 1.1f;
 		break;
 	case DYNAMIC_POISON:
 		color[0] = 0.35f, color[1] = 1.30f, color[2] = 0.40f;
 		reach = 0.9f;
 		break;
 	case DYNAMIC_WARPBALL:
-		color[0] = 0.45f, color[1] = 0.75f, color[2] = 1.50f;
-		reach = 1.6f;
+		color[0] = 0.50f, color[1] = 0.85f, color[2] = 1.80f;
+		reach = 2.0f;
+		break;
+	case DYNAMIC_FIREBALL:
+		color[0] = 1.80f, color[1] = 0.70f, color[2] = 0.18f;
+		reach = 1.8f;
+		break;
+	case STATIC_TURBO_EFFECT:
+	case STATIC_TURBO_EFFECT1:
+	case STATIC_TURBO_EFFECT2:
+	case STATIC_TURBO_EFFECT3:
+	case STATIC_TURBO_EFFECT4:
+	case STATIC_TURBO_EFFECT5:
+	case STATIC_TURBO_EFFECT6:
+	case STATIC_TURBO_EFFECT7:
+	{
+		// Two flames per kart, one light. alphaScale fades them out; the blue
+		// flames of a super turbo pad are copies of the models.
+		const int blue = inst->model != GAME_TRACKER->modelPtr[id];
+		const struct Turbo *turbo = (inst->thread != NULL) ? (const struct Turbo *)inst->thread->object : NULL;
+		float fade = 1.0f - (float)(u16)inst->alphaScale / 4096.0f;
+		fade = (fade < 0.0f) ? 0.0f : fade;
+		color[0] = blue ? 0.45f : 1.90f;
+		color[1] = blue ? 1.05f : 0.85f;
+		color[2] = blue ? 2.10f : 0.24f;
+		// The animation's frames differ in size: a small flicker.
+		strength *= fade * (((id & 1) != 0) ? 1.0f : 0.86f);
+		reach = 1.5f;
+		raise = 0.05f;
+		if ((turbo != NULL) && (turbo->driver != NULL))
+		{
+			reach = 0.9f + 0.11f * (float)((turbo->fireSize > 8) ? 8 : turbo->fireSize);
+			owner = turbo->driver->instSelf;
+			source = turbo;
+		}
+		break;
+	}
+	case STATIC_CRATE_EXPLOSION:
+	case STATIC_WARPEDBURST:
+	case STATIC_SHOCKWAVE_RED:
+	case STATIC_SHOCKWAVE_GREEN:
+	{
+		// A flash that dies down over the animation. The parts of one explosion
+		// belong to one thread.
+		const int green = (id == STATIC_SHOCKWAVE_GREEN) || ((id == STATIC_CRATE_EXPLOSION) && (inst->colorRGBA == 0x1eac000));
+		const s32 frames = INSTANCE_GetNumAnimFrames(inst, 0);
+		float left = (frames > 1) ? 1.0f - (float)inst->animFrame / (float)frames : 1.0f;
+		left = (left < 0.0f) ? 0.0f : ((left > 1.0f) ? 1.0f : left);
+		color[0] = green ? 0.70f : 4.20f;
+		color[1] = green ? 4.00f : 1.90f;
+		color[2] = green ? 0.80f : 0.55f;
+		strength *= left * sqrtf(left);
+		reach = 3.6f;
+		raise = 0.30f;
+		source = (inst->thread != NULL) ? (const void *)inst->thread : (const void *)inst;
+		break;
+	}
+	case STATIC_BEAM:
+	case STATIC_BOTTOMRING:
+		// An open portal: its beam and rings.
+		color[0] = 0.70f, color[1] = 0.85f, color[2] = 1.90f;
+		reach = 2.6f;
+		raise = 0.45f;
+		source = (inst->thread != NULL) ? (const void *)inst->thread : (const void *)inst;
 		break;
 	default:
 		return 0;
 	}
 
-	float scale = NativeRt_SceneScale();
-	if (!(scale > 0.0f))
+	if (!(strength > 0.0f))
 	{
-		scale = 256.0f;
+		return 0;
 	}
-	const float pos[3] = {(float)inst->matrix.t[0], (float)inst->matrix.t[1], (float)inst->matrix.t[2]};
-	NativeRt_AddLight(pos, scale * reach, color, NULL, 0.0f, inst);
+	for (int i = 0; i < 3; i++)
+	{
+		color[i] *= strength;
+	}
+	const float pos[3] = {(float)inst->matrix.t[0], (float)inst->matrix.t[1] + raise * scale, (float)inst->matrix.t[2]};
+	NativeRt_AddLight(pos, scale * reach, color, NULL, 0.0f, owner, source);
 	return NATIVE_RT_OWNER_EMISSIVE;
+}
+#endif
+
+#if defined(CTR_NATIVE)
+// RT lighting: RenderBucket_AdjustViewPositionForMvp enlarges nearby models and
+// shrinks DRAW_HUGE ones around the camera. The factor back to world size, from
+// the instance's real depth and the one in its matrix.
+static float RenderBucket_RtViewScale(const struct Instance *inst, const struct InstDrawPerPlayer *idpp, const struct PushBuffer *pb)
+{
+	float depth = (float)inst->matrix.t[2];
+	if ((inst->flags & SCREENSPACE_INSTANCE) == 0)
+	{
+		const s16 *row = pb->matrix_ViewProj.m[2];
+		depth = ((float)row[0] * (float)(inst->matrix.t[0] - pb->pos.x) + (float)row[1] * (float)(inst->matrix.t[1] - pb->pos.y) +
+		         (float)row[2] * (float)(inst->matrix.t[2] - pb->pos.z)) /
+		        4096.0f;
+	}
+	const float used = (float)idpp->mvp.t[2];
+	if ((depth < 1.0f) || (used < 1.0f))
+	{
+		// Beside or behind the camera: nearby by definition.
+		return ((inst->flags & DRAW_HUGE) != 0) ? 1.0f : 0.25f;
+	}
+	const float ratio = depth / used;
+	return (ratio < 0.5f) ? 0.25f : ((ratio > 2.0f) ? 4.0f : 1.0f);
 }
 #endif
 
@@ -5306,11 +5422,12 @@ void RenderBucket_Execute(void *param_1, struct PrimMem *param_2)
 				}
 			}
 			u32 rtOwnerFlags = 0;
-			if (NativeRt_NightActive() && (rtViewport >= 0))
+			if (NativeRt_IsEnabled() && (rtViewport >= 0))
 			{
-				rtOwnerFlags = RenderBucket_RtNightGlow(entry->inst);
+				rtOwnerFlags = RenderBucket_RtGlow(entry->inst);
 			}
 			NativeRt_SetCaptureOwner(rtViewport, entry->inst, rtOwnerFlags);
+			NativeRt_SetCaptureScale(RenderBucket_RtViewScale(entry->inst, ctx.idpp, ctx.pb));
 		}
 #endif
 		RenderBucket_DispatchDrawFunc(&ctx);

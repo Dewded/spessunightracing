@@ -14,6 +14,8 @@ void NativeRenderer_FinishGpuMeasurements(void);
 void NativeRenderer_UpdateSwapIntervalState(int swapInterval);
 void NativeRenderer_SwapWindow(void);
 void NativeRenderer_StoreFrameBuffer(int x, int y, int w, int h);
+// The frame is complete: apply RT lighting (when on) before it is stored and presented.
+void NativeRenderer_ResolveMainTarget(void);
 void NativeRenderer_PresentMainTarget(void);
 void NativeRenderer_PresentVRAMDisplay(void);
 void NativeRenderer_PresentVRAMRect(int x, int y, int w, int h);
@@ -41,8 +43,8 @@ void NativeRenderer_SetPSXDrawMaskSet(int maskSet);
 void NativeRenderer_UpdateVertexBuffer(const GrVertex *vertices, int count);
 // RT lighting: per-vertex (x/z, y/z, 1/z, triangle id) for the buffer just uploaded.
 void NativeRenderer_UpdateRtVertexBuffer(const float *rtVertices, int count);
-// RT lighting: whether the next draws write the G-buffer.
-void NativeRenderer_RtSetGbufferWrite(int write);
+// RT lighting: whether the next draws write the G-buffer and the overlay.
+void NativeRenderer_RtSetWrites(int gbuffer, int overlay);
 void NativeRenderer_DrawTriangles(int startVertex, int triangles);
 void NativeRenderer_PushDebugLabel(const char *label);
 void NativeRenderer_PopDebugLabel(void);

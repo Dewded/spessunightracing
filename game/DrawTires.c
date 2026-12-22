@@ -1,5 +1,9 @@
 #include <common.h>
 
+#if defined(CTR_NATIVE)
+#include <platform/native_rt.h>
+#endif
+
 static const u32 sDrawTiresSolidJumpTable[8] = {
     0x8006ed7c, 0x8006ed98, 0x8006edb4, 0x8006edcc, 0x8006ede4, 0x8006ee00, 0x8006ee1c, 0x8006ee3c,
 };
@@ -604,6 +608,11 @@ static int DrawTiresSolid_StagePlayer(struct DrawTiresScratch *scratch, struct D
 	DrawTiresSolid_SetupGteState(scratch, inst, idpp, pb);
 	DrawTiresSolid_BuildWheelAxes(scratch);
 	DrawTiresSolid_SetupProjectionState(pb);
+#if defined(CTR_NATIVE)
+	// RT lighting: wheels belong to the kart; they are projected at 4 times their size.
+	NativeRt_SetCaptureOwner((pb == &GAME_TRACKER->pushBuffer[playerIndex]) ? playerIndex : -1, inst, 0);
+	NativeRt_SetCaptureScale(0.25f);
+#endif
 	DrawTiresSolid_ProjectWheelQuads(scratch, primMem, primCount);
 
 	return 1;
@@ -1160,6 +1169,11 @@ static int DrawTiresReflection_StagePlayer(struct DrawTiresScratch *scratch, str
 	DrawTiresReflection_SetupGteState(scratch, inst, idpp, pb);
 	DrawTiresReflection_BuildWheelAxes(scratch);
 	DrawTiresReflection_SetupProjectionState(pb);
+#if defined(CTR_NATIVE)
+	// RT lighting: wheels belong to the kart; they are projected at 4 times their size.
+	NativeRt_SetCaptureOwner((pb == &GAME_TRACKER->pushBuffer[playerIndex]) ? playerIndex : -1, inst, 0);
+	NativeRt_SetCaptureScale(0.25f);
+#endif
 	DrawTiresReflection_ProjectWheelQuads(scratch, primMem, primCount);
 
 	return 1;

@@ -390,6 +390,9 @@ void Platform_EndScene(void)
 		return;
 	}
 
+	// RT lighting first, so the VRAM copy (the pause screen's backdrop) is lit too.
+	NativeRenderer_ResolveMainTarget();
+
 	// NOTE(aalhendi): Keep the displayed VRAM region current for screen-copy
 	// effects without forcing a CPU readback.
 	NativeRenderer_StoreFrameBuffer(activeDispEnv.disp.x, activeDispEnv.disp.y, activeDispEnv.disp.w, activeDispEnv.disp.h);

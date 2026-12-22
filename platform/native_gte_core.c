@@ -328,7 +328,7 @@ internal int GTE_RotTransPers(int idx, int lm)
 		// RT lighting: log the exact camera-space position behind this screen
 		// position (MAC holds it unclamped; sf=0 keeps 12 fraction bits).
 		const int fracShift = m_sf ? 0 : 12;
-		NativeRt_RecordProjection((u32)C2_SXY2, C2_MAC1 >> fracShift, C2_MAC2 >> fracShift, C2_MAC3 >> fracShift);
+		NativeRt_RecordProjection(idx, (u32)C2_SXY2, C2_MAC1 >> fracShift, C2_MAC2 >> fracShift, C2_MAC3 >> fracShift);
 	}
 #endif
 

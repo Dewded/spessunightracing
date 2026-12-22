@@ -28,6 +28,75 @@ volatile int gCtrDebugSkipLevelGeometry = 0;
 #include <string.h>
 #include <platform/native_rt.h>
 
+// Boost pads: trigger quads whose terrain byte says turbo (bit 0) or super
+// turbo (bit 1), as the collision code reads them.
+static void MainFrame_RtUploadPads(const struct mesh_info *mesh)
+{
+	enum
+	{
+		RT_PAD_MAX = 512
+	};
+	static struct NativeRtPad s_pads[RT_PAD_MAX];
+	s32 count = 0;
+	for (int i = 0; i < mesh->numBspNodes; i++)
+	{
+		const struct BSP *bsp = &mesh->bspRoot[i];
+		if (((bsp->flag & BSP_NODE_FLAG_LEAF) == 0) || (bsp->data.leaf.ptrQuadBlockArray == NULL))
+		{
+			continue;
+		}
+		for (int q = 0; (q < bsp->data.leaf.numQuads) && (count < RT_PAD_MAX); q++)
+		{
+			const struct QuadBlock *quad = &bsp->data.leaf.ptrQuadBlockArray[q];
+			if (((quad->quadFlags & QUADBLOCK_FLAG_TRIGGER) == 0) || ((quad->terrain_type & 3) == 0))
+			{
+				continue;
+			}
+			struct NativeRtPad *pad = &s_pads[count];
+			float p[4][3];
+			int valid = 1;
+			for (int k = 0; k < 4; k++)
+			{
+				const u16 vi = quad->index[k];
+				if ((int)vi >= mesh->numVertex)
+				{
+					valid = 0;
+					break;
+				}
+				const SVec3 *pos = &mesh->ptrVertexArray[vi].pos;
+				p[k][0] = (float)pos->x;
+				p[k][1] = (float)pos->y;
+				p[k][2] = (float)pos->z;
+			}
+			if (!valid)
+			{
+				continue;
+			}
+			for (int axis = 0; axis < 3; axis++)
+			{
+				pad->bmin[axis] = pad->bmax[axis] = p[0][axis];
+				for (int k = 1; k < 4; k++)
+				{
+					pad->bmin[axis] = (p[k][axis] < pad->bmin[axis]) ? p[k][axis] : pad->bmin[axis];
+					pad->bmax[axis] = (p[k][axis] > pad->bmax[axis]) ? p[k][axis] : pad->bmax[axis];
+				}
+			}
+			const float a[3] = {p[3][0] - p[0][0], p[3][1] - p[0][1], p[3][2] - p[0][2]};
+			const float b[3] = {p[2][0] - p[1][0], p[2][1] - p[1][1], p[2][2] - p[1][2]};
+			float n[3] = {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+			// Pads lie on the ground: the side that faces up.
+			const float length = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) * ((n[1] < 0.0f) ? -1.0f : 1.0f);
+			for (int axis = 0; axis < 3; axis++)
+			{
+				pad->normal[axis] = (length != 0.0f) ? n[axis] / length : 0.0f;
+			}
+			pad->super = (quad->terrain_type & 2) != 0;
+			count++;
+		}
+	}
+	NativeRt_SetPads(s_pads, count);
+}
+
 // Special Nights RT lighting: register the players' cameras, hand over the
 // level mesh once per level, and log the 3D positions behind the track and
 // instance draws (see platform/native_rt.h).
@@ -85,6 +154,8 @@ static void MainFrame_RtUploadLevel(struct GameTracker *gGT)
 		free(verts);
 		verts = NULL;
 	}
+	MainFrame_RtUploadPads(mesh);
+
 	s32 count = 0;
 	for (int i = 0; (verts != NULL) && (i < mesh->numBspNodes); i++)
 	{
@@ -192,11 +263,7 @@ static void MainFrame_RtUploadLevel(struct GameTracker *gGT)
 // its matrix's third column, with the second column up.
 static void MainFrame_RtHeadlights(struct GameTracker *gGT)
 {
-	float scale = NativeRt_SceneScale();
-	if (!(scale > 0.0f))
-	{
-		scale = 256.0f;
-	}
+	const float scale = NativeRt_SceneScale();
 	static const float s_headlightColor[3] = {2.4f, 2.15f, 1.7f};
 	for (int i = 0; i < 8; i++)
 	{
@@ -224,7 +291,7 @@ static void MainFrame_RtHeadlights(struct GameTracker *gGT)
 			// Aimed a little down, at the road.
 			dir[k] = fwd[k] - up[k] * 0.22f;
 		}
-		NativeRt_AddLight(pos, scale * 3.6f, s_headlightColor, dir, 0.82f, driver->instSelf);
+		NativeRt_AddLight(pos, scale * 3.6f, s_headlightColor, dir, 0.82f, driver->instSelf, driver->instSelf);
 	}
 }
 
@@ -446,11 +513,11 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 	{
 		MAINFRAME_PERF_BEGIN(NATIVE_PERF_BUCKET_MAINFRAME_CLEAR_SCREEN);
 #if defined(CTR_NATIVE)
-		NativeRt_BeginSky(gGT->backBuffer->primMem.cursor);
+		NativeRt_BeginNightTint(gGT->backBuffer->primMem.cursor, NATIVE_RT_TINT_SKY);
 #endif
 		CAM_ClearScreen(gGT);
 #if defined(CTR_NATIVE)
-		NativeRt_EndSky(gGT->backBuffer->primMem.cursor);
+		NativeRt_EndNightTint(gGT->backBuffer->primMem.cursor);
 #endif
 		MAINFRAME_PERF_END(NATIVE_PERF_BUCKET_MAINFRAME_CLEAR_SCREEN);
 	}
@@ -961,10 +1028,16 @@ void RenderAllNormalParticles(struct GameTracker *gGT)
 		return;
 	}
 
+#if defined(CTR_NATIVE)
+	NativeRt_BeginNightTint(gGT->backBuffer->primMem.cursor, NATIVE_RT_TINT_PARTICLES);
+#endif
 	for (i = 0; i < gGT->numPlyrCurrGame; i++)
 	{
 		Particle_RenderList(&gGT->pushBuffer[i], gGT->particleList_ordinary);
 	}
+#if defined(CTR_NATIVE)
+	NativeRt_EndNightTint(gGT->backBuffer->primMem.cursor);
+#endif
 }
 
 void RenderDispEnv_World(struct GameTracker *gGT)
@@ -1063,6 +1136,13 @@ void RenderAllTires(struct GameTracker *gGT)
 	gGT_primMem = &gGT->backBuffer->primMem;
 	numPlyrCurrGame = gGT->numPlyrCurrGame;
 
+#if defined(CTR_NATIVE)
+	if (NativeRt_IsEnabled())
+	{
+		MainFrame_RtBeginCapture(gGT, NATIVE_RT_CAPTURE_INSTANCES);
+	}
+#endif
+
 	if (gGT->threadBuckets[PLAYER].thread != 0)
 	{
 		DrawTires_Solid(gGT->threadBuckets[PLAYER].thread, gGT_primMem, numPlyrCurrGame);
@@ -1080,6 +1160,10 @@ void RenderAllTires(struct GameTracker *gGT)
 		DrawTires_Solid(gGT->threadBuckets[GHOST].thread, gGT_primMem, numPlyrCurrGame);
 		DrawTires_Reflection(gGT->threadBuckets[GHOST].thread, gGT_primMem, numPlyrCurrGame);
 	}
+
+#if defined(CTR_NATIVE)
+	NativeRt_EndCapture();
+#endif
 }
 
 void RenderAllShadows(struct GameTracker *gGT)
@@ -1220,11 +1304,11 @@ void RenderAllLevelGeometry(struct GameTracker *gGT, struct Level *level1, struc
 #endif
 
 #if defined(CTR_NATIVE)
-		NativeRt_BeginSky(gGT->backBuffer->primMem.cursor);
+		NativeRt_BeginNightTint(gGT->backBuffer->primMem.cursor, NATIVE_RT_TINT_SKY);
 #endif
 		DrawSky_Full(level1->ptr_skybox, pushBuffer, &gGT->backBuffer->primMem);
 #if defined(CTR_NATIVE)
-		NativeRt_EndSky(gGT->backBuffer->primMem.cursor);
+		NativeRt_EndNightTint(gGT->backBuffer->primMem.cursor);
 #endif
 
 		// skybox gradient
@@ -1345,11 +1429,11 @@ SkyboxGlow:
 	{
 		pushBuffer = &gGT->pushBuffer[i];
 #if defined(CTR_NATIVE)
-		NativeRt_BeginSky(gGT->backBuffer->primMem.cursor);
+		NativeRt_BeginNightTint(gGT->backBuffer->primMem.cursor, NATIVE_RT_TINT_SKY);
 #endif
 		CAM_SkyboxGlow(&level1->glowGradient[0], pushBuffer, &gGT->backBuffer->primMem, &pushBuffer->ptrOT[0x3ff]);
 #if defined(CTR_NATIVE)
-		NativeRt_EndSky(gGT->backBuffer->primMem.cursor);
+		NativeRt_EndNightTint(gGT->backBuffer->primMem.cursor);
 #endif
 	}
 
