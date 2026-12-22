@@ -208,6 +208,32 @@ picture at the left and right edges, while the HUD, menus and videos keep their 
   loaded from the disc on demand. He also appears on the cup podium; as the winner he uses his beaten-boss dance,
   because the game has no winning one for him. Quick test: `--track "Crash Cove" --character oxide`.
 
+### Ray-traced lighting and the LIGHTING editor
+
+**PageUp** or the launcher's ray-traced lighting option turns on ray-traced light: a sun with real shadows, light that
+bounces between surfaces, and flames, rockets, explosions, portals, nitro crates and boost pads that light up what is
+around them. **NIGHT ON/OFF** in the main menu and pause menus switches to Spessu Night: moonlight and headlights.
+
+**LIGHTING** in the race and battle pause menus opens an editor over the paused race. On the title screen it opens with
+**SELECT** (Space on the keyboard), and the **Home** key opens it from anywhere.
+
+| | Controller | Keyboard |
+| --- | --- | --- |
+| Choose and change settings | D-pad, Cross | Arrow keys, C |
+| Fly | Left stick, L2/R2 for down/up | W A S D, Q/E for down/up |
+| Look around | Right stick | Mouse, with its right button held |
+| Fly faster | L1 or R1 | Shift |
+| Camera back to the kart | SELECT | Space |
+| Hide or show the panel | Square | X |
+| Save and leave | Triangle or START | Z or Home |
+
+- Every track has its own look for day and for night: where the sun or moon stands, shadows, strength of the sunlight
+  and sky, warmth, how bright the shade is, bounced light and glow. **PUT SUN IN VIEW** moves the sun to where the camera
+  looks. In split screen only player 1's view flies.
+- Leaving saves to `track-lighting.txt` in the game's base folder. It is a small text file: commit it to share your
+  looks with everyone.
+- **LIGHT BOUNCES** (1 to 12) is the setting that costs frame rate. It is kept per PC, in `graphics-settings.txt`.
+
 ## Special Nights Stats
 
 Arcade and VS cups are recorded for the stats tables when every human player has picked a player name.

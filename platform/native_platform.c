@@ -189,6 +189,11 @@ internal void Platform_HandleKey(int key, char down)
 	{
 		NativeRt_CycleView();
 	}
+	// Home opens and closes the lighting editor.
+	if (!down && (key == SDL_SCANCODE_HOME))
+	{
+		SpecialNights_RequestLighting();
+	}
 
 #ifdef CTR_INTERNAL
 	if (!down)

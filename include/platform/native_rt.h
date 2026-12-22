@@ -56,6 +56,7 @@ int NativeRt_IsEnabled(void);
 void NativeRt_Toggle(void);
 void NativeRt_CycleView(void);
 int NativeRt_GetView(void);
+void NativeRt_SetView(int view);
 
 // Spessu Night: moonlight, headlights and glowing pickups. Turning it on also
 // turns RT on (when the GPU can run it).

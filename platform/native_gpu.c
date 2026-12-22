@@ -87,8 +87,8 @@ typedef struct
 	bool rtHas3D;
 	bool framebufferFeedback;
 
-	u16 startVertex;
-	u16 numVerts;
+	s32 startVertex;
+	s32 numVerts;
 
 	const char *debugText;
 } GPUDrawSplit;

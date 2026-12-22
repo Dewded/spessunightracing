@@ -364,7 +364,14 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 		RECTMENU_CollectInput();
 	}
 
-	if (sdata->ptrActiveMenu != 0)
+#if defined(CTR_NATIVE)
+	// Special Nights: the menus wait while the lighting editor is open.
+	const b32 menusWait = SpecialNights_LightingFrame(gGT);
+#else
+	const b32 menusWait = false;
+#endif
+
+	if ((sdata->ptrActiveMenu != 0) && !menusWait)
 	{
 		if (sdata->Loading.stage == LOAD_IDLE)
 		{

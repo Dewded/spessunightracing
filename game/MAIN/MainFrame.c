@@ -392,7 +392,12 @@ void MainFrame_GameLogic(struct GameTracker *gGT, struct GamepadSystem *gGamepad
 		{
 			if (gGT->cooldownfromPauseUntilUnpause == 0)
 			{
-				if (((sdata->ptrActiveMenu != &data.menuRacingWheelConfig) && (sdata->ptrActiveMenu != &D232.menuHintMenu) // in 232
+				if (
+#if defined(CTR_NATIVE)
+				    // Special Nights: START leaves the lighting editor, not the pause.
+				    !SpecialNights_LightingIsOpen() &&
+#endif
+				    ((sdata->ptrActiveMenu != &data.menuRacingWheelConfig) && (sdata->ptrActiveMenu != &D232.menuHintMenu) // in 232
 				     ) &&
 				    ((sdata->AnyPlayerTap & BTN_START) != 0))
 				{

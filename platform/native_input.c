@@ -1085,3 +1085,46 @@ void Platform_InputPadVibrate(int port, unsigned char *table, int len)
 
 	SDL_RumbleGamepad(controller->controller, freqLow, freqHigh, 200);
 }
+
+#define NATIVE_INPUT_FLY_MOUSE_SPEED 1.7f // 4096ths of a turn per mouse count
+
+extern SDL_Window *g_window;
+
+void Platform_ReadFlyInput(struct PlatformFlyInput *out, int active)
+{
+	static u64 s_lastTicks;
+	static b32 s_mouseHeld;
+	const u64 ticks = SDL_GetTicksNS();
+	const bool *keys = SDL_GetKeyboardState(NULL);
+	float mouseX = 0.0f;
+	float mouseY = 0.0f;
+	b32 mouseHeld;
+
+	memset(out, 0, sizeof(*out));
+	out->seconds = SDL_min((float)(ticks - s_lastTicks) * 1e-9f, 0.1f);
+	s_lastTicks = ticks;
+
+	mouseHeld = active && ((SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_RMASK) != 0);
+	if ((mouseHeld != s_mouseHeld) && (g_window != NULL))
+	{
+		// The pointer stays put while the mouse turns the camera.
+		SDL_SetWindowRelativeMouseMode(g_window, mouseHeld != 0);
+		SDL_GetRelativeMouseState(NULL, NULL);
+	}
+	else if (mouseHeld)
+	{
+		SDL_GetRelativeMouseState(&mouseX, &mouseY);
+	}
+	s_mouseHeld = mouseHeld;
+
+	if (!active)
+	{
+		return;
+	}
+
+	out->forward = (float)keys[SDL_SCANCODE_W] - (float)keys[SDL_SCANCODE_S];
+	out->right = (float)keys[SDL_SCANCODE_D] - (float)keys[SDL_SCANCODE_A];
+	out->up = (float)keys[SDL_SCANCODE_E] - (float)keys[SDL_SCANCODE_Q];
+	out->yaw = mouseX * NATIVE_INPUT_FLY_MOUSE_SPEED;
+	out->pitch = -mouseY * NATIVE_INPUT_FLY_MOUSE_SPEED;
+}

@@ -1532,6 +1532,13 @@ void MainFreeze_MenuPtrDefault(struct RectMenu *menu)
 		SpecialNights_ToggleNight();
 		return;
 	}
+
+	// Special Nights: "LIGHTING" puts the editor over the race; this menu waits behind it.
+	if (SpecialNights_IsLightingRow((s16)stringID))
+	{
+		SpecialNights_OpenLightingFromMenu();
+		return;
+	}
 #endif
 
 	// must wait 5 frames until next pause

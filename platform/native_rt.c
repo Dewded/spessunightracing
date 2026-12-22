@@ -402,7 +402,9 @@ internal void NativeRt_SetColor(float *out, float r, float g, float b);
 void NativeRt_NightSkyScale(float *outScale)
 {
 	// Deep blue; CTR_RT_NIGHT_SKY scales it, and so does the night's sky setting.
-	const float k = NativeRt_EnvFloat("CTR_RT_NIGHT_SKY", 1.0f) * (s_nativeRt.lookSet[1] ? s_nativeRt.looks[1].sky : 1.0f);
+	struct NativeRtLook look;
+	NativeRt_GetLook(s_nativeRt.level, 1, &look);
+	const float k = NativeRt_EnvFloat("CTR_RT_NIGHT_SKY", 1.0f) * look.sky;
 	NativeRt_SetColor(outScale, 0.25f * k, 0.30f * k, 0.48f * k);
 }
 
@@ -528,6 +530,11 @@ void NativeRt_CycleView(void)
 int NativeRt_GetView(void)
 {
 	return s_nativeRt.view;
+}
+
+void NativeRt_SetView(int view)
+{
+	s_nativeRt.view = SDL_clamp(view, 0, NATIVE_RT_VIEW_COUNT - 1);
 }
 
 void NativeRt_SetRendererReady(int ready)

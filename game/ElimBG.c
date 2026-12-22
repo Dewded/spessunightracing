@@ -413,6 +413,22 @@ void ElimBG_HandleState(struct GameTracker *gGT)
 }
 
 
+#if defined(CTR_NATIVE)
+// Special Nights: the live picture instead of the backdrop while the game stays
+// paused. ElimBG_Activate brings the backdrop back.
+void ElimBG_ShowLive(struct GameTracker *gGT)
+{
+	if (sdata->pause_state == ELIM_BG_PAUSE_STATE_CAPTURE)
+	{
+		// Paused this very frame: nothing has been replaced yet.
+		sdata->pause_state = ELIM_BG_PAUSE_STATE_NONE;
+		return;
+	}
+	ElimBG_Deactivate(gGT);
+}
+#endif
+
+
 void ElimBG_Deactivate(struct GameTracker *gGT)
 {
 	u32 renderFlags;

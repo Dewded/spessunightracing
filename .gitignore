@@ -25,6 +25,10 @@
 # play.bat: last race picked and game options.
 /play-settings.json
 
+# In-game graphics settings of this PC. (track-lighting.txt is for sharing: commit it.)
+/graphics-settings.txt
+/track-lighting.tmp
+
 # Compiler outputs.
 *.exe
 *.o

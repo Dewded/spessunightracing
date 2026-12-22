@@ -15,6 +15,22 @@ struct PlatformInputPadSnapshot
 	u8 reserved[3];
 };
 
+// Special Nights: keyboard and mouse for a free camera. W A S D moves, Q and E
+// go down and up, the arrow keys stay with the menus, and the mouse looks
+// around while its right button is held. Speeds are -1 to 1.
+struct PlatformFlyInput
+{
+	float forward;
+	float right;
+	float up;
+	float yaw;     // to the right, 4096 is a full turn, for this frame
+	float pitch;   // up
+	float seconds; // since the last call
+};
+
+// active: the free camera is in use. Call once with false when it ends.
+void Platform_ReadFlyInput(struct PlatformFlyInput *out, int active);
+
 int Platform_InputInit(void);
 void Platform_InputShutdown(void);
 void Platform_InputUpdate(void);

@@ -239,6 +239,18 @@ void MainInit_JitPoolsReset(struct GameTracker *gGT)
 	JitPool_Clear(&gGT->JitPools.rain);
 }
 
+#if defined(CTR_NATIVE)
+#define MAIN_INIT_NATIVE_OT_MEM_BYTES 0x10000
+
+internal void MainInit_NativeOTMem(struct OTMem *otMem, u32 *arena)
+{
+	otMem->capacityBytes = MAIN_INIT_NATIVE_OT_MEM_BYTES;
+	otMem->cursor = arena;
+	otMem->start = arena;
+	otMem->end = arena + MAIN_INIT_NATIVE_OT_MEM_BYTES / sizeof(u32);
+}
+#endif
+
 void MainInit_OTMem(struct GameTracker *gGT)
 {
 	int size;
@@ -274,8 +286,17 @@ void MainInit_OTMem(struct GameTracker *gGT)
 
 EndFunc:
 
+#if defined(CTR_NATIVE)
+	// Special Nights: every model in view takes a stretch of this for sorting,
+	// and the free camera sees far more of them than a kart does.
+	static u32 s_otArena[2][MAIN_INIT_NATIVE_OT_MEM_BYTES / sizeof(u32)];
+	(void)size;
+	MainInit_NativeOTMem(&gGT->db[0].otMem, s_otArena[0]);
+	MainInit_NativeOTMem(&gGT->db[1].otMem, s_otArena[1]);
+#else
 	MainDB_OTMem(&gGT->db[0].otMem, size);
 	MainDB_OTMem(&gGT->db[1].otMem, size);
+#endif
 
 	// 0x1000 per player, plus 0x18 for linking
 	size = ((gGT->numPlyrCurrGame) << 0xC) | 0x18;
