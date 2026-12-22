@@ -39,6 +39,10 @@ void NativeRenderer_SetPSXTextureSemiTransPass(int pass);
 void NativeRenderer_SetPSXTextureOutputSTP(int enabled);
 void NativeRenderer_SetPSXDrawMaskSet(int maskSet);
 void NativeRenderer_UpdateVertexBuffer(const GrVertex *vertices, int count);
+// RT lighting: per-vertex (x/z, y/z, 1/z, triangle id) for the buffer just uploaded.
+void NativeRenderer_UpdateRtVertexBuffer(const float *rtVertices, int count);
+// RT lighting: whether the next draws write the G-buffer.
+void NativeRenderer_RtSetGbufferWrite(int write);
 void NativeRenderer_DrawTriangles(int startVertex, int triangles);
 void NativeRenderer_PushDebugLabel(const char *label);
 void NativeRenderer_PopDebugLabel(void);

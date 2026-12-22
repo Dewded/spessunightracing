@@ -1,6 +1,9 @@
 #include <common.h>
 
 #include "RenderBucket_ProjectedBounds.h"
+#if defined(CTR_NATIVE)
+#include <platform/native_rt.h>
+#endif
 
 
 struct RenderBucketEntry
@@ -5235,6 +5238,10 @@ void RenderBucket_Execute(void *param_1, struct PrimMem *param_2)
 			continue;
 		}
 
+#if defined(CTR_NATIVE)
+		// RT lighting captures only what player 1's camera draws.
+		NativeRt_SetCaptureFilter(ctx.pb == &sdata->gGT->pushBuffer[0]);
+#endif
 		RenderBucket_DispatchDrawFunc(&ctx);
 	}
 }

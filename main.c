@@ -26,6 +26,7 @@
 #include "platform/native_perf.h"
 #include "platform/native_replay_scheduler.h"
 #include "platform/native_savestate.h"
+#include "platform/native_rt.h"
 
 #include <platform.h>
 
@@ -46,8 +47,11 @@
 #include "platform/native_cd.c"
 #include "platform/native_display.c"
 #include "platform/native_quickstart.c"
+#include "platform/native_rt.c"
 #include "platform/native_gpu_links.c"
 #include "platform/native_gpu.c"
+// The game build logs GTE projections for RT lighting (standalone GTE tests do not).
+#define CTR_NATIVE_RT_CAPTURE 1
 #include "platform/native_gte_core.c"
 #include "platform/native_glad.c"
 #include "platform/native_input.c"
@@ -65,6 +69,7 @@
 #include "platform/native_platform.c"
 #include "platform/native_replay_scheduler.c"
 #include "platform/native_renderer.c"
+#include "platform/native_rt_gl.c"
 #include "platform/native_savestate.c"
 #include "platform/native_state.c"
 #include "platform/native_str.c"
@@ -191,6 +196,7 @@ int main(int argc, char *argv[])
 	{
 		return NativeConsole_Return(1);
 	}
+	NativeRt_ConfigureFromArgs(argc, argv);
 
 	if (NativeDisplay_IsWidescreen())
 	{

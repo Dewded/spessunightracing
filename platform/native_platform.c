@@ -11,6 +11,7 @@
 #include "platform/native_perf.h"
 #include "platform/native_renderer.h"
 #include "platform/native_replay_scheduler.h"
+#include "platform/native_rt.h"
 #include "platform/native_savestate.h"
 
 #include <SDL3/SDL.h>
@@ -177,6 +178,16 @@ internal void Platform_HandleKey(int key, char down)
 	else
 	{
 		SubmitName_UseKeyboard(key);
+	}
+
+	// Special Nights RT lighting: PageUp toggles it, PageDown cycles debug views.
+	if (!down && (key == SDL_SCANCODE_PAGEUP))
+	{
+		NativeRt_Toggle();
+	}
+	if (!down && (key == SDL_SCANCODE_PAGEDOWN))
+	{
+		NativeRt_CycleView();
 	}
 
 #ifdef CTR_INTERNAL
@@ -386,6 +397,7 @@ void Platform_EndFrame(void)
 {
 	NativePerf_BeginScope(NATIVE_PERF_BUCKET_PLATFORM_END_FRAME);
 	Platform_EndScene();
+	NativeRt_EndFrame();
 	NativeGpu_PolyTraceEndFrame();
 	Platform_CalcFPS();
 	NativePerf_EndScope(NATIVE_PERF_BUCKET_PLATFORM_END_FRAME);

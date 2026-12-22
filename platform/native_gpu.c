@@ -14,6 +14,7 @@
 #include "platform/native_log.h"
 #include "platform/native_perf.h"
 #include "platform/native_renderer.h"
+#include "platform/native_rt.h"
 
 #include <assert.h>
 #include <stdbool.h>
@@ -83,6 +84,7 @@ typedef struct
 	bool psxTexturedSemiTrans;
 	bool psxTextureOutputSTP;
 	bool psxDrawMaskSet;
+	bool rtHas3D;
 
 	u16 startVertex;
 	u16 numVerts;
@@ -90,7 +92,7 @@ typedef struct
 	const char *debugText;
 } GPUDrawSplit;
 
-#define MAX_DRAW_SPLITS 4096
+#define MAX_DRAW_SPLITS 16384
 
 typedef struct
 {
@@ -110,6 +112,19 @@ typedef struct
 } NativeGpuState;
 
 global_variable NativeGpuState s_gpu;
+
+// RT lighting: per-vertex view-space data uploaded beside the GrVertex buffer
+// as (x/z, y/z, 1/z, triangle id), which interpolates linearly in screen space
+// so the fragment shader can rebuild the exact view-space position.
+typedef struct
+{
+	float vertex[MAX_VERTEX_BUFFER_SIZE][4];
+	float pending[4][3];
+	u32 primFlags;
+	bool primHas3D;
+} NativeGpuRtState;
+
+global_variable NativeGpuRtState s_gpuRt;
 
 struct NativeGpuSnapshot
 {
@@ -137,6 +152,7 @@ void ClearSplits(void)
 	s_gpu.splits[0].psxTexturedSemiTrans = false;
 	s_gpu.splits[0].psxTextureOutputSTP = false;
 	s_gpu.splits[0].psxDrawMaskSet = false;
+	s_gpu.splits[0].rtHas3D = false;
 	s_gpu.framebufferFeedbackRunActive = false;
 }
 
@@ -921,7 +937,7 @@ internal void AddSplit(bool semiTrans, bool textured, bool framebufferFeedback)
 	    curSplit->psxTextureOutputSTP == psxTextureOutputSTP && curSplit->psxDrawMaskSet == s_gpu.psxDrawMaskSet &&
 	    curSplit->drawenv.clip.x == activeDrawEnv.clip.x && curSplit->drawenv.clip.y == activeDrawEnv.clip.y &&
 	    curSplit->drawenv.clip.w == activeDrawEnv.clip.w && curSplit->drawenv.clip.h == activeDrawEnv.clip.h && curSplit->drawenv.dfe == activeDrawEnv.dfe &&
-	    curSplit->debugText == s_gpu.currentSplitDebugText)
+	    curSplit->debugText == s_gpu.currentSplitDebugText && curSplit->rtHas3D == s_gpuRt.primHas3D)
 	{
 		return;
 	}
@@ -942,6 +958,7 @@ internal void AddSplit(bool semiTrans, bool textured, bool framebufferFeedback)
 	split->psxTexturedSemiTrans = psxTexturedSemiTrans;
 	split->psxTextureOutputSTP = psxTextureOutputSTP;
 	split->psxDrawMaskSet = s_gpu.psxDrawMaskSet;
+	split->rtHas3D = s_gpuRt.primHas3D;
 	split->drawenv = activeDrawEnv;
 	split->dispenv = activeDispEnv;
 	split->debugText = s_gpu.currentSplitDebugText;
@@ -991,6 +1008,11 @@ void DrawSplit(const GPUDrawSplit *split)
 	NativeRenderer_SetOffscreenState(&split->drawenv.clip, !drawOnScreen);
 	NativeRenderer_SetProjection(&split->drawenv.clip, &split->dispenv, !drawOnScreen);
 
+	// RT G-buffer: 3D polygons record their surface; opaque 2D draws clear it
+	// (HUD, sprites); blended 2D draws (smoke, glows) leave it alone.
+	const bool splitBlended = (split->blendMode != BM_NONE) || split->psxTexturedSemiTrans;
+	NativeRenderer_RtSetGbufferWrite(drawOnScreen && (split->rtHas3D || !splitBlended));
+
 	if (split->psxTexturedSemiTrans)
 	{
 		// NOTE(aalhendi): CTR native renderer divergence from upstream PsyCross.
@@ -1013,6 +1035,8 @@ void DrawSplit(const GPUDrawSplit *split)
 		NativeRenderer_SetPSXTextureSemiTransPass(0);
 		NativeRenderer_DrawTriangles(split->startVertex, split->numVerts / 3);
 	}
+
+	NativeRenderer_RtSetGbufferWrite(false);
 
 	if (split->debugText)
 	{
@@ -1059,6 +1083,10 @@ void DrawAllSplits()
 
 	// next code ideally should be called before EndScene
 	NativeRenderer_UpdateVertexBuffer(s_gpu.vertexBuffer, s_gpu.vertexIndex);
+	if (NativeRt_IsCollecting())
+	{
+		NativeRenderer_UpdateRtVertexBuffer(&s_gpuRt.vertex[0][0], s_gpu.vertexIndex);
+	}
 
 	for (int i = 1; i <= s_gpu.splitIndex; i++)
 	{
@@ -1907,7 +1935,148 @@ internal int ProcessPsyXPrims(P_TAG *polyTag)
 
 // Processes primitive
 // returns processed primitive primLength in longs
+// RT lighting: look up the 3D position behind each vertex of a polygon before
+// it is parsed (the split key needs to know), then turn the parsed vertices
+// into RT triangles.
+#define NATIVE_GPU_RT_TRI_XY(type)          \
+	{                                       \
+		type *poly = (type *)polyTag;       \
+		xy[0] = &poly->x0;                  \
+		xy[1] = &poly->x1;                  \
+		xy[2] = &poly->x2;                  \
+		vertexCount = 3;                    \
+	}
+
+#define NATIVE_GPU_RT_QUAD_XY(type)         \
+	{                                       \
+		type *poly = (type *)polyTag;       \
+		xy[0] = &poly->x0;                  \
+		xy[1] = &poly->x1;                  \
+		xy[2] = &poly->x2;                  \
+		xy[3] = &poly->x3;                  \
+		vertexCount = 4;                    \
+	}
+
+internal void NativeGpu_RtPreparePrimitive(P_TAG *polyTag)
+{
+	s_gpuRt.primHas3D = false;
+
+	const u8 code = polyTag->code;
+	if ((code & 0xE0) != 0x20)
+	{
+		return;
+	}
+
+	VERTTYPE *xy[4] = {NULL, NULL, NULL, NULL};
+	int vertexCount = 0;
+	switch (code & 0x1C)
+	{
+	case 0x00:
+		NATIVE_GPU_RT_TRI_XY(POLY_F3);
+		break;
+	case 0x04:
+		NATIVE_GPU_RT_TRI_XY(POLY_FT3);
+		break;
+	case 0x08:
+		NATIVE_GPU_RT_QUAD_XY(POLY_F4);
+		break;
+	case 0x0C:
+		NATIVE_GPU_RT_QUAD_XY(POLY_FT4);
+		break;
+	case 0x10:
+		NATIVE_GPU_RT_TRI_XY(POLY_G3);
+		break;
+	case 0x14:
+		NATIVE_GPU_RT_TRI_XY(POLY_GT3);
+		break;
+	case 0x18:
+		NATIVE_GPU_RT_QUAD_XY(POLY_G4);
+		break;
+	default:
+		NATIVE_GPU_RT_QUAD_XY(POLY_GT4);
+		break;
+	}
+
+	for (int i = 0; i < vertexCount; i++)
+	{
+		if (!NativeRt_LookupVertex(xy[i], s_gpuRt.pending[i]))
+		{
+			return;
+		}
+	}
+
+	s_gpuRt.primFlags = ((code & 2) != 0) ? 0u : NATIVE_RT_TRI_CASTS_SHADOW;
+	s_gpuRt.primHas3D = true;
+}
+
+internal void NativeGpu_RtFinishPrimitive(int startVertex)
+{
+	const int count = s_gpu.vertexIndex - startVertex;
+	if (count <= 0)
+	{
+		s_gpuRt.primHas3D = false;
+		return;
+	}
+
+	float(*out)[4] = &s_gpuRt.vertex[startVertex];
+	if (!s_gpuRt.primHas3D || ((count != 3) && (count != 6)))
+	{
+		memset(out, 0, sizeof(out[0]) * (size_t)count);
+		s_gpuRt.primHas3D = false;
+		return;
+	}
+
+	// Parsed vertex order: triangles (0, 1, 2); quads (0, 1, 2) and (1, 2, 3).
+	static const int s_triMap[3] = {0, 1, 2};
+	static const int s_quadMap[6] = {0, 1, 2, 1, 2, 3};
+	const int *map = (count == 3) ? s_triMap : s_quadMap;
+
+	for (int t = 0; t < count; t += 3)
+	{
+		const float *p0 = s_gpuRt.pending[map[t + 0]];
+		const float *p1 = s_gpuRt.pending[map[t + 1]];
+		const float *p2 = s_gpuRt.pending[map[t + 2]];
+		const u32 id = NativeRt_AddTriangle(p0, p1, p2, s_gpuRt.primFlags);
+		for (int k = 0; k < 3; k++)
+		{
+			const float *p = s_gpuRt.pending[map[t + k]];
+			if (id != 0)
+			{
+				out[t + k][0] = p[0] / p[2];
+				out[t + k][1] = p[1] / p[2];
+				out[t + k][2] = 1.0f / p[2];
+				out[t + k][3] = (float)id;
+			}
+			else
+			{
+				out[t + k][0] = 0.0f;
+				out[t + k][1] = 0.0f;
+				out[t + k][2] = 0.0f;
+				out[t + k][3] = 0.0f;
+			}
+		}
+	}
+
+	s_gpuRt.primHas3D = false;
+}
+
+internal int NativeGpu_ParsePrimitiveRaw(P_TAG *polyTag);
+
 int ParsePrimitive(P_TAG *polyTag)
+{
+	if (!NativeRt_IsCollecting())
+	{
+		return NativeGpu_ParsePrimitiveRaw(polyTag);
+	}
+
+	const int startVertex = s_gpu.vertexIndex;
+	NativeGpu_RtPreparePrimitive(polyTag);
+	const int primLength = NativeGpu_ParsePrimitiveRaw(polyTag);
+	NativeGpu_RtFinishPrimitive(startVertex);
+	return primLength;
+}
+
+internal int NativeGpu_ParsePrimitiveRaw(P_TAG *polyTag)
 {
 	const int primType = polyTag->code & 0xF0;
 

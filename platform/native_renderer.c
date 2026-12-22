@@ -208,6 +208,12 @@ global_variable GLuint s_glVertexBuffer[2];
 global_variable int s_curVertexBuffer = 0;
 global_variable int s_boundVertexBuffer = -1;
 
+// RT lighting GL side, platform/native_rt_gl.c (same translation unit).
+internal void NativeRtGl_Init(void);
+internal void NativeRtGl_BeginFrame(void);
+internal void NativeRtGl_AfterBlendEnable(void);
+internal GLuint NativeRtGl_Composite(void);
+
 global_variable GLuint s_glVramFramebuffer;
 
 
@@ -385,6 +391,7 @@ void NativeRenderer_BeginScene(void)
 	NativeRenderer_UpdatePresentationViewport();
 	NativeRenderer_ClearPresentationBars();
 	NativeRenderer_BindMainRenderTarget();
+	NativeRtGl_BeginFrame();
 
 	NativeRenderer_UpdateVRAM();
 	if (!activeDrawEnv.isbg)
@@ -949,6 +956,7 @@ GLint u_psxTextureOutputStpLoc;
 	    "		}\n"                                                                                                                                        \
 	    "		fragColor = dither(color * v_color);\n"                                                                                                    \
 	    "		fragColor.a = (psxDrawMaskSet != 0 || (psxTextureOutputStp != 0 && sampledStp >= 0.5)) ? 1.0 : 0.0;\n"                                     \
+	    "		rtWriteGbuffer();\n"                                                                                                                       \
 	    "	}\n"
 
 global_variable const char *gpu_shader_common = "	varying vec4 v_texcoord;\n"
@@ -956,7 +964,23 @@ global_variable const char *gpu_shader_common = "	varying vec4 v_texcoord;\n"
                                                 "	varying vec4 v_page_clut;\n"
                                                 "	varying vec2 v_ditherCoord;\n"
                                                 "	varying float v_z;\n"
-                                                "	varying float v_tint;\n";
+                                                "	varying float v_tint;\n"
+                                                "	varying vec3 v_rtPos;\n"
+                                                "	flat varying float v_rtId;\n";
+
+// NOTE: RT lighting G-buffer (colour attachment 1 of the main target, only
+// attached while RT is on). v_rtPos carries (x/z, y/z, 1/z), which is linear
+// in screen space, so this rebuilds the exact view-space position.
+#define GPU_RT_GBUFFER                                                                 \
+	"	out vec4 fragGbuf;\n"                                                            \
+	"	void rtWriteGbuffer() {\n"                                                       \
+	"		if (v_rtId > 0.5) {\n"                                                          \
+	"			float z = 1.0 / v_rtPos.z;\n"                                                  \
+	"			fragGbuf = vec4(v_rtPos.xy * z, z, v_rtId);\n"                                 \
+	"		} else {\n"                                                                     \
+	"			fragGbuf = vec4(0.0);\n"                                                       \
+	"		}\n"                                                                            \
+	"	}\n"
 
 const char *gte_shader_4 = GPU_FRAGMENT_SAMPLE_SHADER(4);
 const char *gte_shader_8 = GPU_FRAGMENT_SAMPLE_SHADER(8);
@@ -969,6 +993,7 @@ const char *gte_shader_32_rgba = "	uniform sampler2D s_texture;\n"
                                  "		vec4 color = texture2D(s_texture, tc);\n"
                                  "		fragColor = dither(color * v_color);\n"
                                  "		fragColor.a = float(psxDrawMaskSet);\n"
+                                 "		rtWriteGbuffer();\n"
                                  "	}\n";
 
 #define GTE_PERSPECTIVE_CORRECTION "	gl_Position = Projection * vec4(a_position.xy, 0.0, 1.0);\n"
@@ -978,6 +1003,7 @@ const char *gte_shader_32_rgba = "	uniform sampler2D s_texture;\n"
 	"	attribute vec4 a_texcoord; // uv, color multiplier, dither\n"                                                \
 	"	attribute vec4 a_color;\n"                                                                                   \
 	"	attribute vec4 a_extra; // texcoord.xy ofs, tint flag, unused\n"                                             \
+	"	attribute vec4 a_rt; // RT: x/z, y/z, 1/z, triangle id\n"                                                    \
 	"	uniform mat4 Projection;\n"                                                                                  \
 	"	const vec2 c_UVFudge = vec2(0.00025, 0.00025);\n"                                                            \
 	"	void main() {\n"                                                                                             \
@@ -985,6 +1011,8 @@ const char *gte_shader_32_rgba = "	uniform sampler2D s_texture;\n"
 	"		v_texcoord = a_texcoord;\n"                                                                                 \
 	"		v_texcoord.xy += a_extra.xy * 0.5;\n"                                                                       \
 	"		v_tint = a_extra.z;\n"                                                                                      \
+	"		v_rtPos = a_rt.xyz;\n"                                                                                      \
+	"		v_rtId = a_rt.w;\n"                                                                                         \
 	"		v_color = a_color;\n"                                                                                       \
 	"		v_color.xyz *= a_texcoord.z;\n"                                                                             \
 	"		v_page_clut.x = fract(a_position.z / 16.0) * 1024.0;\n"                                                     \
@@ -1068,7 +1096,7 @@ internal ShaderID NativeRenderer_Shader_Compile(const char *source, bool isPsxSh
 	}
 
 	const char *vs_list_psx[] = {GLSL_HEADER_VERT, extra_vs_defines, gpu_shader_common, GTE_VERTEX_SHADER};
-	const char *fs_list_psx[] = {GLSL_HEADER_FRAG, extra_fs_defines, gpu_shader_common, GPU_DITHERING, source};
+	const char *fs_list_psx[] = {GLSL_HEADER_FRAG, extra_fs_defines, gpu_shader_common, GPU_DITHERING, GPU_RT_GBUFFER, source};
 	const char *vs_list_src[] = {
 	    GLSL_HEADER_VERT,
 	    extra_vs_defines,
@@ -1079,7 +1107,7 @@ internal ShaderID NativeRenderer_Shader_Compile(const char *source, bool isPsxSh
 	const char **vs_list = isPsxShader ? vs_list_psx : vs_list_src;
 	const char **fs_list = isPsxShader ? fs_list_psx : fs_list_src;
 	const int vs_list_cnt = isPsxShader ? 4 : 3;
-	const int fs_list_cnt = isPsxShader ? 5 : 3;
+	const int fs_list_cnt = isPsxShader ? 6 : 3;
 
 	GLuint program = glCreateProgram();
 
@@ -1115,6 +1143,12 @@ internal ShaderID NativeRenderer_Shader_Compile(const char *source, bool isPsxSh
 	glBindAttribLocation(program, a_texcoord, "a_texcoord");
 	glBindAttribLocation(program, a_color, "a_color");
 	glBindAttribLocation(program, a_extra, "a_extra");
+	if (isPsxShader)
+	{
+		glBindAttribLocation(program, a_rt, "a_rt");
+		glBindFragDataLocation(program, 0, "fragColor");
+		glBindFragDataLocation(program, 1, "fragGbuf");
+	}
 
 	glLinkProgram(program);
 	if (NativeRenderer_Shader_CheckProgramStatus(program) == 0)
@@ -1375,6 +1409,8 @@ int NativeRenderer_InitialisePSX(void)
 		glBindVertexArray(0);
 		glBindBuffer(GL_ARRAY_BUFFER, 0);
 	}
+
+	NativeRtGl_Init();
 
 	NativeRenderer_ResetDevice();
 
@@ -2280,9 +2316,12 @@ void NativeRenderer_PresentMainTarget(void)
 {
 	NativeRenderer_SetScissorState(0);
 
+	// NOTE: RT lighting composites into its own target, presented the same way.
+	const GLuint presentFramebuffer = NativeRtGl_Composite();
+
 	// NOTE: Present the (possibly upscaled, possibly widescreen) main target
 	// directly; its packed VRAM copy is PS1-resolution and 4:3 only.
-	glBindFramebuffer(GL_READ_FRAMEBUFFER, s_mainRenderTarget.framebuffer);
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, presentFramebuffer);
 	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
 	glBlitFramebuffer(0, 0, s_mainRenderTarget.width, s_mainRenderTarget.height, s_presentViewport.x, s_presentViewport.y,
 	                  s_presentViewport.x + s_presentViewport.w, s_presentViewport.y + s_presentViewport.h, GL_COLOR_BUFFER_BIT,
@@ -2352,6 +2391,7 @@ void NativeRenderer_SetBlendMode(BlendMode blendMode)
 		{
 			glBlendColor(0.25f, 0.25f, 0.25f, 0.5f);
 			glEnable(GL_BLEND);
+			NativeRtGl_AfterBlendEnable();
 		}
 
 		NativeRenderer_EnableDepth(0);

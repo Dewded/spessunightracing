@@ -22,6 +22,31 @@
 volatile int gCtrDebugSkipLevelGeometry = 0;
 #endif
 
+#if defined(CTR_NATIVE)
+#include <math.h>
+#include <platform/native_rt.h>
+
+// Special Nights RT lighting: log the 3D positions behind the 1P track and
+// instance draws (see platform/native_rt.h).
+static void MainFrame_RtBeginCapture(struct GameTracker *gGT)
+{
+	struct PushBuffer *pb = &gGT->pushBuffer[0];
+	struct PrimMem *primMem = &gGT->backBuffer->primMem;
+	struct Driver *driver = gGT->drivers[0];
+	s32 cameraToPlayer = 0;
+
+	if ((driver != NULL) && (driver->instSelf != NULL))
+	{
+		const float dx = (float)(driver->instSelf->matrix.t[0] - pb->pos.x);
+		const float dy = (float)(driver->instSelf->matrix.t[1] - pb->pos.y);
+		const float dz = (float)(driver->instSelf->matrix.t[2] - pb->pos.z);
+		cameraToPlayer = (s32)sqrtf(dx * dx + dy * dy + dz * dz);
+	}
+
+	NativeRt_BeginCapture(&primMem->cursor, primMem->start, primMem->end, &pb->matrix_CameraTranspose.m[0][0], gGT->levelID, cameraToPlayer);
+}
+#endif
+
 void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamepads)
 {
 	struct Level *lev = gGT->level1;
@@ -795,7 +820,16 @@ void RenderBucket_ExecuteAllInstances(struct GameTracker *gGT)
 		return;
 	}
 
+#if defined(CTR_NATIVE)
+	if (gGT->numPlyrCurrGame == 1)
+	{
+		MainFrame_RtBeginCapture(gGT);
+	}
+#endif
 	RenderBucket_Execute(gGT->ptrRenderBucketInstance, &gGT->backBuffer->primMem);
+#if defined(CTR_NATIVE)
+	NativeRt_EndCapture();
+#endif
 }
 
 void RenderAllTires(struct GameTracker *gGT)
@@ -836,6 +870,13 @@ void RenderAllShadows(struct GameTracker *gGT)
 	{
 		return;
 	}
+#if defined(CTR_NATIVE)
+	// RT lighting casts real kart shadows instead of the blob decals.
+	if ((gGT->numPlyrCurrGame == 1) && NativeRt_HideBlobShadows())
+	{
+		return;
+	}
+#endif
 	VehGroundShadow_Main();
 }
 
@@ -948,8 +989,14 @@ void RenderAllLevelGeometry(struct GameTracker *gGT, struct Level *level1, struc
 		                                           gGT->visMem1->bspList[0], numPlyrCurrGame);
 
 		// 226-229
+#if defined(CTR_NATIVE)
+		MainFrame_RtBeginCapture(gGT);
+#endif
 		DrawLevelOvr1P(&gGT->LevRenderLists[0], pushBuffer, (struct BSP *)ptr_mesh_info, &gGT->backBuffer->primMem, gGT->visMem1->visFaceList[0],
 		               level1->ptr_tex_waterEnvMap); // waterEnvMap?
+#if defined(CTR_NATIVE)
+		NativeRt_EndCapture();
+#endif
 
 		DrawSky_Full(level1->ptr_skybox, pushBuffer, &gGT->backBuffer->primMem);
 

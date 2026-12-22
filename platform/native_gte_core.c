@@ -7,6 +7,9 @@
 #include <macros.h>
 #include <psx/gtereg.h>
 #include <psx/libgte.h>
+#if defined(CTR_NATIVE_RT_CAPTURE)
+#include <platform/native_rt.h>
+#endif
 
 GTERegisters gteRegs;
 
@@ -318,6 +321,16 @@ internal int GTE_RotTransPers(int idx, int lm)
 	C2_SXY1 = C2_SXY2;
 	C2_SX2 = Lm_G1(F((s64)C2_OFX + ((s64)C2_IR1 * h_over_sz3)) >> 16);
 	C2_SY2 = Lm_G2(F((s64)C2_OFY + ((s64)C2_IR2 * h_over_sz3)) >> 16);
+
+#if defined(CTR_NATIVE_RT_CAPTURE)
+	if (g_nativeRtCaptureActive)
+	{
+		// RT lighting: log the exact camera-space position behind this screen
+		// position (MAC holds it unclamped; sf=0 keeps 12 fraction bits).
+		const int fracShift = m_sf ? 0 : 12;
+		NativeRt_RecordProjection((u32)C2_SXY2, C2_MAC1 >> fracShift, C2_MAC2 >> fracShift, C2_MAC3 >> fracShift);
+	}
+#endif
 
 	return h_over_sz3;
 }
