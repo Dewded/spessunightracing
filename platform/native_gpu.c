@@ -125,7 +125,9 @@ typedef struct
 	u32 primFlags;
 	u32 primInfo;
 	u8 uv[4][2];
+	u8 rgb[4][3];
 	u32 tpageClut;
+	u8 primCode;
 	bool primTextured;
 	bool primHas3D;
 } NativeGpuRtState;
@@ -1970,6 +1972,26 @@ internal int ProcessPsyXPrims(P_TAG *polyTag)
 		s_gpuRt.uv[3][1] = ((type *)polyTag)->v3;                           \
 	}
 
+// Vertex colours; flat polygons repeat the first.
+#define NATIVE_GPU_RT_RGB(i, type, r, g, b)                                 \
+	{                                                                       \
+		type *poly = (type *)polyTag;                                       \
+		s_gpuRt.rgb[i][0] = poly->r, s_gpuRt.rgb[i][1] = poly->g;           \
+		s_gpuRt.rgb[i][2] = poly->b;                                        \
+	}
+
+#define NATIVE_GPU_RT_GOURAUD_TRI(type)                                     \
+	{                                                                       \
+		NATIVE_GPU_RT_RGB(1, type, r1, g1, b1);                             \
+		NATIVE_GPU_RT_RGB(2, type, r2, g2, b2);                             \
+	}
+
+#define NATIVE_GPU_RT_GOURAUD_QUAD(type)                                    \
+	{                                                                       \
+		NATIVE_GPU_RT_GOURAUD_TRI(type);                                    \
+		NATIVE_GPU_RT_RGB(3, type, r3, g3, b3);                             \
+	}
+
 #define NATIVE_GPU_RT_QUAD_XY(type)         \
 	{                                       \
 		type *poly = (type *)polyTag;       \
@@ -1993,6 +2015,11 @@ internal void NativeGpu_RtPreparePrimitive(P_TAG *polyTag)
 
 	VERTTYPE *xy[4] = {NULL, NULL, NULL, NULL};
 	int vertexCount = 0;
+	NATIVE_GPU_RT_RGB(0, POLY_F3, r0, g0, b0);
+	for (int i = 1; i < 4; i++)
+	{
+		memcpy(s_gpuRt.rgb[i], s_gpuRt.rgb[0], 3);
+	}
 	switch (code & 0x1C)
 	{
 	case 0x00:
@@ -2011,17 +2038,21 @@ internal void NativeGpu_RtPreparePrimitive(P_TAG *polyTag)
 		break;
 	case 0x10:
 		NATIVE_GPU_RT_TRI_XY(POLY_G3);
+		NATIVE_GPU_RT_GOURAUD_TRI(POLY_G3);
 		break;
 	case 0x14:
 		NATIVE_GPU_RT_TRI_XY(POLY_GT3);
 		NATIVE_GPU_RT_TRI_UV(POLY_GT3);
+		NATIVE_GPU_RT_GOURAUD_TRI(POLY_GT3);
 		break;
 	case 0x18:
 		NATIVE_GPU_RT_QUAD_XY(POLY_G4);
+		NATIVE_GPU_RT_GOURAUD_QUAD(POLY_G4);
 		break;
 	default:
 		NATIVE_GPU_RT_QUAD_XY(POLY_GT4);
 		NATIVE_GPU_RT_QUAD_UV(POLY_GT4);
+		NATIVE_GPU_RT_GOURAUD_QUAD(POLY_GT4);
 		break;
 	}
 
@@ -2041,6 +2072,7 @@ internal void NativeGpu_RtPreparePrimitive(P_TAG *polyTag)
 	s_gpuRt.primInfo = info[0];
 
 	s_gpuRt.primFlags = ((code & 2) != 0) ? 0u : NATIVE_RT_TRI_CASTS_SHADOW;
+	s_gpuRt.primCode = code;
 	s_gpuRt.primHas3D = true;
 }
 
@@ -2066,6 +2098,7 @@ internal void NativeGpu_RtFinishPrimitive(int startVertex)
 	static const int s_quadMap[6] = {0, 1, 2, 1, 2, 3};
 	const int *map = (count == 3) ? s_triMap : s_quadMap;
 
+	const u8 polyCode = s_gpuRt.primCode;
 	for (int t = 0; t < count; t += 3)
 	{
 		const float *p0 = s_gpuRt.pending[map[t + 0]];
@@ -2078,8 +2111,24 @@ internal void NativeGpu_RtFinishPrimitive(int startVertex)
 			uv[k * 2 + 1] = s_gpuRt.uv[map[t + k]][1];
 		}
 		// Textures the native renderer swaps in (override) are not in VRAM.
-		const bool alphaTest = s_gpuRt.primTextured && (s_gpu.overrideTexture == 0);
-		const u32 id = NativeRt_AddTriangle(p0, p1, p2, s_gpuRt.primFlags, s_gpuRt.primInfo, alphaTest ? uv : NULL, s_gpuRt.tpageClut);
+		const bool fromVram = s_gpuRt.primTextured && (s_gpu.overrideTexture == 0);
+		struct NativeRtSurface surface;
+		surface.uv = fromVram ? uv : NULL;
+		surface.tpageClut = s_gpuRt.tpageClut;
+		// Textured polygons modulate with 128 as neutral (unless raw); the
+		// others draw the vertex colour itself. Override textures count as mid grey.
+		const bool raw = s_gpuRt.primTextured && ((polyCode & 1) != 0);
+		const float scale = s_gpuRt.primTextured ? (raw ? 0.0f : 1.0f / 128.0f) : 1.0f / 255.0f;
+		for (int c = 0; c < 3; c++)
+		{
+			const float sum = (float)s_gpuRt.rgb[map[t + 0]][c] + (float)s_gpuRt.rgb[map[t + 1]][c] + (float)s_gpuRt.rgb[map[t + 2]][c];
+			surface.color[c] = raw ? 1.0f : sum * scale * (1.0f / 3.0f);
+			if (s_gpuRt.primTextured && !fromVram)
+			{
+				surface.color[c] *= 0.5f;
+			}
+		}
+		const u32 id = NativeRt_AddTriangle(p0, p1, p2, s_gpuRt.primFlags, s_gpuRt.primInfo, &surface);
 		for (int k = 0; k < 3; k++)
 		{
 			const float *p = s_gpuRt.pending[map[t + k]];
@@ -2105,6 +2154,40 @@ internal void NativeGpu_RtFinishPrimitive(int startVertex)
 
 internal int NativeGpu_ParsePrimitiveRaw(P_TAG *polyTag);
 
+// Spessu Night sky: scale the colours of a primitive in place before it is
+// parsed (polygons, tiles, sprites and fills keep r g b at these offsets).
+internal void NativeGpu_TintPrimitive(P_TAG *polyTag, const float *scale)
+{
+	static const u8 s_polyColorOffsets[8][4] = {
+	    {4, 0, 0, 0}, {4, 0, 0, 0}, {4, 0, 0, 0}, {4, 0, 0, 0},       // F3 FT3 F4 FT4
+	    {4, 12, 20, 0}, {4, 16, 28, 0}, {4, 12, 20, 28}, {4, 16, 28, 40}, // G3 GT3 G4 GT4
+	};
+	const u8 code = polyTag->code;
+	const u8 *offsets = NULL;
+	static const u8 s_single[4] = {4, 0, 0, 0};
+	if ((code & 0xE0) == 0x20)
+	{
+		offsets = s_polyColorOffsets[(code >> 2) & 7];
+	}
+	else if (((code & 0xE0) == 0x60) || (code == 0x02))
+	{
+		offsets = s_single;
+	}
+	if (offsets == NULL)
+	{
+		return;
+	}
+	u8 *bytes = (u8 *)polyTag;
+	for (int v = 0; (v < 4) && (offsets[v] != 0); v++)
+	{
+		for (int c = 0; c < 3; c++)
+		{
+			const float value = (float)bytes[offsets[v] + c] * scale[c];
+			bytes[offsets[v] + c] = (u8)((value > 255.0f) ? 255.0f : value);
+		}
+	}
+}
+
 int ParsePrimitive(P_TAG *polyTag)
 {
 	const int startVertex = s_gpu.vertexIndex;
@@ -2115,6 +2198,11 @@ int ParsePrimitive(P_TAG *polyTag)
 	}
 	else
 	{
+		float skyScale[3];
+		if (NativeRt_SkyTint(polyTag, skyScale))
+		{
+			NativeGpu_TintPrimitive(polyTag, skyScale);
+		}
 		NativeGpu_RtPreparePrimitive(polyTag);
 		primLength = NativeGpu_ParsePrimitiveRaw(polyTag);
 		if (s_gpu.vertexIndex <= MAX_VERTEX_BUFFER_SIZE)

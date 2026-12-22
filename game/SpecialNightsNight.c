@@ -1,0 +1,107 @@
+#include <common.h>
+
+// Special Nights: the "SPESSU NIGHT" toggle (native builds only).
+//
+// One menu row, in the main menu under SPESSU STATS and at the bottom of every
+// race and battle pause menu. Selecting it flips Spessu Night: the ray-traced
+// renderer at night, with a moon, kart headlights and glowing pickups. The RT
+// renderer turns on with it (and off again with it, if it was off before).
+// The row's label shows the current state; the menu stays open.
+
+#if defined(CTR_NATIVE)
+#include <platform/native_rt.h>
+
+// Unused "na" slot in every language file; it becomes the row label.
+#define SN_NIGHT_LNG_ROW   LNG_NA_242
+#define SN_NIGHT_MAX_PAUSE 10
+
+global_variable struct MenuRow s_snNightPauseRows[SN_NIGHT_MAX_PAUSE];
+
+void SpecialNights_RefreshNightLabel(void)
+{
+	if ((GAME_LANGUAGE_STRINGS != NULL) && (GAME_LANGUAGE_STRING_COUNT > SN_NIGHT_LNG_ROW))
+	{
+		GAME_LANGUAGE_STRINGS[SN_NIGHT_LNG_ROW] = NativeRt_GetNightMode() ? "SPESSU NIGHT ON" : "SPESSU NIGHT OFF";
+	}
+}
+
+s32 SpecialNights_NightRowString(void)
+{
+	return SN_NIGHT_LNG_ROW;
+}
+
+b32 SpecialNights_IsNightRow(s32 stringIndex)
+{
+	return stringIndex == SN_NIGHT_LNG_ROW;
+}
+
+void SpecialNights_ToggleNight(void)
+{
+	NativeRt_SetNightMode(!NativeRt_GetNightMode());
+	SpecialNights_RefreshNightLabel();
+}
+
+// Retail pause rows with the night row added at the bottom; up and down wrap.
+internal void SpecialNights_AppendNightRow(struct MenuRow *out, const struct MenuRow *retail, s32 maxRows)
+{
+	s32 count = 0;
+
+	while ((count < maxRows - 2) && (retail[count].stringIndex != RECTMENU_STRING_NONE))
+	{
+		out[count] = retail[count];
+		count++;
+	}
+
+	if (count == 0)
+	{
+		out[0] = retail[0];
+		return;
+	}
+
+	out[count].stringIndex = SN_NIGHT_LNG_ROW;
+	out[count].rowOnPressUp = (char)(count - 1);
+	out[count].rowOnPressDown = 0;
+	out[count].rowOnPressLeft = (char)count;
+	out[count].rowOnPressRight = (char)count;
+	out[count - 1].rowOnPressDown = (char)count;
+	out[0].rowOnPressUp = (char)count;
+	out[count + 1].stringIndex = RECTMENU_STRING_NONE;
+}
+
+struct RectMenu *SpecialNights_PauseMenu(struct RectMenu *menu)
+{
+	const struct MenuRow *retail = NULL;
+
+	if (menu == &data.menuArcadeRace)
+	{
+		retail = data.rowsArcadeRace;
+	}
+	else if (menu == &data.menuArcadeCup)
+	{
+		retail = data.rowsArcadeCup;
+	}
+	else if (menu == &data.menuBattle)
+	{
+		retail = data.rowsBattle;
+	}
+	else if (menu == &data.menuAdvRace)
+	{
+		retail = data.rowsAdvRace;
+	}
+	else if (menu == &data.menuAdvCup)
+	{
+		retail = data.rowsAdvCup;
+	}
+
+	// The adventure hub's pause screen has its own page layout; it keeps the retail rows.
+	if (retail != NULL)
+	{
+		SpecialNights_RefreshNightLabel();
+		SpecialNights_AppendNightRow(s_snNightPauseRows, retail, SN_NIGHT_MAX_PAUSE);
+		menu->rows = s_snNightPauseRows;
+	}
+
+	return menu;
+}
+
+#endif

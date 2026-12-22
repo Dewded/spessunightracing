@@ -334,9 +334,17 @@ int Platform_BeginScene(void)
 	if (activeDrawEnv.isbg)
 	{
 		const RECT16 clipenv = activeDrawEnv.clip;
-		const u8 r = activeDrawEnv.r0;
-		const u8 g = activeDrawEnv.g0;
-		const u8 b = activeDrawEnv.b0;
+		u8 r = activeDrawEnv.r0;
+		u8 g = activeDrawEnv.g0;
+		u8 b = activeDrawEnv.b0;
+		if (NativeRt_NightActive())
+		{
+			float night[3];
+			NativeRt_NightSkyScale(night);
+			r = (u8)SDL_min(255.0f, (float)r * night[0]);
+			g = (u8)SDL_min(255.0f, (float)g * night[1]);
+			b = (u8)SDL_min(255.0f, (float)b * night[2]);
+		}
 
 		NativeRenderer_Clear(clipenv.x, clipenv.y, clipenv.w, clipenv.h, r, g, b);
 	}

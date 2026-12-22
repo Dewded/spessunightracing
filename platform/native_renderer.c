@@ -1146,6 +1146,10 @@ internal ShaderID NativeRenderer_Shader_Compile(const char *source, bool isPsxSh
 	if (isPsxShader)
 	{
 		glBindAttribLocation(program, a_rt, "a_rt");
+	}
+	// Second output: the RT G-buffer for PSX draws, a second target for RT passes.
+	if (glBindFragDataLocation != NULL)
+	{
 		glBindFragDataLocation(program, 0, "fragColor");
 		glBindFragDataLocation(program, 1, "fragGbuf");
 	}

@@ -265,6 +265,7 @@
 #include "SpecialNightsRibbon.c"
 #include "SpecialNightsRacers.c"
 #include "SpecialNightsTurbo.c"
+#include "SpecialNightsNight.c"
 
 #include "230.c"
 

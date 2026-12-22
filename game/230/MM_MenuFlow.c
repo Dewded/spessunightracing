@@ -158,6 +158,15 @@ void MM_MenuProc_Main(struct RectMenu *menu)
 	{
 		return;
 	}
+
+#if defined(CTR_NATIVE)
+	// Special Nights: "SPESSU NIGHT" flips in place; the menu stays open.
+	if (SpecialNights_IsNightRow(mainMenu->rows[mainMenu->rowSelected].stringIndex))
+	{
+		SpecialNights_ToggleNight();
+		return;
+	}
+#endif
 	// clear flags from game mode
 	GAME_TRACKER->gameMode1 &= ~(BATTLE_MODE | ADVENTURE_MODE | TIME_TRIAL | ADVENTURE_ARENA | ARCADE_MODE | ADVENTURE_CUP);
 

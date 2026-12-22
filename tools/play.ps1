@@ -53,7 +53,8 @@ $Options = @(
     @{ Name = 'Classic 4:3 picture';                Arg = '--4x3' },
     @{ Name = 'Retail kart models in multiplayer';  Arg = '--retail-karts' },
     @{ Name = 'Retail tracks in multiplayer';       Arg = '--retail-tracks' },
-    @{ Name = 'Ray-traced lighting (PageUp toggles)'; Arg = '--rt' }
+    @{ Name = 'Ray-traced lighting (PageUp toggles)'; Arg = '--rt' },
+    @{ Name = 'Spessu Night (also in the game menus)'; Arg = '--night' }
 )
 
 # ---------------------------------------------------------------------------

@@ -62,6 +62,8 @@ static void MainFrame_RtUploadLevel(struct GameTracker *gGT)
 	};
 	static const struct TextureLayout *s_holeKeys[RT_HOLE_CACHE];
 	static u8 s_holeValues[RT_HOLE_CACHE];
+	// And their average colour, which light bounces off with.
+	static float s_avgValues[RT_HOLE_CACHE][3];
 	memset(s_holeKeys, 0, sizeof(s_holeKeys));
 	const u32 exclude = NativeRt_LevelExcludeFlags();
 	s32 capacity = 0;
@@ -77,7 +79,8 @@ static void MainFrame_RtUploadLevel(struct GameTracker *gGT)
 	float *verts = (capacity > 0) ? (float *)malloc(sizeof(float) * 9 * (size_t)capacity) : NULL;
 	u8 *uvs = (capacity > 0) ? (u8 *)malloc(6 * (size_t)capacity) : NULL;
 	u32 *textures = (capacity > 0) ? (u32 *)malloc(sizeof(u32) * (size_t)capacity) : NULL;
-	if ((uvs == NULL) || (textures == NULL))
+	float *colors = (capacity > 0) ? (float *)malloc(sizeof(float) * 3 * (size_t)capacity) : NULL;
+	if ((uvs == NULL) || (textures == NULL) || (colors == NULL))
 	{
 		free(verts);
 		verts = NULL;
@@ -102,6 +105,8 @@ static void MainFrame_RtUploadLevel(struct GameTracker *gGT)
 			// tagged pointers lead to the current frame of an animated texture.
 			const struct TextureLayout *faceTex[4];
 			u8 faceHoles[4];
+			const float *faceAvg[4];
+			static const float s_grey[3] = {0.5f, 0.5f, 0.5f};
 			for (int f = 0; f < 4; f++)
 			{
 				uintptr_t ptr = (uintptr_t)quad->ptr_texture_mid[f];
@@ -111,6 +116,7 @@ static void MainFrame_RtUploadLevel(struct GameTracker *gGT)
 				}
 				faceTex[f] = (ptr != 0) ? &((const struct TextureLayout *)ptr)[2] : NULL;
 				faceHoles[f] = 0;
+				faceAvg[f] = s_grey;
 				if (faceTex[f] != NULL)
 				{
 					const u32 slot = ((u32)(uintptr_t)faceTex[f] >> 2) & (RT_HOLE_CACHE - 1);
@@ -120,8 +126,10 @@ static void MainFrame_RtUploadLevel(struct GameTracker *gGT)
 						const u8 corners[8] = {tl->u0, tl->v0, tl->u1, tl->v1, tl->u2, tl->v2, tl->u3, tl->v3};
 						s_holeKeys[slot] = tl;
 						s_holeValues[slot] = (u8)NativeRt_TextureHasHoles((u32)tl->tpage | ((u32)tl->clut << 16), corners, 4);
+						NativeRt_TextureAverage((u32)tl->tpage | ((u32)tl->clut << 16), corners, 4, s_avgValues[slot]);
 					}
 					faceHoles[f] = s_holeValues[slot];
+					faceAvg[f] = s_avgValues[slot];
 				}
 			}
 
@@ -142,6 +150,7 @@ static void MainFrame_RtUploadLevel(struct GameTracker *gGT)
 					textures[count] = ((u32)tl->tpage & 0x1ffu) | 0x8000u | ((u32)tl->clut << 16);
 				}
 				int valid = 1;
+				u32 vertexColor[3] = {0, 0, 0};
 				for (int k = 0; k < 3; k++)
 				{
 					const u16 vi = quad->index[s_hiTris[t][k]];
@@ -150,20 +159,73 @@ static void MainFrame_RtUploadLevel(struct GameTracker *gGT)
 						valid = 0;
 						break;
 					}
-					const SVec3 *pos = &mesh->ptrVertexArray[vi].pos;
+					const struct LevVertex *lv = &mesh->ptrVertexArray[vi];
+					const SVec3 *pos = &lv->pos;
 					verts[count * 9 + k * 3 + 0] = (float)pos->x;
 					verts[count * 9 + k * 3 + 1] = (float)pos->y;
 					verts[count * 9 + k * 3 + 2] = (float)pos->z;
+					vertexColor[0] += lv->color_hi[0];
+					vertexColor[1] += lv->color_hi[1];
+					vertexColor[2] += lv->color_hi[2];
+				}
+				// Bounce colour: texture average modulated by the vertex colours
+				// (128 neutral, as the PS1 draws them).
+				const float *avg = faceAvg[s_hiTriFace[t]];
+				for (int c = 0; c < 3; c++)
+				{
+					const float shade = (float)vertexColor[c] * (1.0f / (3.0f * 128.0f));
+					colors[count * 3 + c] = avg[c] * shade;
 				}
 				count += valid;
 			}
 		}
 	}
 
-	NativeRt_SetStaticGeometry(key, verts, uvs, textures, count);
+	NativeRt_SetStaticGeometry(key, verts, uvs, textures, colors, count);
 	free(verts);
 	free(uvs);
 	free(textures);
+	free(colors);
+}
+
+// Spessu Night: every kart lights the road ahead. The kart model faces along
+// its matrix's third column, with the second column up.
+static void MainFrame_RtHeadlights(struct GameTracker *gGT)
+{
+	float scale = NativeRt_SceneScale();
+	if (!(scale > 0.0f))
+	{
+		scale = 256.0f;
+	}
+	static const float s_headlightColor[3] = {2.4f, 2.15f, 1.7f};
+	for (int i = 0; i < 8; i++)
+	{
+		struct Driver *driver = gGT->drivers[i];
+		if ((driver == NULL) || (driver->instSelf == NULL))
+		{
+			continue;
+		}
+		const MATRIX *m = &driver->instSelf->matrix;
+		float fwd[3] = {(float)m->m[0][2], (float)m->m[1][2], (float)m->m[2][2]};
+		float up[3] = {(float)m->m[0][1], (float)m->m[1][1], (float)m->m[2][1]};
+		const float fl = sqrtf(fwd[0] * fwd[0] + fwd[1] * fwd[1] + fwd[2] * fwd[2]);
+		const float ul = sqrtf(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]);
+		if (!(fl > 0.0f) || !(ul > 0.0f))
+		{
+			continue;
+		}
+		float pos[3];
+		float dir[3];
+		for (int k = 0; k < 3; k++)
+		{
+			fwd[k] /= fl;
+			up[k] /= ul;
+			pos[k] = (float)m->t[k] + fwd[k] * scale * 0.18f + up[k] * scale * 0.12f;
+			// Aimed a little down, at the road.
+			dir[k] = fwd[k] - up[k] * 0.22f;
+		}
+		NativeRt_AddLight(pos, scale * 3.6f, s_headlightColor, dir, 0.82f, driver->instSelf);
+	}
 }
 
 static void MainFrame_RtBeginCapture(struct GameTracker *gGT, int kind)
@@ -189,6 +251,11 @@ static void MainFrame_RtBeginCapture(struct GameTracker *gGT, int kind)
 	}
 
 	NativeRt_BeginCapture(&primMem->cursor, primMem->start, primMem->end, gGT->levelID, cameraToPlayer, kind);
+
+	if ((kind == NATIVE_RT_CAPTURE_INSTANCES) && NativeRt_NightActive())
+	{
+		MainFrame_RtHeadlights(gGT);
+	}
 }
 #endif
 
@@ -378,7 +445,13 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 	if (((gGT->renderFlags & RENDER_FLAG_CLEAR_BACK_BUFFER) != 0) && ((lev->clearColor[0].enable != 0) || (lev->clearColor[1].enable != 0)))
 	{
 		MAINFRAME_PERF_BEGIN(NATIVE_PERF_BUCKET_MAINFRAME_CLEAR_SCREEN);
+#if defined(CTR_NATIVE)
+		NativeRt_BeginSky(gGT->backBuffer->primMem.cursor);
+#endif
 		CAM_ClearScreen(gGT);
+#if defined(CTR_NATIVE)
+		NativeRt_EndSky(gGT->backBuffer->primMem.cursor);
+#endif
 		MAINFRAME_PERF_END(NATIVE_PERF_BUCKET_MAINFRAME_CLEAR_SCREEN);
 	}
 
@@ -1146,7 +1219,13 @@ void RenderAllLevelGeometry(struct GameTracker *gGT, struct Level *level1, struc
 		NativeRt_EndCapture();
 #endif
 
+#if defined(CTR_NATIVE)
+		NativeRt_BeginSky(gGT->backBuffer->primMem.cursor);
+#endif
 		DrawSky_Full(level1->ptr_skybox, pushBuffer, &gGT->backBuffer->primMem);
+#if defined(CTR_NATIVE)
+		NativeRt_EndSky(gGT->backBuffer->primMem.cursor);
+#endif
 
 		// skybox gradient
 		if ((level1->configFlags & 1) != 0)
@@ -1265,7 +1344,13 @@ SkyboxGlow:
 	for (i = 0; i < numPlyrCurrGame; i++)
 	{
 		pushBuffer = &gGT->pushBuffer[i];
+#if defined(CTR_NATIVE)
+		NativeRt_BeginSky(gGT->backBuffer->primMem.cursor);
+#endif
 		CAM_SkyboxGlow(&level1->glowGradient[0], pushBuffer, &gGT->backBuffer->primMem, &pushBuffer->ptrOT[0x3ff]);
+#if defined(CTR_NATIVE)
+		NativeRt_EndSky(gGT->backBuffer->primMem.cursor);
+#endif
 	}
 
 	return;

@@ -82,8 +82,8 @@ global_variable struct RectMenu s_snStatsMenu = {
 #define SN_SCREEN_LNG_ROW  LNG_NA_241
 #define SN_MAIN_ROW_HIGH   5
 
-global_variable struct MenuRow s_snMainRowsBasic[8];
-global_variable struct MenuRow s_snMainRowsScrapbook[9];
+global_variable struct MenuRow s_snMainRowsBasic[9];
+global_variable struct MenuRow s_snMainRowsScrapbook[10];
 
 void SpecialNights_PatchLanguageStrings(void)
 {
@@ -91,9 +91,12 @@ void SpecialNights_PatchLanguageStrings(void)
 	{
 		GAME_LANGUAGE_STRINGS[SN_SCREEN_LNG_ROW] = "SPESSU STATS";
 	}
+	SpecialNights_RefreshNightLabel();
 }
 
-// Retail rows with "SPESSU STATS" inserted after HIGH SCORE.
+// Retail rows with "SPESSU STATS" and "SPESSU NIGHT" inserted after HIGH SCORE.
+#define SN_MAIN_EXTRA_ROWS 2
+
 internal void SpecialNights_BuildMainRows(struct MenuRow *out, const struct MenuRow *retail, s32 retailRows)
 {
 	s32 outIndex = 0;
@@ -103,29 +106,38 @@ internal void SpecialNights_BuildMainRows(struct MenuRow *out, const struct Menu
 		out[outIndex] = retail[i];
 		if (i > SN_MAIN_ROW_HIGH)
 		{
-			// Rows below the new one move down by one.
-			out[outIndex].rowOnPressUp = (char)(retail[i].rowOnPressUp + 1);
-			out[outIndex].rowOnPressDown = (char)(retail[i].rowOnPressDown + 1);
-			out[outIndex].rowOnPressLeft = (char)(retail[i].rowOnPressLeft + 1);
-			out[outIndex].rowOnPressRight = (char)(retail[i].rowOnPressRight + 1);
+			// Rows below the new ones move down.
+			out[outIndex].rowOnPressUp = (char)(retail[i].rowOnPressUp + SN_MAIN_EXTRA_ROWS);
+			out[outIndex].rowOnPressDown = (char)(retail[i].rowOnPressDown + SN_MAIN_EXTRA_ROWS);
+			out[outIndex].rowOnPressLeft = (char)(retail[i].rowOnPressLeft + SN_MAIN_EXTRA_ROWS);
+			out[outIndex].rowOnPressRight = (char)(retail[i].rowOnPressRight + SN_MAIN_EXTRA_ROWS);
 		}
 		outIndex++;
 
 		if (i == SN_MAIN_ROW_HIGH)
 		{
 			const s32 statsRow = outIndex;
+			const s32 nightRow = outIndex + 1;
+			const s32 belowRow = (i + 1 < retailRows) ? nightRow + 1 : nightRow;
 
 			out[i].rowOnPressDown = (char)statsRow;
-			out[outIndex].stringIndex = SN_SCREEN_LNG_ROW;
-			out[outIndex].rowOnPressUp = (char)i;
-			out[outIndex].rowOnPressDown = (char)((i + 1 < retailRows) ? statsRow + 1 : statsRow);
-			out[outIndex].rowOnPressLeft = (char)statsRow;
-			out[outIndex].rowOnPressRight = (char)statsRow;
-			outIndex++;
+			out[statsRow].stringIndex = SN_SCREEN_LNG_ROW;
+			out[statsRow].rowOnPressUp = (char)i;
+			out[statsRow].rowOnPressDown = (char)nightRow;
+			out[statsRow].rowOnPressLeft = (char)statsRow;
+			out[statsRow].rowOnPressRight = (char)statsRow;
+
+			out[nightRow].stringIndex = (s16)SpecialNights_NightRowString();
+			out[nightRow].rowOnPressUp = (char)statsRow;
+			out[nightRow].rowOnPressDown = (char)belowRow;
+			out[nightRow].rowOnPressLeft = (char)nightRow;
+			out[nightRow].rowOnPressRight = (char)nightRow;
+			outIndex += SN_MAIN_EXTRA_ROWS;
 		}
 	}
 
 	out[outIndex].stringIndex = RECTMENU_STRING_NONE;
+	SpecialNights_RefreshNightLabel();
 }
 
 struct MenuRow *SpecialNights_MainMenuRows(b32 withScrapbook)

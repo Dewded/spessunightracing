@@ -5061,6 +5061,61 @@ static int RenderBucket_RunInstanceSetupCallback(struct RenderBucketDrawContext 
 	}
 }
 
+#if defined(CTR_NATIVE)
+// Spessu Night: pickups and flying weapons glow and light their surroundings.
+// Returns the RT owner flags for the instance's draws.
+static u32 RenderBucket_RtNightGlow(struct Instance *inst)
+{
+	if ((inst == NULL) || (inst->model == NULL))
+	{
+		return 0;
+	}
+
+	float color[3];
+	float reach;
+	switch (inst->model->id)
+	{
+	case PU_WUMPA_FRUIT:
+		color[0] = 1.30f, color[1] = 0.62f, color[2] = 0.14f;
+		reach = 0.9f;
+		break;
+	case PU_RANDOM_CRATE:
+		color[0] = 0.85f, color[1] = 0.50f, color[2] = 1.45f;
+		reach = 1.3f;
+		break;
+	case PU_FRUIT_CRATE:
+		color[0] = 1.00f, color[1] = 0.55f, color[2] = 0.18f;
+		reach = 1.0f;
+		break;
+	case DYNAMIC_MISSILE:
+	case DYNAMIC_ROCKET:
+	case DYNAMIC_BIGROCKET:
+		color[0] = 1.40f, color[1] = 0.45f, color[2] = 0.18f;
+		reach = 1.4f;
+		break;
+	case DYNAMIC_POISON:
+		color[0] = 0.35f, color[1] = 1.30f, color[2] = 0.40f;
+		reach = 0.9f;
+		break;
+	case DYNAMIC_WARPBALL:
+		color[0] = 0.45f, color[1] = 0.75f, color[2] = 1.50f;
+		reach = 1.6f;
+		break;
+	default:
+		return 0;
+	}
+
+	float scale = NativeRt_SceneScale();
+	if (!(scale > 0.0f))
+	{
+		scale = 256.0f;
+	}
+	const float pos[3] = {(float)inst->matrix.t[0], (float)inst->matrix.t[1], (float)inst->matrix.t[2]};
+	NativeRt_AddLight(pos, scale * reach, color, NULL, 0.0f, inst);
+	return NATIVE_RT_OWNER_EMISSIVE;
+}
+#endif
+
 static void RenderBucket_DispatchDrawFunc(struct RenderBucketDrawContext *ctx)
 {
 	// NOTE(aalhendi): Retail RenderBucket_Execute copies the per-model color
@@ -5250,7 +5305,12 @@ void RenderBucket_Execute(void *param_1, struct PrimMem *param_2)
 					rtViewport = p;
 				}
 			}
-			NativeRt_SetCaptureOwner(rtViewport, entry->inst);
+			u32 rtOwnerFlags = 0;
+			if (NativeRt_NightActive() && (rtViewport >= 0))
+			{
+				rtOwnerFlags = RenderBucket_RtNightGlow(entry->inst);
+			}
+			NativeRt_SetCaptureOwner(rtViewport, entry->inst, rtOwnerFlags);
 		}
 #endif
 		RenderBucket_DispatchDrawFunc(&ctx);

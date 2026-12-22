@@ -1525,6 +1525,15 @@ void MainFreeze_MenuPtrDefault(struct RectMenu *menu)
 		return;
 	}
 
+#if defined(CTR_NATIVE)
+	// Special Nights: "SPESSU NIGHT" flips in place; the pause menu stays open.
+	if (SpecialNights_IsNightRow((s16)stringID))
+	{
+		SpecialNights_ToggleNight();
+		return;
+	}
+#endif
+
 	// must wait 5 frames until next pause
 	GAME_TRACKER->cooldownFromUnpauseUntilPause = 5;
 	CTR_PSX_MEMORY_BARRIER();
@@ -1776,6 +1785,25 @@ struct RectMenu *MainFreeze_GetMenuPtr(void)
 		return menuResult;
 	}
 
+#if defined(CTR_NATIVE)
+	// Special Nights: every race and battle pause menu gets the "SPESSU NIGHT" row.
+	if ((gameMode & ADVENTURE_MODE) != 0)
+	{
+		return SpecialNights_PauseMenu(((gameMode & ADVENTURE_CUP) != 0) ? &data.menuAdvCup : &data.menuAdvRace);
+	}
+
+	if ((gameMode & BATTLE_MODE) != 0)
+	{
+		return SpecialNights_PauseMenu(&data.menuBattle);
+	}
+
+	if ((gGT->gameMode2 & CUP_ANY_KIND) != 0)
+	{
+		return SpecialNights_PauseMenu(&data.menuArcadeCup);
+	}
+
+	return SpecialNights_PauseMenu(&data.menuArcadeRace);
+#else
 	if ((gameMode & ADVENTURE_MODE) != 0)
 	{
 		if ((gameMode & ADVENTURE_CUP) != 0)
@@ -1797,6 +1825,7 @@ struct RectMenu *MainFreeze_GetMenuPtr(void)
 	}
 
 	return &data.menuArcadeRace;
+#endif
 }
 
 void MainFreeze_IfPressStart(void)
