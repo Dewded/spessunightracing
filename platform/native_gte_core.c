@@ -326,9 +326,12 @@ internal int GTE_RotTransPers(int idx, int lm)
 	if (g_nativeRtCaptureActive)
 	{
 		// RT lighting: log the exact camera-space position behind this screen
-		// position (MAC holds it unclamped; sf=0 keeps 12 fraction bits).
-		const int fracShift = m_sf ? 0 : 12;
-		NativeRt_RecordProjection(idx, (u32)C2_SXY2, C2_MAC1 >> fracShift, C2_MAC2 >> fracShift, C2_MAC3 >> fracShift);
+		// position. MAC holds it unclamped, but without its 12 fraction bits.
+		const f32 fraction = 1.0f / 4096.0f;
+		const s64 x = (s64)C2_TRX * 4096 + (C2_R11 * VX(idx)) + (C2_R12 * VY(idx)) + (C2_R13 * VZ(idx));
+		const s64 y = (s64)C2_TRY * 4096 + (C2_R21 * VX(idx)) + (C2_R22 * VY(idx)) + (C2_R23 * VZ(idx));
+		const s64 z = (s64)C2_TRZ * 4096 + (C2_R31 * VX(idx)) + (C2_R32 * VY(idx)) + (C2_R33 * VZ(idx));
+		NativeRt_RecordProjection(idx, (u32)C2_SXY2, (f32)x * fraction, (f32)y * fraction, (f32)z * fraction);
 	}
 #endif
 

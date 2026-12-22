@@ -5645,6 +5645,31 @@ static s32 RenderBucket_RtDecodeModel(struct RenderBucketDrawContext *ctx, const
 	return count;
 }
 
+// Whether the shadow of something outside the picture may fall into it.
+static int RenderBucket_RtShadowInView(const struct Instance *inst, const float place[3][3])
+{
+	// The decoder's coordinates span 1020 a side, about the origin.
+	float size = 0.0f;
+	for (int row = 0; row < 3; row++)
+	{
+		for (int column = 0; column < 3; column++)
+		{
+			size += place[row][column] * place[row][column];
+		}
+	}
+	size = sqrtf(size) * 1020.0f;
+
+	// A low sun draws shadows out, those of things in the air the most.
+	float sun[3];
+	float stretch = 0.0f;
+	if (NativeRt_GetSunDirection(sun))
+	{
+		stretch = sqrtf(sun[0] * sun[0] + sun[2] * sun[2]) / ((sun[1] > 0.2f) ? sun[1] : 0.2f);
+	}
+	const float pos[3] = {(float)inst->matrix.t[0], (float)inst->matrix.t[1], (float)inst->matrix.t[2]};
+	return NativeRt_InView(pos, size * (1.0f + stretch) + 300.0f + 400.0f * stretch);
+}
+
 static void RenderBucket_RtAddInstance(struct GameTracker *gGT, struct Instance *inst, u32 lodMask)
 {
 	static struct NativeRtModelTri s_tris[RB_RT_MODEL_TRIS];
@@ -5733,6 +5758,10 @@ static void RenderBucket_RtAddInstance(struct GameTracker *gGT, struct Instance 
 
 	float place[3][3];
 	RenderBucket_RtPlaceModel(inst, idpp.mh, pb, viewDepth, place);
+	if (((best->instFlags & DRAW_SUCCESSFUL) == 0) && !RenderBucket_RtShadowInView(inst, place))
+	{
+		return;
+	}
 	const s32 count = RenderBucket_RtDecodeModel(&ctx, place, s_tris, RB_RT_MODEL_TRIS);
 	NativeRt_AddModel(inst, idpp.mh, s_tris, count, ownerFlags);
 }

@@ -389,7 +389,7 @@ global_variable struct NativeRtGlState s_rtGl = {.gbufferWrite = -1, .overlayWri
 	                          "		N = nt.xyz;\n"                                                                                                             \
 	                          "		float dist = length(g.xyz);\n"                                                                                             \
 	                          "		selfOwner = floor(nt.w / 256.0);\n"                                                                                        \
-	                          "		if (u_staticCount > 0 && mod(floor(nt.w / 64.0), 2.0) > 0.5 && rtSnap(P, N, dist)) { ro = P + N * 0.3; return true; }\n"   \
+	                          "		if (u_staticCount > 0 && mod(floor(nt.w / 128.0), 2.0) > 0.5 && rtSnap(P, N, dist)) { ro = P + N * 0.3; return true; }\n"  \
 	                          "		ro = P + N * (0.5 + dist * 0.002);\n"                                                                                      \
 	                          "		nearT = (mod(floor(nt.w / 8.0), 2.0) > 0.5) ? 1e9 : 3.0 + dist * 0.006;\n"                                                 \
 	                          "		return true;\n"                                                                                                            \
@@ -1208,7 +1208,8 @@ internal const struct NativeRenderTarget *NativeRtGl_Composite(void)
 
 	// Direct light, then its shadows' edges.
 	const b32 soft = scene.shadowSoft > 0.0f;
-	glBindFramebuffer(GL_FRAMEBUFFER, s_rtGl.directTraceFramebuffer);
+	// Only the second pass needs to know where each pixel's surface is.
+	glBindFramebuffer(GL_FRAMEBUFFER, soft ? s_rtGl.directTraceFramebuffer : s_rtGl.direct.framebuffer);
 	glViewport(0, 0, directW, directH);
 	glUseProgram(s_rtGl.directProgram);
 	NativeRtGl_SetTraceUniforms(&s_rtGl.directLocs, &scene, frame);

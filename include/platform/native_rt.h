@@ -46,7 +46,7 @@ enum NativeRtView
 #define NATIVE_RT_TRI_NO_SELF        8u // its own model casts no shadow on it
 #define NATIVE_RT_TRI_VIEWPORT_SHIFT 4  // 2 bits: which player's view the triangle came from
 #define NATIVE_RT_TRI_LEVEL          64u
-#define NATIVE_RT_TRI_CUTOUT         128u // alpha-tested against its PS1 texture
+#define NATIVE_RT_TRI_COARSE         128u // see NativeRt_SetCaptureCoarse
 
 // What a capture window draws.
 #define NATIVE_RT_CAPTURE_LEVEL      0 // track geometry, drawn with each player's view matrix
@@ -132,12 +132,18 @@ void NativeRt_SetCaptureScale(float scale);
 // The same per GTE input vertex, for the track's near-plane clip pass, which
 // doubles some of a triangle's corners. Callers put it back to 1 afterwards.
 void NativeRt_SetVertexScale(float v0, float v1, float v2);
+// Track captures: whether the next draws lie over or under the full-detail track
+// (far pieces, drawn with fewer corners). They are lit where that track is, at the
+// cost of a search for every pixel of them.
+void NativeRt_SetCaptureCoarse(int coarse);
 
 // A light for this frame, world space. spotDir NULL for a light that shines
 // all round, else the direction and the cosine of the cone's half angle. The
 // owner's own model does not shadow it (a headlight inside its kart). Lights
 // added twice for one source (drawn for several players) count once.
 void NativeRt_AddLight(const float *pos, float radius, const float *color, const float *spotDir, float spotCos, const void *owner, const void *source);
+// Whether a sphere reaches into any player's picture.
+int NativeRt_InView(const float *center, float radius);
 // The direction towards the sun or moon, for models that face the camera: their
 // shadows face the light instead. 0 when it does not shine.
 int NativeRt_GetSunDirection(float *out);
@@ -188,7 +194,7 @@ int NativeRt_HideBlobShadows(void);
 
 // GTE side.
 extern int g_nativeRtCaptureActive;
-void NativeRt_RecordProjection(int vertex, u32 sxy, s32 x, s32 y, s32 z);
+void NativeRt_RecordProjection(int vertex, u32 sxy, float x, float y, float z);
 
 // GPU side.
 int NativeRt_IsCollecting(void);

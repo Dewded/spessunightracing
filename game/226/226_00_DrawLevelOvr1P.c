@@ -1029,6 +1029,52 @@ static void DrawLevelOvr1P_SetProjectedDepth(struct DrawLevelOvr1PScratchVertex 
 
 static void DrawLevelOvr1P_StoreProjectedDepthWord(struct DrawLevelOvr1PScratchVertex *projected, u32 depth);
 
+#if defined(CTR_NATIVE)
+// Special Nights RT lighting: how far a corner is from the plane of three others,
+// against the most that goes unnoticed.
+static int DrawLevelOvr1P_RtCornerIsOff(const struct LevVertex *vertices, const struct QuadBlock *block, const u8 *corners, float limit)
+{
+	const SVec3 *a = &vertices[block->index[corners[0]]].pos;
+	const SVec3 *b = &vertices[block->index[corners[1]]].pos;
+	const SVec3 *c = &vertices[block->index[corners[2]]].pos;
+	const SVec3 *p = &vertices[block->index[corners[3]]].pos;
+	const float ab[3] = {(float)(b->x - a->x), (float)(b->y - a->y), (float)(b->z - a->z)};
+	const float ac[3] = {(float)(c->x - a->x), (float)(c->y - a->y), (float)(c->z - a->z)};
+	const float ap[3] = {(float)(p->x - a->x), (float)(p->y - a->y), (float)(p->z - a->z)};
+	const float n[3] = {ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]};
+	const float off = n[0] * ap[0] + n[1] * ap[1] + n[2] * ap[2];
+
+	return (off * off) > (limit * limit * (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]));
+}
+
+// Tells the capture whether a block is drawn away from its full-detail surface.
+// Far blocks are drawn from their four corners: they are when the ones between
+// lie off that. The quarters of near blocks are cut into strips and the like: they
+// are when a quarter is twisted. Its two triangles leave the cuts by up to a
+// quarter of that.
+static void DrawLevelOvr1P_RtMarkBlock(const struct LevVertex *vertices, const struct QuadBlock *block, int isFar, int isNear)
+{
+	static const u8 s_between[5][4] = {{0, 1, 2, 4}, {0, 1, 2, 5}, {0, 1, 2, 6}, {1, 3, 2, 7}, {1, 3, 2, 8}};
+	static const u8 s_quarters[4][4] = {{0, 4, 5, 6}, {4, 1, 6, 7}, {5, 6, 2, 8}, {6, 7, 8, 3}};
+	const float tolerance = 2.0f;
+	int coarse = 0;
+
+	if (!NativeRt_IsEnabled())
+	{
+		return;
+	}
+	for (int i = 0; isFar && !coarse && (i < 5); i++)
+	{
+		coarse = DrawLevelOvr1P_RtCornerIsOff(vertices, block, s_between[i], tolerance);
+	}
+	for (int i = 0; isNear && !coarse && (i < 4); i++)
+	{
+		coarse = DrawLevelOvr1P_RtCornerIsOff(vertices, block, s_quarters[i], tolerance * 4.0f);
+	}
+	NativeRt_SetCaptureCoarse(coarse);
+}
+#endif
+
 static void Ovr226_800a0f78_ProjectVertexTripleFullDepth(struct LevVertex *vertices, const struct QuadBlock *block,
                                                          struct DrawLevelOvr1PScratchVertex *projected, int index0, int index1, int index2)
 {
@@ -8075,6 +8121,9 @@ static int Ovr226_800a0ef4_DrawFullDynamicBspList(struct VisMemBspListNode *slot
 
 			if (Ovr226_800a0f34_ConsumeFullDynamicVisibilityBit())
 			{
+#if defined(CTR_NATIVE)
+				DrawLevelOvr1P_RtMarkBlock(vertices, block, 1, 0);
+#endif
 				if (!Ovr226_800a0f78_EmitFullDynamicQuadBlock(pb, primMem, block, vertices))
 				{
 					return 0;
@@ -8089,6 +8138,9 @@ static int Ovr226_800a0ef4_DrawFullDynamicBspList(struct VisMemBspListNode *slot
 		slot = slot->next;
 	}
 
+#if defined(CTR_NATIVE)
+	NativeRt_SetCaptureCoarse(0);
+#endif
 	return 1;
 }
 
@@ -8179,6 +8231,10 @@ static int DrawLevelOvr1P_DrawSplitGroundListABspList(struct VisMemBspListNode *
 
 			if (Ovr226_800a0f34_ConsumeFullDynamicVisibilityBit())
 			{
+#if defined(CTR_NATIVE)
+				// Drawn from its corners or by its quarters, whichever fits.
+				DrawLevelOvr1P_RtMarkBlock(mesh->ptrVertexArray, block, 1, 1);
+#endif
 				if (!DrawLevelOvr1P_EmitSplitGroundListAQuadBlock(pb, primMem, mesh, block))
 				{
 					return 0;
@@ -8193,6 +8249,9 @@ static int DrawLevelOvr1P_DrawSplitGroundListABspList(struct VisMemBspListNode *
 		slot = slot->next;
 	}
 
+#if defined(CTR_NATIVE)
+	NativeRt_SetCaptureCoarse(0);
+#endif
 	DrawLevelOvr1P_TerminateRenderedListCursor();
 	return 1;
 }
@@ -8306,9 +8365,15 @@ static int DrawLevelOvr1P_DrawNonWaterRenderedList(struct QuadBlock **renderedLi
 		DrawLevelOvr1P_SetGridFaceSlotWord(projected, 0);
 		if (block == NULL)
 		{
+#if defined(CTR_NATIVE)
+			NativeRt_SetCaptureCoarse(0);
+#endif
 			return 1;
 		}
 
+#if defined(CTR_NATIVE)
+		DrawLevelOvr1P_RtMarkBlock(vertices, block, 0, 1);
+#endif
 		DrawLevelOvr1P_ProjectRenderedGrid(vertices, block, projected, DRAW_LEVEL_OVR1P_PROJECTED_SOURCE_POS_FLAGS, slotMode);
 
 		for (int faceIndex = 0; faceIndex < 4; faceIndex++)
@@ -8435,6 +8500,9 @@ static int DrawLevelOvr1P_DrawBspListQuadBlocks(struct VisMemBspListNode *slot, 
 
 			if (Ovr226_800a0f34_ConsumeFullDynamicVisibilityBit())
 			{
+#if defined(CTR_NATIVE)
+				DrawLevelOvr1P_RtMarkBlock(mesh->ptrVertexArray, block, 0, 1);
+#endif
 				if (!DrawLevelOvr1P_EmitBspListQuadBlock(pb, primMem, mesh, block, role))
 				{
 					return 0;
@@ -8449,6 +8517,9 @@ static int DrawLevelOvr1P_DrawBspListQuadBlocks(struct VisMemBspListNode *slot, 
 		slot = slot->next;
 	}
 
+#if defined(CTR_NATIVE)
+	NativeRt_SetCaptureCoarse(0);
+#endif
 	DrawLevelOvr1P_TerminateRenderedListCursor();
 	return 1;
 }

@@ -61,6 +61,7 @@
 #define NATIVE_RT_INFO_CLAMPED          16u
 #define NATIVE_RT_INFO_MODEL            32u
 #define NATIVE_RT_INFO_FACING           64u
+#define NATIVE_RT_INFO_COARSE           128u
 #define NATIVE_RT_INFO_OWNER_SHIFT      8
 
 struct NativeRtLogEntry
@@ -144,7 +145,9 @@ struct NativeRtViewport
 	u32 stamp; // frame + 1 when registered this frame
 	float viewToWorld[9];
 	float pos[3];
-	u32 gteWords[8];  // the view matrix as the track renderer loads it into the GTE
+	u32 gteWords[8];   // the view matrix as the track renderer loads it into the GTE
+	float levelFix[9]; // undoes that matrix's rounding: see NativeRt_FixLevelView
+	float levelOffset[3];
 	float projOfs[2]; // GTE screen offset and projection distance (H), from the last clamped vertex
 	float projDist;
 };
@@ -201,6 +204,7 @@ struct NativeRtState
 	u32 captureOwner;
 	u32 captureOwnerFlags;
 	float captureScale;
+	b32 captureCoarse;
 	float vertexScale[3];
 	u32 frame;
 	u32 captureFrame;
@@ -641,6 +645,63 @@ internal b32 NativeRt_Invert3x3(const float *m, float *out)
 	return true;
 }
 
+// The matrix the track is drawn with is rounded to whole units and to 1/4096,
+// so the drawn track sits up to a few units off, in a direction that changes as
+// the camera moves. This brings view positions made with it back to where the
+// camera itself would see them.
+internal void NativeRt_FixLevelView(struct NativeRtViewport *vp, const float *worldToView)
+{
+	static const float s_identity[9] = {1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f};
+	memcpy(vp->levelFix, s_identity, sizeof(vp->levelFix));
+	memset(vp->levelOffset, 0, sizeof(vp->levelOffset));
+
+	s16 rotation[9];
+	s32 translation[3];
+	memcpy(rotation, vp->gteWords, sizeof(rotation));
+	memcpy(translation, &vp->gteWords[5], sizeof(translation));
+	float drawn[9];
+	float inverse[9];
+	float offset[3];
+	for (int row = 0; row < 3; row++)
+	{
+		const float unscale = (row == 1) ? NATIVE_RT_VIEW_Y_UNSCALE : 1.0f;
+		float sum = 0.0f;
+		for (int i = 0; i < 3; i++)
+		{
+			drawn[row * 3 + i] = (float)rotation[row * 3 + i] * unscale / 4096.0f;
+			sum += drawn[row * 3 + i] * vp->pos[i];
+		}
+		offset[row] = -sum - (float)translation[row] * unscale;
+		if (fabsf(offset[row]) > 32.0f)
+		{
+			return; // not this camera's matrix
+		}
+	}
+	if (!NativeRt_Invert3x3(drawn, inverse))
+	{
+		return;
+	}
+	float fix[9];
+	for (int row = 0; row < 3; row++)
+	{
+		for (int column = 0; column < 3; column++)
+		{
+			float sum = 0.0f;
+			for (int i = 0; i < 3; i++)
+			{
+				sum += worldToView[row * 3 + i] * inverse[i * 3 + column];
+			}
+			if (fabsf(sum - s_identity[row * 3 + column]) > 0.02f)
+			{
+				return;
+			}
+			fix[row * 3 + column] = sum;
+		}
+	}
+	memcpy(vp->levelFix, fix, sizeof(vp->levelFix));
+	memcpy(vp->levelOffset, offset, sizeof(vp->levelOffset));
+}
+
 void NativeRt_SetViewport(int index, const void *cameraMatrix, const s16 *cameraPos, const void *viewProjMatrix)
 {
 	if (!s_nativeRt.enabled || (index < 0) || (index >= NATIVE_RT_MAX_VIEWPORTS) || (cameraMatrix == NULL) || (cameraPos == NULL))
@@ -672,6 +733,7 @@ void NativeRt_SetViewport(int index, const void *cameraMatrix, const s16 *camera
 	{
 		memset(vp->gteWords, 0, sizeof(vp->gteWords));
 	}
+	NativeRt_FixLevelView(vp, worldToView);
 	vp->stamp = s_nativeRt.frame + 1;
 
 	if (index == 0)
@@ -1083,6 +1145,7 @@ void NativeRt_BeginCapture(void *primMemCursorPtr, const void *primStart, const 
 	s_nativeRt.captureOwner = 0;
 	s_nativeRt.captureOwnerFlags = 0;
 	s_nativeRt.captureScale = 1.0f;
+	s_nativeRt.captureCoarse = false;
 	NativeRt_SetVertexScale(1.0f, 1.0f, 1.0f);
 	s_nativeRt.gteMatchCache = -1;
 	// Instance windows log nothing until NativeRt_SetCaptureOwner names the viewport.
@@ -1115,6 +1178,11 @@ void NativeRt_SetCaptureScale(float scale)
 	s_nativeRt.captureScale = scale;
 }
 
+void NativeRt_SetCaptureCoarse(int coarse)
+{
+	s_nativeRt.captureCoarse = coarse != 0;
+}
+
 void NativeRt_SetVertexScale(float v0, float v1, float v2)
 {
 	s_nativeRt.vertexScale[0] = v0;
@@ -1127,10 +1195,10 @@ internal u32 NativeRt_Hash(u32 key)
 	return (key * 2654435761u) >> (32 - NATIVE_RT_HASH_BITS);
 }
 
-void NativeRt_RecordProjection(int vertex, u32 sxy, s32 x, s32 y, s32 z)
+void NativeRt_RecordProjection(int vertex, u32 sxy, float x, float y, float z)
 {
 	struct NativeRtLog *log = s_nativeRt.captureLog;
-	if ((log == NULL) || (log->count >= NATIVE_RT_LOG_CAPACITY) || (z <= 0))
+	if ((log == NULL) || (log->count >= NATIVE_RT_LOG_CAPACITY) || (z < 1.0f))
 	{
 		return;
 	}
@@ -1145,7 +1213,7 @@ void NativeRt_RecordProjection(int vertex, u32 sxy, s32 x, s32 y, s32 z)
 		{
 			return;
 		}
-		info = (u32)vp | NATIVE_RT_INFO_LEVEL;
+		info = (u32)vp | NATIVE_RT_INFO_LEVEL | (s_nativeRt.captureCoarse ? NATIVE_RT_INFO_COARSE : 0u);
 	}
 	else
 	{
@@ -1173,8 +1241,9 @@ void NativeRt_RecordProjection(int vertex, u32 sxy, s32 x, s32 y, s32 z)
 	const float ofx = (float)C2_OFX / 65536.0f;
 	const float ofy = (float)C2_OFY / 65536.0f;
 	const float dist = (float)C2_H;
-	const float trueX = ofx + (float)x * dist / (float)z;
-	const float trueY = ofy + (float)y * dist / (float)z;
+	const float whole = floorf(z); // the GTE divides by the whole number
+	const float trueX = ofx + x * dist / whole;
+	const float trueY = ofy + y * dist / whole;
 	if ((fabsf(trueX - (float)(s16)(sxy & 0xffffu)) > 1.5f) || (fabsf(trueY - (float)(s16)(sxy >> 16)) > 1.5f))
 	{
 		struct NativeRtViewport *viewport = &s_nativeRt.viewports[info & NATIVE_RT_INFO_VIEWPORT_MASK];
@@ -1190,9 +1259,23 @@ void NativeRt_RecordProjection(int vertex, u32 sxy, s32 x, s32 y, s32 z)
 	entry->sxy = sxy;
 	entry->cursor = (u32)(uintptr_t)*s_nativeRt.cursorPtr;
 	entry->info = info;
-	entry->pos[0] = (float)x * scale;
-	entry->pos[1] = (float)y * scale * NATIVE_RT_VIEW_Y_UNSCALE;
-	entry->pos[2] = (float)z * scale;
+	entry->pos[0] = x * scale;
+	entry->pos[1] = y * scale * NATIVE_RT_VIEW_Y_UNSCALE;
+	entry->pos[2] = z * scale;
+	if ((info & NATIVE_RT_INFO_LEVEL) != 0)
+	{
+		const struct NativeRtViewport *viewport = &s_nativeRt.viewports[info & NATIVE_RT_INFO_VIEWPORT_MASK];
+		const float *m = viewport->levelFix;
+		float v[3];
+		for (int i = 0; i < 3; i++)
+		{
+			v[i] = entry->pos[i] + viewport->levelOffset[i];
+		}
+		for (int i = 0; i < 3; i++)
+		{
+			entry->pos[i] = m[i * 3 + 0] * v[0] + m[i * 3 + 1] * v[1] + m[i * 3 + 2] * v[2];
+		}
+	}
 
 	const u32 hash = NativeRt_Hash(sxy);
 	entry->next = log->heads[hash];
@@ -1465,6 +1548,10 @@ u32 NativeRt_AddTriangle(const float *p0, const float *p1, const float *p2, u32 
 		if (s_nativeRt.levelMesh.loaded && (s_nativeRt.levelMesh.triCount > 0))
 		{
 			flags &= ~NATIVE_RT_TRI_CASTS_SHADOW;
+			if ((info & NATIVE_RT_INFO_COARSE) != 0)
+			{
+				flags |= NATIVE_RT_TRI_COARSE;
+			}
 		}
 	}
 	else if (((info & NATIVE_RT_INFO_MODEL) != 0) && NativeRt_OwnerHasModel(info >> NATIVE_RT_INFO_OWNER_SHIFT))
@@ -1477,10 +1564,6 @@ u32 NativeRt_AddTriangle(const float *p0, const float *p1, const float *p2, u32 
 		flags |= NATIVE_RT_TRI_NO_SELF;
 	}
 	NativeRt_SetTriTexture(tri, surface->uv, surface->tpageClut, surface->color, (flags & NATIVE_RT_TRI_CASTS_SHADOW) != 0);
-	if (tri->tex >= 0)
-	{
-		flags |= NATIVE_RT_TRI_CUTOUT;
-	}
 	tri->emissive = 0.0f;
 	if (level)
 	{
@@ -2057,7 +2140,6 @@ void NativeRt_SetStaticGeometry(u32 key, const float *triVerts, const u8 *triUv,
 			{
 				tri->tex = st->texCount++;
 				NativeRt_WriteTexRecord(&st->texTexels[tri->tex * 8], &triUv[i * 6], triTexture[i]);
-				tri->flags |= NATIVE_RT_TRI_CUTOUT;
 			}
 			st->index[count] = (u32)count;
 			count++;
@@ -2162,6 +2244,31 @@ void NativeRt_AddLight(const float *pos, float radius, const float *color, const
 	}
 }
 
+int NativeRt_InView(const float *center, float radius)
+{
+	// A cone wider than any player's view: 70 degrees to its side.
+	const float cosine = 0.342f;
+	const float sine = 0.940f;
+	for (int v = 0; v < NATIVE_RT_MAX_VIEWPORTS; v++)
+	{
+		if (!NativeRt_ViewportValid(v))
+		{
+			continue;
+		}
+		const struct NativeRtViewport *vp = &s_nativeRt.viewports[v];
+		const float *m = vp->viewToWorld;
+		const float to[3] = {center[0] - vp->pos[0], center[1] - vp->pos[1], center[2] - vp->pos[2]};
+		const float length = sqrtf(m[2] * m[2] + m[5] * m[5] + m[8] * m[8]);
+		const float ahead = (to[0] * m[2] + to[1] * m[5] + to[2] * m[8]) / SDL_max(length, 1e-6f);
+		const float aside = sqrtf(SDL_max(to[0] * to[0] + to[1] * to[1] + to[2] * to[2] - ahead * ahead, 0.0f));
+		if ((aside * cosine - ahead * sine) < radius)
+		{
+			return 1;
+		}
+	}
+	return 0;
+}
+
 int NativeRt_GetSunDirection(float *out)
 {
 	if (!s_nativeRt.haveFrameParams || (s_nativeRt.sunEnabled <= 0.0f))
@@ -2190,7 +2297,8 @@ internal s32 NativeRt_PickLights(struct NativeRtScene *scene)
 			const float dx = light->pos[0] - c[0], dy = light->pos[1] - c[1], dz = light->pos[2] - c[2];
 			best = SDL_min(best, sqrtf(dx * dx + dy * dy + dz * dz) / light->radius);
 		}
-		score[i] = best;
+		// Light that ends outside the picture still costs every pixel a look.
+		score[i] = NativeRt_InView(light->pos, light->radius) ? best : 1e30f;
 	}
 
 	s32 count = 0;
