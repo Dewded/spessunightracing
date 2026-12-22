@@ -799,14 +799,14 @@ void NativeRt_SetPads(const struct NativeRtPad *pads, s32 count)
 		for (s32 l = 0; (l < s_nativeRt.padLightCount) && (target == NULL); l++)
 		{
 			struct NativeRtPadLight *light = &s_nativeRt.padLights[l];
-			b32 near = true;
+			b32 touches = true;
 			for (int k = 0; k < 3; k++)
 			{
 				const float lo = SDL_min(light->bmin[k], pads[i].bmin[k]);
 				const float hi = SDL_max(light->bmax[k], pads[i].bmax[k]);
-				near = near && (pads[i].bmin[k] <= light->bmax[k] + reach) && (pads[i].bmax[k] >= light->bmin[k] - reach) && (hi - lo <= largest);
+				touches = touches && (pads[i].bmin[k] <= light->bmax[k] + reach) && (pads[i].bmax[k] >= light->bmin[k] - reach) && (hi - lo <= largest);
 			}
-			target = near ? light : NULL;
+			target = touches ? light : NULL;
 		}
 		if (target != NULL)
 		{
