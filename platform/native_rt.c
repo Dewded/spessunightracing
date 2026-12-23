@@ -195,6 +195,14 @@ struct NativeRtPadLight
 	s32 seenCount;
 };
 
+// platform/native_rt_track.c: what the track says about light.
+struct NativeRtGlowFace;
+internal const struct NativeRtGlowFace *NativeRt_FindGlow(const struct NativeRtTri *tri);
+internal struct NativeRtPadLight *NativeRt_GlowPad(const struct NativeRtGlowFace *glow);
+internal void NativeRt_PlaceLamps(void);
+internal void NativeRt_AddLamps(void);
+internal float NativeRt_Distance(const float *a, const float *b);
+
 struct NativeRtState
 {
 	b32 enabled;
@@ -233,6 +241,8 @@ struct NativeRtState
 	float groundColor[3];
 	float ambientFloor[3];
 	float glow;
+	float lampStrength;
+	float lampFinder; // how unsure a lamp may be, 0-1
 	float bounceStrength;
 	float bounceRange;
 	float sceneScale;
@@ -312,6 +322,8 @@ struct NativeRtState
 	s32 modelOrder[NATIVE_RT_MODEL_CAPACITY + 1]; // scratch for the BVH over them
 	float casterRects[NATIVE_RT_CASTER_RECTS][4];
 	u32 modelOwners[NATIVE_RT_OWNER_SLOTS];
+	struct NativeRtLight lastLights[NATIVE_RT_LIGHT_CAPACITY]; // the last frame's
+	s32 lastLightCount;
 	struct NativeRtShape shapes[NATIVE_RT_SHAPE_CAPACITY];
 	u32 *shapeIndex; // scratch for a new layout
 	struct NativeRtNode *shapeNodes;
@@ -534,7 +546,6 @@ int NativeRt_NightTint(const void *prim, int additive, float *outScale)
 //--------------------------------------------------------------------------------------------
 // Looks
 
-internal int NativeRt_LevelHasSun(s32 levelId);
 internal int NativeRt_LevelIsStudio(s32 levelId);
 
 void NativeRt_DefaultLook(s32 levelId, int night, struct NativeRtLook *out)
@@ -555,6 +566,9 @@ void NativeRt_DefaultLook(s32 levelId, int night, struct NativeRtLook *out)
 	out->minimum = 1.0f;
 	out->bounce = 1.0f;
 	out->glow = 1.0f;
+	out->lamps = 1.0f;
+	out->finder = 0.5f;
+	out->headlights = NATIVE_RT_HEADLIGHTS_AUTO;
 }
 
 void NativeRt_SetLook(s32 levelId, int night, const struct NativeRtLook *look)
@@ -1007,7 +1021,7 @@ internal void NativeRt_ResetLog(struct NativeRtLog *log, const void *primStart, 
 	memset(log->heads, 0xff, sizeof(log->heads));
 }
 
-internal int NativeRt_LevelHasSun(s32 levelId)
+int NativeRt_LevelHasSun(s32 levelId)
 {
 	switch (levelId)
 	{
@@ -1074,42 +1088,6 @@ internal void NativeRt_SetColor(float *out, float r, float g, float b)
 
 //--------------------------------------------------------------------------------------------
 // Boost pads
-
-#define NATIVE_RT_PAD_MARGIN 24.0f // how far off a pad quad its picture may lie
-
-internal b32 NativeRt_PadContains(const float *bmin, const float *bmax, const float *p)
-{
-	for (int i = 0; i < 3; i++)
-	{
-		const float margin = (i == 1) ? NATIVE_RT_PAD_MARGIN : 2.0f;
-		if ((p[i] < bmin[i] - margin) || (p[i] > bmax[i] + margin))
-		{
-			return false;
-		}
-	}
-	return true;
-}
-
-// The pad a point of the track lies on, or NULL.
-internal struct NativeRtPadLight *NativeRt_FindPad(const float *p)
-{
-	for (s32 l = 0; l < s_nativeRt.padLightCount; l++)
-	{
-		struct NativeRtPadLight *light = &s_nativeRt.padLights[l];
-		if (!NativeRt_PadContains(light->bmin, light->bmax, p))
-		{
-			continue;
-		}
-		for (s32 i = 0; i < s_nativeRt.padCount; i++)
-		{
-			if (NativeRt_PadContains(s_nativeRt.pads[i].bmin, s_nativeRt.pads[i].bmax, p))
-			{
-				return light;
-			}
-		}
-	}
-	return NULL;
-}
 
 void NativeRt_SetPads(const struct NativeRtPad *pads, s32 count)
 {
@@ -1214,7 +1192,9 @@ internal void NativeRt_AddPadLights(void)
 			diagonal += size * size;
 		}
 		diagonal = sqrtf(diagonal);
-		const float height = SDL_clamp(diagonal * 0.3f, 50.0f, 160.0f);
+		// High enough to reach the road around it at an angle: from just above the
+		// pad, every small bend of the road would be either lit or dark.
+		const float height = SDL_clamp(diagonal * 0.45f, 90.0f, 260.0f);
 		for (int i = 0; i < 3; i++)
 		{
 			const float up = (length > 1e-3f) ? n[i] / length : ((i == 1) ? s_nativeRt.upSign : 0.0f);
@@ -1247,6 +1227,8 @@ internal void NativeRt_SetFrameParams(s32 levelId, s32 cameraToPlayerDistance)
 	s_nativeRt.shadowDepth = SDL_clamp(look.depth, 0.0f, 1.0f);
 	s_nativeRt.shadowSoft = SDL_max(look.soft, 0.0f) * NATIVE_RT_SUN_DISC;
 	s_nativeRt.glow = SDL_max(look.glow, 0.0f);
+	s_nativeRt.lampStrength = SDL_max(look.lamps, 0.0f);
+	s_nativeRt.lampFinder = SDL_clamp(look.finder, 0.0f, 1.0f);
 	s_nativeRt.bounceStrength = SDL_max(look.bounce, 0.0f);
 
 	const b32 studio = NativeRt_LevelIsStudio(levelId) && (NativeRt_EnvFloat("CTR_RT_SUN", -1.0f) < 0.0f) && NativeRt_AimStudioLight();
@@ -1781,11 +1763,15 @@ u32 NativeRt_AddTriangle(const float *p0, const float *p1, const float *p2, u32 
 	tri->emissive = 0.0f;
 	if (level)
 	{
-		struct NativeRtPadLight *pad = NativeRt_FindPad(tri->centroid);
-		if (pad != NULL)
+		const struct NativeRtGlowFace *glow = NativeRt_FindGlow(tri);
+		struct NativeRtPadLight *pad = NativeRt_GlowPad(glow);
+		if (glow != NULL)
 		{
 			flags |= NATIVE_RT_TRI_EMISSIVE;
 			tri->emissive = 1.0f;
+		}
+		if (pad != NULL)
+		{
 			for (int i = 0; i < 3; i++)
 			{
 				pad->seenColor[i] += tri->color[i];
@@ -2350,7 +2336,7 @@ void NativeRt_SetStaticGeometry(u32 key, const float *triVerts, const u8 *triUv,
 			tri->flags = NATIVE_RT_TRI_CASTS_SHADOW | NATIVE_RT_TRI_LEVEL;
 			tri->owner = 0;
 			tri->tex = -1;
-			tri->emissive = (NativeRt_FindPad(tri->centroid) != NULL) ? 1.0f : 0.0f;
+			tri->emissive = (NativeRt_FindGlow(tri) != NULL) ? 1.0f : 0.0f;
 			for (int k = 0; k < 3; k++)
 			{
 				tri->color[k] = (triColor != NULL) ? SDL_clamp(triColor[i * 3 + k], 0.0f, 1.0f) : 0.4f;
@@ -2376,6 +2362,7 @@ void NativeRt_SetStaticGeometry(u32 key, const float *triVerts, const u8 *triUv,
 	st->nodeCount = bvh.nodeCount;
 	NativeRt_WriteTriTexels(st->tris, st->index, count, st->triTexels, false);
 	st->loaded = true;
+	NativeRt_PlaceLamps();
 
 	const f64 ms = (f64)(SDL_GetPerformanceCounter() - start) * 1000.0 / (f64)SDL_GetPerformanceFrequency();
 	Platform_LogWarn("[Special Nights] RT: level shadow mesh %d triangles (%d see-through), %d BVH nodes, built in %.1f ms\n", (int)count, (int)st->texCount,
@@ -2555,6 +2542,106 @@ internal s32 NativeRt_PickLights(struct NativeRtScene *scene)
 	return count;
 }
 
+// How much the light around a lamp or flame is not what it was, 0-1, from how
+// far it goes in the time the bounce light remembers.
+internal float NativeRt_LightStir(const struct NativeRtLight *light, const struct NativeRtLight *last)
+{
+	float changed = 0.0f;
+	float peak = 0.4f; // a faint light may come and go
+	for (int i = 0; i < 3; i++)
+	{
+		changed = SDL_max(changed, fabsf(light->color[i] - last->color[i]));
+		peak = SDL_max(peak, SDL_max(light->color[i], last->color[i]));
+	}
+	// What bobs on the spot, and flames that flicker, do not count.
+	const float moved = SDL_max(NativeRt_Distance(light->pos, last->pos) - 3.0f, 0.0f);
+	const float stir = moved * 26.0f / light->radius + SDL_max(changed / peak - 0.3f, 0.0f) * 2.0f;
+	return SDL_min(stir, 1.0f);
+}
+
+internal void NativeRt_AddStir(struct NativeRtScene *scene, const float *pos, float radius, float amount)
+{
+	if ((amount < 0.1f) || !NativeRt_InView(pos, radius))
+	{
+		return;
+	}
+	float best = 1e30f;
+	for (int v = 0; v < NATIVE_RT_MAX_VIEWPORTS; v++)
+	{
+		if (NativeRt_ViewportValid(v))
+		{
+			best = SDL_min(best, NativeRt_Distance(pos, s_nativeRt.viewports[v].pos));
+		}
+	}
+	const float weight = amount * radius / SDL_max(best, radius);
+	if (weight < 0.05f)
+	{
+		return;
+	}
+	// The ones that take up the most of the picture.
+	s32 at = scene->stirCount;
+	while ((at > 0) && (scene->stirWeight[at - 1] < weight))
+	{
+		at--;
+	}
+	if (at >= NATIVE_RT_MAX_STIRS)
+	{
+		return;
+	}
+	scene->stirCount = SDL_min(scene->stirCount + 1, NATIVE_RT_MAX_STIRS);
+	for (s32 i = scene->stirCount - 1; i > at; i--)
+	{
+		memcpy(scene->stirs[i], scene->stirs[i - 1], sizeof(scene->stirs[i]));
+		scene->stirAmount[i] = scene->stirAmount[i - 1];
+		scene->stirWeight[i] = scene->stirWeight[i - 1];
+	}
+	memcpy(scene->stirs[at], pos, 3 * sizeof(float));
+	scene->stirs[at][3] = radius;
+	scene->stirAmount[at] = amount;
+	scene->stirWeight[at] = weight;
+}
+
+// Where a light moved, came or went since the last frame: the bounce light that
+// is remembered there is no longer true.
+internal void NativeRt_FindStirs(struct NativeRtScene *scene)
+{
+	const s32 lastCount = s_nativeRt.lastLightCount;
+	b32 found[NATIVE_RT_LIGHT_CAPACITY] = {0};
+	s32 guess = 0; // mostly the same lights in the same order
+
+	scene->stirCount = 0;
+	for (s32 i = 0; i < s_nativeRt.lightCount; i++)
+	{
+		const struct NativeRtLight *light = &s_nativeRt.lights[i];
+		struct NativeRtLight dark = *light;
+		const struct NativeRtLight *last = &dark;
+		memset(dark.color, 0, sizeof(dark.color));
+		for (s32 k = 0; k < lastCount; k++)
+		{
+			const s32 index = (guess + k) % lastCount;
+			if (s_nativeRt.lastLights[index].sourceKey == light->sourceKey)
+			{
+				found[index] = true;
+				guess = index + 1;
+				last = &s_nativeRt.lastLights[index];
+				break;
+			}
+		}
+		NativeRt_AddStir(scene, light->pos, light->radius, NativeRt_LightStir(light, last));
+	}
+	for (s32 i = 0; i < lastCount; i++)
+	{
+		if (!found[i])
+		{
+			struct NativeRtLight dark = s_nativeRt.lastLights[i];
+			memset(dark.color, 0, sizeof(dark.color));
+			NativeRt_AddStir(scene, dark.pos, dark.radius, NativeRt_LightStir(&dark, &s_nativeRt.lastLights[i]));
+		}
+	}
+	memcpy(s_nativeRt.lastLights, s_nativeRt.lights, (size_t)s_nativeRt.lightCount * sizeof(s_nativeRt.lights[0]));
+	s_nativeRt.lastLightCount = s_nativeRt.lightCount;
+}
+
 // Two axes across the sun's light, and what the casters cover along them.
 internal void NativeRt_SunAxes(struct NativeRtScene *scene)
 {
@@ -2695,7 +2782,9 @@ int NativeRt_BuildScene(struct NativeRtScene *scene)
 	scene->up[0] = 0.0f;
 	scene->up[1] = s_nativeRt.upSign;
 	scene->up[2] = 0.0f;
+	NativeRt_AddLamps();
 	scene->lightCount = NativeRt_PickLights(scene);
+	NativeRt_FindStirs(scene);
 	for (int v = 0; v < NATIVE_RT_MAX_VIEWPORTS; v++)
 	{
 		const struct NativeRtViewport *vp = &s_nativeRt.viewports[NativeRt_ViewportValid(v) ? v : 0];

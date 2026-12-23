@@ -72,6 +72,7 @@ static void MainFrame_RtUploadPads(const struct mesh_info *mesh)
 			{
 				continue;
 			}
+			memcpy(pad->corner, p, sizeof(pad->corner));
 			for (int axis = 0; axis < 3; axis++)
 			{
 				pad->bmin[axis] = pad->bmax[axis] = p[0][axis];
@@ -95,6 +96,100 @@ static void MainFrame_RtUploadPads(const struct mesh_info *mesh)
 		}
 	}
 	NativeRt_SetPads(s_pads, count);
+}
+
+// What a level's own colours say about its light, for the headlights.
+static struct
+{
+	b32 night;         // stars or a dark sky
+	float groundLight; // painted on what karts drive on, on average; 1 = neutral
+	u32 version;       // counts levels
+} s_rtLevel;
+
+static float MainFrame_RtPaintedLight(const struct LevVertex *lv)
+{
+	const u8 *c = lv->color_hi;
+	const u8 most = (c[0] > c[1]) ? c[0] : c[1];
+	return (float)((most > c[2]) ? most : c[2]) * (1.0f / 128.0f);
+}
+
+static float MainFrame_RtGroundLight(const struct mesh_info *mesh, const struct QuadBlock *quad)
+{
+	float sum = 0.0f;
+	for (int k = 0; k < 4; k++)
+	{
+		const u16 vi = quad->index[k];
+		sum += ((int)vi < mesh->numVertex) ? MainFrame_RtPaintedLight(&mesh->ptrVertexArray[vi]) : 1.0f;
+	}
+	return sum * 0.25f;
+}
+
+static b32 MainFrame_RtNightSky(const struct Level *level, float *outSky)
+{
+	const struct Skybox *sky = level->ptr_skybox;
+	float sum = 0.0f;
+	*outSky = -1.0f;
+	if ((sky != NULL) && (sky->ptrVertex != NULL) && (sky->numVertex > 0))
+	{
+		for (int i = 0; i < sky->numVertex; i++)
+		{
+			const CVECTOR *c = &sky->ptrVertex[i].Color;
+			sum += (float)c->r * 0.299f + (float)c->g * 0.587f + (float)c->b * 0.114f;
+		}
+		*outSky = sum / (255.0f * (float)sky->numVertex);
+	}
+	return (level->stars.numStars > 0) || ((*outSky >= 0.0f) && (*outSky < 0.16f));
+}
+
+// The track's pieces, a quarter of a quad each: corners in the order of the
+// texture's (top left, top right, bottom left, bottom right).
+static void MainFrame_RtAddFace(const struct mesh_info *mesh, const struct QuadBlock *quad, int f, struct NativeRtFace *face)
+{
+	static const u8 s_corners[4][4] = {{0, 4, 5, 6}, {4, 1, 6, 7}, {5, 6, 2, 8}, {6, 7, 8, 3}};
+	const b32 triangle = quad->index[2] == quad->index[3];
+	memset(face, 0, sizeof(*face));
+	for (int k = 0; k < 4; k++)
+	{
+		// Half of a triangular quad's pieces are triangles themselves.
+		const int corner = (triangle && (f != 0) && (k == 3)) ? 2 : k;
+		const u16 vi = quad->index[s_corners[f][corner]];
+		const struct LevVertex *lv = &mesh->ptrVertexArray[((int)vi < mesh->numVertex) ? vi : 0];
+		face->pos[k][0] = (float)lv->pos.x;
+		face->pos[k][1] = (float)lv->pos.y;
+		face->pos[k][2] = (float)lv->pos.z;
+		for (int c = 0; c < 3; c++)
+		{
+			face->light[c] += (float)lv->color_hi[c] * (1.0f / (4.0f * 128.0f));
+		}
+	}
+	face->ground = (quad->quadFlags & QUADBLOCK_FLAG_GROUND) != 0;
+
+	// An animated texture counts by its first frame.
+	uintptr_t ptr = (uintptr_t)quad->ptr_texture_mid[f];
+	if ((ptr & 1u) != 0)
+	{
+		const struct AnimTex *anim = (const struct AnimTex *)(ptr - 1u);
+		struct IconGroup4 *const *frames = (struct IconGroup4 *const *)(anim + 1);
+		ptr = (anim->numFrames > 0) ? (uintptr_t)frames[0] : (uintptr_t)anim->ptrActiveTex;
+	}
+	if (ptr == 0)
+	{
+		return;
+	}
+	const struct TextureLayout *tl = &((const struct TextureLayout *)ptr)[2];
+	const u8 uv[8] = {tl->u0, tl->v0, tl->u1, tl->v1, tl->u2, tl->v2, tl->u3, tl->v3};
+	u8 lo[2] = {255, 255};
+	u8 hi[2] = {0, 0};
+	for (int k = 0; k < 8; k++)
+	{
+		lo[k & 1] = (uv[k] < lo[k & 1]) ? uv[k] : lo[k & 1];
+		hi[k & 1] = (uv[k] > hi[k & 1]) ? uv[k] : hi[k & 1];
+	}
+	memcpy(face->uv, uv, sizeof(face->uv));
+	face->texture = ((u32)tl->tpage & 0x1ffu) | ((u32)tl->clut << 16);
+	// Turned or mirrored it is still the same picture.
+	const u32 window = (u32)lo[0] | ((u32)lo[1] << 8) | ((u32)hi[0] << 16) | ((u32)hi[1] << 24);
+	face->picture = ((face->texture * 2654435761u) ^ (window * 2246822519u)) | 1u;
 }
 
 // Special Nights RT lighting: register the players' cameras, hand over the
@@ -149,7 +244,8 @@ static void MainFrame_RtUploadLevel(struct GameTracker *gGT)
 	u8 *uvs = (capacity > 0) ? (u8 *)malloc(6 * (size_t)capacity) : NULL;
 	u32 *textures = (capacity > 0) ? (u32 *)malloc(sizeof(u32) * (size_t)capacity) : NULL;
 	float *colors = (capacity > 0) ? (float *)malloc(sizeof(float) * 3 * (size_t)capacity) : NULL;
-	if ((uvs == NULL) || (textures == NULL) || (colors == NULL))
+	struct NativeRtFace *faces = (capacity > 0) ? (struct NativeRtFace *)malloc(sizeof(struct NativeRtFace) * (size_t)(capacity / 2)) : NULL;
+	if ((uvs == NULL) || (textures == NULL) || (colors == NULL) || (faces == NULL))
 	{
 		free(verts);
 		verts = NULL;
@@ -157,6 +253,9 @@ static void MainFrame_RtUploadLevel(struct GameTracker *gGT)
 	MainFrame_RtUploadPads(mesh);
 
 	s32 count = 0;
+	s32 faceCount = 0;
+	s32 groundCount = 0;
+	s_rtLevel.groundLight = 0.0f;
 	for (int i = 0; (verts != NULL) && (i < mesh->numBspNodes); i++)
 	{
 		const struct BSP *bsp = &mesh->bspRoot[i];
@@ -205,6 +304,15 @@ static void MainFrame_RtUploadLevel(struct GameTracker *gGT)
 			}
 
 			const int triCount = (quad->index[2] != quad->index[3]) ? 8 : 4;
+			for (int f = 0; f < ((triCount == 8) ? 4 : 3); f++)
+			{
+				MainFrame_RtAddFace(mesh, quad, f, &faces[faceCount++]);
+			}
+			if ((quad->quadFlags & QUADBLOCK_FLAG_GROUND) != 0)
+			{
+				s_rtLevel.groundLight += MainFrame_RtGroundLight(mesh, quad);
+				groundCount++;
+			}
 			for (int t = 0; t < triCount; t++)
 			{
 				const struct TextureLayout *tl = faceTex[s_hiTriFace[t]];
@@ -252,46 +360,120 @@ static void MainFrame_RtUploadLevel(struct GameTracker *gGT)
 		}
 	}
 
+	float sky;
+	s_rtLevel.groundLight = (groundCount > 0) ? s_rtLevel.groundLight / (float)groundCount : 1.0f;
+	s_rtLevel.night = MainFrame_RtNightSky(level, &sky);
+	s_rtLevel.version++;
+	Platform_LogWarn("[Special Nights] RT: level %d: sky %.2f, stars %d, ground %.2f%s\n", (int)gGT->levelID, (f64)sky, (int)level->stars.numStars,
+	                 (f64)s_rtLevel.groundLight, s_rtLevel.night ? ", night" : "");
+
+	NativeRt_SetFaces(faces, faceCount);
 	NativeRt_SetStaticGeometry(key, verts, uvs, textures, colors, count);
+	free(faces);
 	free(verts);
 	free(uvs);
 	free(textures);
 	free(colors);
 }
 
-// Spessu Night: every kart lights the road ahead. The kart model faces along
-// its matrix's third column, with the second column up.
+// Whether it is dark where a kart is: under a roof, or on road painted dark.
+static b32 MainFrame_RtIsDark(struct GameTracker *gGT, const struct Driver *driver, b32 wasDark)
+{
+	const struct mesh_info *mesh = gGT->level1->ptr_mesh_info;
+	const MATRIX *m = &driver->instSelf->matrix;
+	const float pos[3] = {(float)m->t[0], (float)m->t[1] + 60.0f, (float)m->t[2]};
+	const float open = NativeRt_SkyOpen(pos);
+	float painted = 1.0f;
+	if ((driver->underDriver != NULL) && (mesh != NULL))
+	{
+		const float usual = (s_rtLevel.groundLight > 0.4f) ? s_rtLevel.groundLight : 0.4f;
+		painted = MainFrame_RtGroundLight(mesh, driver->underDriver) / usual;
+		painted = (painted > 1.0f) ? 1.0f : painted;
+	}
+	return (painted * (0.15f + 0.85f * ((open < 0.0f) ? 1.0f : open))) < (wasDark ? 0.55f : 0.4f);
+}
+
+// Every kart lights the road ahead: at night, on tracks that lie indoors or under
+// a night sky, and elsewhere wherever it is dark.
 static void MainFrame_RtHeadlights(struct GameTracker *gGT)
 {
-	const float scale = NativeRt_SceneScale();
 	static const float s_headlightColor[3] = {2.4f, 2.15f, 1.7f};
-	for (int i = 0; i < 8; i++)
+	static struct
+	{
+		u32 version; // the level the rest is about
+		b32 on;
+		s32 change; // milliseconds that spoke for a change
+		float glow;
+	} s_lights[8];
+	const s32 elapsed = (gGT->elapsedTimeMS < 0) ? 0 : ((gGT->elapsedTimeMS > 100) ? 100 : gGT->elapsedTimeMS);
+	struct NativeRtLook look;
+	NativeRt_GetLook(gGT->levelID, NativeRt_NightActive(), &look);
+	const int mode = (int)(look.headlights + 0.5f);
+	const b32 always = (mode == NATIVE_RT_HEADLIGHTS_ON) || NativeRt_NightActive() || s_rtLevel.night || !NativeRt_LevelHasSun(gGT->levelID);
+
+	for (int i = 0; (i < 8) && (mode != NATIVE_RT_HEADLIGHTS_OFF); i++)
 	{
 		struct Driver *driver = gGT->drivers[i];
 		if ((driver == NULL) || (driver->instSelf == NULL))
 		{
+			s_lights[i].version = 0;
 			continue;
 		}
-		const MATRIX *m = &driver->instSelf->matrix;
-		float fwd[3] = {(float)m->m[0][2], (float)m->m[1][2], (float)m->m[2][2]};
-		float up[3] = {(float)m->m[0][1], (float)m->m[1][1], (float)m->m[2][1]};
-		const float fl = sqrtf(fwd[0] * fwd[0] + fwd[1] * fwd[1] + fwd[2] * fwd[2]);
-		const float ul = sqrtf(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]);
-		if (!(fl > 0.0f) || !(ul > 0.0f))
+
+		const b32 known = s_lights[i].version == s_rtLevel.version;
+		if (always || !known)
+		{
+			s_lights[i].version = s_rtLevel.version;
+			s_lights[i].on = always || MainFrame_RtIsDark(gGT, driver, false);
+			s_lights[i].glow = s_lights[i].on ? 1.0f : 0.0f;
+			s_lights[i].change = 0;
+		}
+		else
+		{
+			// The shadow of an arch is no reason to turn them on, nor a hole in the
+			// roof to turn them off. Two karts are looked at per frame.
+			if (((gGT->timer + i) & 3) == 0)
+			{
+				const b32 dark = MainFrame_RtIsDark(gGT, driver, s_lights[i].on);
+				s_lights[i].change = (dark != s_lights[i].on) ? s_lights[i].change + elapsed * 4 : 0;
+				if (s_lights[i].change >= (dark ? 200 : 500))
+				{
+					s_lights[i].on = dark;
+					s_lights[i].change = 0;
+				}
+			}
+			s_lights[i].glow += (float)elapsed * (s_lights[i].on ? (1.0f / 250.0f) : (-1.0f / 500.0f));
+			s_lights[i].glow = (s_lights[i].glow < 0.0f) ? 0.0f : ((s_lights[i].glow > 1.0f) ? 1.0f : s_lights[i].glow);
+		}
+		if (s_lights[i].glow <= 0.0f)
 		{
 			continue;
 		}
+
+		// Inside the kart, a little ahead of its middle: from there the beam's lower
+		// edge meets the road right at the front bumper. (The kart model faces along
+		// its matrix's third column, with the second column up; the front axle is at
+		// 0xc7, see RenderBucket_RtAddWheels.)
+		const struct Instance *inst = driver->instSelf;
+		const MATRIX *m = &inst->matrix;
+		const float unit = 0.25f / (4096.0f * 4096.0f);
+		const float ahead = (float)inst->scale.z * 0x78 * unit;
+		const float above = (float)inst->scale.y * 0x82 * unit;
+		float size = (float)inst->scale.z / (float)0xccc;
+		size = (size < 0.4f) ? 0.4f : ((size > 1.5f) ? 1.5f : size);
 		float pos[3];
 		float dir[3];
+		float color[3];
 		for (int k = 0; k < 3; k++)
 		{
-			fwd[k] /= fl;
-			up[k] /= ul;
-			pos[k] = (float)m->t[k] + fwd[k] * scale * 0.18f + up[k] * scale * 0.12f;
+			const float fwd = (float)m->m[k][2];
+			const float up = (float)m->m[k][1];
+			pos[k] = (float)m->t[k] + fwd * ahead + up * above;
 			// Aimed a little down, at the road.
-			dir[k] = fwd[k] - up[k] * 0.22f;
+			dir[k] = fwd - up * 0.30f;
+			color[k] = s_headlightColor[k] * s_lights[i].glow;
 		}
-		NativeRt_AddLight(pos, scale * 3.6f, s_headlightColor, dir, 0.82f, driver->instSelf, driver->instSelf);
+		NativeRt_AddLight(pos, size * 920.0f, color, dir, 0.82f, driver->instSelf, driver->instSelf);
 	}
 }
 
@@ -319,7 +501,7 @@ static void MainFrame_RtBeginCapture(struct GameTracker *gGT, int kind)
 
 	NativeRt_BeginCapture(&primMem->cursor, primMem->start, primMem->end, gGT->levelID, cameraToPlayer, kind);
 
-	if ((kind == NATIVE_RT_CAPTURE_INSTANCES) && NativeRt_NightActive())
+	if ((kind == NATIVE_RT_CAPTURE_INSTANCES) && NativeRt_IsEnabled() && (gGT->level1 != NULL))
 	{
 		MainFrame_RtHeadlights(gGT);
 	}

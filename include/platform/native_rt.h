@@ -39,6 +39,7 @@ enum NativeRtView
 
 #define NATIVE_RT_MAX_VIEWPORTS      4
 #define NATIVE_RT_MAX_LIGHTS         24
+#define NATIVE_RT_MAX_STIRS          12
 
 // Triangle flags (also read by the shaders).
 #define NATIVE_RT_TRI_CASTS_SHADOW   1u
@@ -74,17 +75,27 @@ int NativeRt_NightActive(void);
 // How a place is lit, by day and by night.
 struct NativeRtLook
 {
-	float azimuth;   // where the sun (or moon) stands, degrees
-	float elevation; // degrees above the horizon
-	float shadows;   // 1: it shines from there and casts shadows, 0: an even fill (caves)
-	float depth;     // how much of the sun a shadow takes away, 1 = all of it
-	float soft;      // width of the shadows' soft edges, 1 = default, 0 = sharp
-	float sun;       // its strength, 1 = default
-	float sky;       // strength of the light from the sky
-	float warmth;    // 0 neutral, 1 default: warm sun and cool sky
-	float minimum;   // light level nothing gets darker than, 1 = default
-	float bounce;    // strength of the light surfaces pass on, 1 = default
-	float glow;      // strength of flames, rockets, pads, headlights
+	float azimuth;    // where the sun (or moon) stands, degrees
+	float elevation;  // degrees above the horizon
+	float shadows;    // 1: it shines from there and casts shadows, 0: an even fill (caves)
+	float depth;      // how much of the sun a shadow takes away, 1 = all of it
+	float soft;       // width of the shadows' soft edges, 1 = default, 0 = sharp
+	float sun;        // its strength, 1 = default
+	float sky;        // strength of the light from the sky
+	float warmth;     // 0 neutral, 1 default: warm sun and cool sky
+	float minimum;    // light level nothing gets darker than, 1 = default
+	float bounce;     // strength of the light surfaces pass on, 1 = default
+	float glow;       // strength of flames, rockets, pads, headlights
+	float lamps;      // strength of the lamps found on the track, 1 = default
+	float finder;     // how readily something bright counts as a lamp: 0 never, 1 nearly always
+	float headlights; // enum NativeRtHeadlights
+};
+
+enum NativeRtHeadlights
+{
+	NATIVE_RT_HEADLIGHTS_OFF,
+	NATIVE_RT_HEADLIGHTS_AUTO, // at night, and by day where it is dark
+	NATIVE_RT_HEADLIGHTS_ON,
 };
 void NativeRt_DefaultLook(s32 levelId, int night, struct NativeRtLook *out);
 // The look in use for the level being played (day or night); defaults until set.
@@ -224,9 +235,30 @@ struct NativeRtPad
 	float bmin[3];
 	float bmax[3];
 	float normal[3];
-	int super; // super turbo pad
+	float corner[4][3]; // top left, top right, bottom left, bottom right
+	int super;          // super turbo pad
 };
 void NativeRt_SetPads(const struct NativeRtPad *pads, s32 count);
+
+// A piece of the track's surface, a quarter of a track quad. After the pads and
+// before the level mesh: tells what is a pad's picture, and where lamps are
+// (platform/native_rt_track.c).
+struct NativeRtFace
+{
+	float pos[4][3]; // top left, top right, bottom left, bottom right
+	float light[3];  // the light painted into its corners' colours, 1 = neutral
+	u32 texture;     // tpage | clut << 16
+	u8 uv[8];
+	u32 picture; // the same for all pieces that show the same picture, 0: none
+	int ground;  // karts drive on it
+};
+void NativeRt_SetFaces(const struct NativeRtFace *faces, s32 count);
+// Lamps in use on this track, by the LAMP FINDER setting.
+s32 NativeRt_LampCount(void);
+// How much of the sky can be seen from a place, 0-1; -1: not known.
+float NativeRt_SkyOpen(const float *pos);
+// 0: a level that lies indoors.
+int NativeRt_LevelHasSun(s32 levelId);
 
 // Static level mesh: the whole track casts shadows, not just what is on screen.
 // The game side builds it once per level (9 floats per triangle, world space).
@@ -242,6 +274,8 @@ void NativeRt_SetStaticGeometry(u32 key, const float *triVerts, const u8 *triUv,
 // transparent (0) texels, and its average colour (0-1) without them.
 int NativeRt_TextureHasHoles(u32 tpageClut, const u8 *uv, int corners);
 void NativeRt_TextureAverage(u32 tpageClut, const u8 *uv, int corners, float *outRgb);
+// The same of its brightest eighth.
+void NativeRt_TextureBright(u32 tpageClut, const u8 *uv, int corners, float *outRgb);
 
 // GTE side.
 extern int g_nativeRtCaptureActive;
@@ -321,6 +355,13 @@ struct NativeRtScene
 	// Lights: (pos, radius), (colour, owner tag), (spot direction, cos), 12 floats each.
 	s32 lightCount;
 	float lights[NATIVE_RT_MAX_LIGHTS][12];
+
+	// Around lights that moved, came or went since the last frame, (pos, radius), and how much
+	// of the bounce light there is out of date (0-1). Biggest in the picture first.
+	s32 stirCount;
+	float stirs[NATIVE_RT_MAX_STIRS][4];
+	float stirAmount[NATIVE_RT_MAX_STIRS];
+	float stirWeight[NATIVE_RT_MAX_STIRS];
 
 	// Per player: view space (what the G-buffer holds) to world.
 	float viewToWorld[NATIVE_RT_MAX_VIEWPORTS][9];

@@ -212,7 +212,8 @@ picture at the left and right edges, while the HUD, menus and videos keep their 
 
 **PageUp** or the launcher's ray-traced lighting option turns on ray-traced light: a sun with real shadows, light that
 bounces between surfaces, and flames, rockets, explosions, portals, shields, masks, beakers, nitro crates and boost pads
-that light up what is around them. **NIGHT ON/OFF** in the main menu and pause menus switches to Spessu Night: moonlight and headlights.
+that light up what is around them, and so do the lamps on the track. **NIGHT ON/OFF** in the main menu and pause menus
+switches to Spessu Night: moonlight and headlights.
 
 **LIGHTING** in the race and battle pause menus opens an editor over the paused race. On the title screen it opens with
 **SELECT** (Space on the keyboard), and the **Home** key opens it from anywhere.
@@ -233,6 +234,11 @@ that light up what is around them. **NIGHT ON/OFF** in the main menu and pause m
 - **SKY LIGHT** evens a track out: it reaches everywhere, in the sun and out of it. **SHADOW DEPTH** is how much of the
   sunlight a shadow takes away. **SOFT EDGES** blurs shadow edges, more the farther away what casts them is; 0% is sharp
   and the cheapest.
+- **LAMPS** is how bright the track's own lamps shine, after how many of them there are. The game finds them by itself:
+  bright spots in the textures with light painted around them. If it misses some, turn **LAMP FINDER** up; if it takes
+  something for a lamp that is none, turn it down.
+- **HEADLIGHTS** are **OFF**, **AUTO** or **ON**. AUTO has them on at night, on tracks without a sun and where the sky is
+  dark, and turns them on when a kart drives into the dark, such as a tunnel or a cave.
 - Leaving saves to `track-lighting.txt` in the game's base folder. It is a small text file: commit it to share your
   looks with everyone.
 - **RAY TRACING** is off, or how finely the light is traced: **AUTO**, **LOW**, **MEDIUM**, **HIGH** or **MAX**. AUTO, the

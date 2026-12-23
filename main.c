@@ -48,6 +48,7 @@
 #include "platform/native_display.c"
 #include "platform/native_quickstart.c"
 #include "platform/native_rt.c"
+#include "platform/native_rt_track.c"
 #include "platform/native_gpu_links.c"
 #include "platform/native_gpu.c"
 // The game build logs GTE projections for RT lighting (standalone GTE tests do not).

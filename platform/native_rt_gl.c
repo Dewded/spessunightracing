@@ -24,33 +24,34 @@
 
 #include "platform/native_rt.h"
 
-#define NATIVE_RT_GL_UNIT_GBUFFER     2
-#define NATIVE_RT_GL_UNIT_NODES       3
-#define NATIVE_RT_GL_UNIT_TRIS        4
-#define NATIVE_RT_GL_UNIT_NORMALS     5
-#define NATIVE_RT_GL_UNIT_DIRECT      6
-#define NATIVE_RT_GL_UNIT_COLOR       7
-#define NATIVE_RT_GL_UNIT_SNODES      8
-#define NATIVE_RT_GL_UNIT_STRIS       9
-#define NATIVE_RT_GL_UNIT_TEX         10
-#define NATIVE_RT_GL_UNIT_STEX        11
-#define NATIVE_RT_GL_UNIT_VRAM        12
-#define NATIVE_RT_GL_UNIT_GI          13
-#define NATIVE_RT_GL_UNIT_GEO         14
-#define NATIVE_RT_GL_UNIT_OVERLAY     15
-#define NATIVE_RT_GL_UNIT_SUNMAP      16
-#define NATIVE_RT_GL_UNIT_RANGE       17
-#define NATIVE_RT_GL_UNIT_MASK        18
-#define NATIVE_RT_GL_UNIT_LAST        19
-#define NATIVE_RT_GL_UNIT_LASTGEO     20
-#define NATIVE_RT_GL_UNIT_RECTS       21
+#define NATIVE_RT_GL_UNIT_GBUFFER        2
+#define NATIVE_RT_GL_UNIT_NODES          3
+#define NATIVE_RT_GL_UNIT_TRIS           4
+#define NATIVE_RT_GL_UNIT_NORMALS        5
+#define NATIVE_RT_GL_UNIT_DIRECT         6
+#define NATIVE_RT_GL_UNIT_COLOR          7
+#define NATIVE_RT_GL_UNIT_SNODES         8
+#define NATIVE_RT_GL_UNIT_STRIS          9
+#define NATIVE_RT_GL_UNIT_TEX            10
+#define NATIVE_RT_GL_UNIT_STEX           11
+#define NATIVE_RT_GL_UNIT_VRAM           12
+#define NATIVE_RT_GL_UNIT_GI             13
+#define NATIVE_RT_GL_UNIT_GEO            14
+#define NATIVE_RT_GL_UNIT_OVERLAY        15
+#define NATIVE_RT_GL_UNIT_SUNMAP         16
+#define NATIVE_RT_GL_UNIT_RANGE          17
+#define NATIVE_RT_GL_UNIT_MASK           18
+#define NATIVE_RT_GL_UNIT_LAST           19
+#define NATIVE_RT_GL_UNIT_LASTGEO        20
+#define NATIVE_RT_GL_UNIT_RECTS          21
 
-#define NATIVE_RT_GL_SUN_RANGE_LEVELS 5 // the shader looks at every other one
-#define NATIVE_RT_GL_TIMER_FRAMES     6
-#define NATIVE_RT_GL_MEMORY_FRAMES    16 // bounce light is an average over about so many
+#define NATIVE_RT_GL_SUN_RANGE_LEVELS    5 // the shader looks at every other one
+#define NATIVE_RT_GL_TIMER_FRAMES        6
+#define NATIVE_RT_GL_MEMORY_FRAMES       16 // bounce light is an average over about so many
+#define NATIVE_RT_GL_MEMORY_FRAMES_MOVED 4  // the same where a light moved, came or went
 
-#define NATIVE_RT_GL_STR_(x)          #x
-#define NATIVE_RT_GL_STR(x)           NATIVE_RT_GL_STR_(x)
+#define NATIVE_RT_GL_STR_(x)             #x
+#define NATIVE_RT_GL_STR(x)              NATIVE_RT_GL_STR_(x)
 
 // Uniform locations shared by the direct and bounce passes.
 struct NativeRtGlTraceLocs
@@ -240,6 +241,9 @@ struct NativeRtGlState
 	GLint giLastViewPosLoc;
 	GLint giLastScreenLoc;
 	GLint giMemoryLoc;
+	GLint giStirCountLoc;
+	GLint giStirsLoc;
+	GLint giStirAmountLoc;
 	GLint atrousStepLoc;
 
 	GLint compositeDirectSizeLoc;
@@ -492,12 +496,18 @@ global_variable struct NativeRtGlState s_rtGl = {.gbufferWrite = -1, .overlayWri
 	                          "		if (d2 >= r2) { return vec3(0.0); }\n"                                                                                      \
 	                          "		vec3 L = toL / max(sqrt(d2), 1e-3);\n"                                                                                      \
 	                          "		float ndl = dot(N, L);\n"                                                                                                   \
-	                          "		if (ndl <= 0.0) { return vec3(0.0); }\n"                                                                                    \
+	                          "		if (ndl <= -0.04) { return vec3(0.0); }\n"                                                                                  \
 	                          "		vec4 ld = u_lights[i * 3 + 2];\n"                                                                                           \
 	                          "		float spot = (ld.w > -1.5) ? smoothstep(ld.w, mix(ld.w, 1.0, 0.4), dot(-L, ld.xyz)) : 1.0;\n"                               \
 	                          "		float x = d2 / r2;\n"                                                                                                       \
-	                          "		// Wrapped falloff: headlight beams read on the road at grazing angles.\n"                                                  \
-	                          "		return u_lights[i * 3 + 1].rgb * ((0.35 + 0.65 * ndl) * spot * (1.0 - x) * (1.0 - x) / (1.0 + 6.0 * x));\n"                 \
+	                          "		// Wrapped falloff: headlight beams read on the road at grazing angles. It fades\n"                                         \
+	                          "		// in, or every small bend of the road would be either lit or dark.\n"                                                      \
+	                          "		float wrap = 0.35 * smoothstep(-0.04, 0.08, ndl) + 0.65 * max(ndl, 0.0);\n"                                                 \
+	                          "		return u_lights[i * 3 + 1].rgb * (wrap * spot * (1.0 - x) * (1.0 - x) / (1.0 + 6.0 * x));\n"                                \
+	                          "	}\n"                                                                                                                         \
+	                          "	// A kart does not shine on itself with its headlights: the lamp sits inside it.\n"                                          \
+	                          "	vec3 rtLightOn(int i, vec3 P, vec3 N, float owner) {\n"                                                                      \
+	                          "		return (u_lights[i * 3 + 2].w > -1.5 && u_lights[i * 3 + 1].w == owner) ? vec3(0.0) : rtLight(i, P, N);\n"                  \
 	                          "	}\n"                                                                                                                         \
 	                          "	vec3 rtLocalLights(vec3 P, vec3 N) {\n"                                                                                      \
 	                          "		vec3 sum = vec3(0.0);\n"                                                                                                    \
@@ -512,7 +522,7 @@ global_variable struct NativeRtGlState s_rtGl = {.gbufferWrite = -1, .overlayWri
 	                          "		vec4 best = vec4(0.0);\n"                                                                                                   \
 	                          "		if (u_lightShadows < 5) {\n"                                                                                                \
 	                          "			for (int i = 0; i < u_lightCount; i++) {\n"                                                                                \
-	                          "				vec3 c = rtLight(i, P, N);\n"                                                                                             \
+	                          "				vec3 c = rtLightOn(i, P, N, selfOwner);\n"                                                                                \
 	                          "				float power = max(c.r, max(c.g, c.b));\n"                                                                                 \
 	                          "				if (power > best.x) { best = vec4(power, best.xyz); }\n"                                                                  \
 	                          "				else if (power > best.y) { best = vec4(best.x, power, best.yz); }\n"                                                      \
@@ -523,7 +533,7 @@ global_variable struct NativeRtGlState s_rtGl = {.gbufferWrite = -1, .overlayWri
 	                          "		float least = (u_lightShadows < 5) ? best[max(u_lightShadows, 1) - 1] : 0.0;\n"                                             \
 	                          "		vec3 sum = vec3(0.0);\n"                                                                                                    \
 	                          "		for (int i = 0; i < u_lightCount; i++) {\n"                                                                                 \
-	                          "			vec3 c = rtLight(i, P, N);\n"                                                                                              \
+	                          "			vec3 c = rtLightOn(i, P, N, selfOwner);\n"                                                                                 \
 	                          "			float power = max(c.r, max(c.g, c.b));\n"                                                                                  \
 	                          "			if (power <= 0.0) { continue; }\n"                                                                                         \
 	                          "			if (power >= max(least, 0.008)) {\n"                                                                                       \
@@ -768,124 +778,146 @@ global_variable const char *s_rtGiShader = NATIVE_RT_GL_FULLSCREEN_VS
     "	uniform mat3 u_lastWorldToView[4];\n"
     "	uniform vec3 u_lastViewPos[4];\n"
     "	uniform vec4 u_lastScreen[4];\n"
-    "	uniform vec2 u_memory; // rays it holds at most, 1 when the last frame is worth a look\n"
-    "	out vec4 fragGbuf;\n"
-    "	out vec4 fragLast;\n"
-    "	vec3 rtHemisphere(vec3 N, float r1, float r2) {\n"
-    "		vec3 T = normalize(cross(N, (abs(N.y) < 0.9) ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));\n"
-    "		vec3 B = cross(N, T);\n"
-    "		float phi = 6.2831853 * r1;\n"
-    "		float sr = sqrt(r2);\n"
-    "		return T * (cos(phi) * sr) + B * (sin(phi) * sr) + N * sqrt(max(0.0, 1.0 - r2));\n"
-    "	}\n"
-    "	// The bounce light this surface had in the last frame, and how many rays it is\n"
-    "	// worth. 0 rays: it was not in the picture, or something else was there.\n"
-    "	vec4 rtLast(vec3 P, vec3 N, int view, float slack) {\n"
-    "		if (u_memory.y < 0.5 || u_lastScreen[view].z == 0.0) { return vec4(0.0); }\n"
-    "		vec3 v = u_lastWorldToView[view] * (P - u_lastViewPos[view]);\n"
-    "		if (v.z < 1.0) { return vec4(0.0); }\n"
-    "		ivec2 size = textureSize(u_lastLight, 0);\n"
-    "		vec2 p = (u_lastScreen[view].xy + u_lastScreen[view].zw * v.xy / v.z) * vec2(size) - 0.5;\n"
-    "		vec2 base = floor(p);\n"
-    "		vec2 f = p - base;\n"
-    "		vec4 sum = vec4(0.0);\n"
-    "		float wsum = 0.0;\n"
-    "		for (int k = 0; k < 4; k++) {\n"
-    "			ivec2 o = ivec2(k - (k / 2) * 2, k / 2);\n"
-    "			ivec2 q = ivec2(base) + o;\n"
-    "			if (q.x < 0 || q.y < 0 || q.x >= size.x || q.y >= size.y) { continue; }\n"
-    "			vec4 light = texelFetch(u_lastLight, q, 0);\n"
-    "			if (light.w < 0.5) { continue; }\n"
-    "			vec4 geo = texelFetch(u_lastGeo, q, 0);\n"
-    "			vec3 off = geo.xyz - P;\n"
-    "			if (abs(dot(off, N)) > slack || dot(off, off) > 400.0 + v.z * v.z * 0.01 || dot(rtUnpackNormal(geo.w), N) < 0.9) { continue; }\n"
-    "			float w = ((o.x == 0) ? 1.0 - f.x : f.x) * ((o.y == 0) ? 1.0 - f.y : f.y) + 1e-3;\n"
-    "			sum += light * w;\n"
-    "			wsum += w;\n"
-    "		}\n"
-    "		return (wsum > 0.05) ? sum / wsum : vec4(0.0);\n"
-    "	}\n"
-    "	// Cosine-weighted paths over the hemisphere, u_giBounces surfaces long. A ray\n"
-    "	// that leaves brings sky (or, heading down, distant ground) light; one that hits\n"
-    "	// brings that surface's colour, lit by the sun (the sun map tells whether it\n"
-    "	// gets there), the local lights and its own glow, and goes on from there. The\n"
-    "	// last surface takes an estimate of the sky light it gets instead of another ray.\n"
-    "	// What was found in the frames before is kept, so a few new rays will do.\n"
-    "	void main() {\n"
-    "		vec4 g = texture2D(u_gbuf, v_uv);\n"
-    "		vec3 P; vec3 N; vec3 ro; float selfOwner; float nearT; float loose; int view;\n"
-    "		if (!rtSurface(g, P, N, ro, selfOwner, nearT, loose, view)) { fragColor = vec4(0.0); fragGbuf = vec4(0.0); fragLast = vec4(0.0); return; }\n"
-    "		vec4 last = rtLast(P, N, view, 1.5 + g.z * 0.004 + loose);\n"
-    "		// Where there is nothing to go on, the same rays every frame: they flicker less.\n"
-    "		bool known = last.w >= 0.9 * float(u_giRays.y);\n"
-    "		int rays = known ? u_giRays.x : u_giRays.y;\n"
-    "		float first = known ? mod(u_frame, 1024.0) * float(u_giRays.x) : 0.0;\n"
-    "		float n0 = rtNoise(gl_FragCoord.xy);\n"
-    "		float n1 = rtNoise(gl_FragCoord.yx * 1.37 + 11.0);\n"
-    "		vec3 sum = vec3(0.0);\n"
-    "		for (int i = 0; i < rays; i++) {\n"
-    "			float s = first + float(i);\n"
-    "			vec3 o = ro + N * loose;\n"
-    "			vec3 d = rtHemisphere(N, fract(n0 + s * 0.7548777), fract(n1 + s * 0.5698403));\n"
-    "			vec3 through = vec3(1.0);\n"
-    "			float owner = selfOwner; float near = nearT + 2.0 * loose;\n"
-    "			for (int b = 1; b <= u_giBounces; b++) {\n"
-    "				float t = u_giRange;\n"
-    "				int hs = (u_staticCount > 0) ? rtTrace(u_staticNodes, u_staticTris, u_staticTex, o, d, t, -1.0, owner, near, -1.0, false) : -1;\n"
-    "				// Karts and items only matter up close.\n"
-    "				int hd = (u_dynamicCount > 0 && (b == 1 || u_staticCount == 0)) ? rtTrace(u_nodes, u_tris, u_tex, o, d, t, (b == 1) ? g.w : -1.0, owner, "
-    "near, -1.0, false) : -1;\n"
-    "				if (hs < 0 && hd < 0) {\n"
-    "					sum += through * ((dot(d, u_up) >= 0.0) ? u_skyColor : u_groundColor);\n"
-    "					break;\n"
-    "				}\n"
-    "				vec3 e1; vec3 e2; vec4 col;\n"
-    "				if (hd >= 0) {\n"
-    "					e1 = texelFetch(u_tris, hd + 1).xyz; e2 = texelFetch(u_tris, hd + 2).xyz; col = texelFetch(u_tris, hd + 3);\n"
-    "				} else {\n"
-    "					e1 = texelFetch(u_staticTris, hs + 1).xyz; e2 = texelFetch(u_staticTris, hs + 2).xyz; col = texelFetch(u_staticTris, hs + 3);\n"
-    "				}\n"
-    "				vec3 hn = normalize(cross(e1, e2));\n"
-    "				if (dot(hn, d) > 0.0) { hn = -hn; }\n"
-    "				vec3 hp = o + d * t;\n"
-    "				vec3 hro = hp + hn * (0.5 + t * 0.002);\n"
-    "				vec3 Lh = rtLocalLights(hp, hn);\n"
-    "				if (u_sunEnabled > 0.5) {\n"
-    "					float ndl = dot(hn, u_sunDir);\n"
-    "					if (ndl > 0.0) {\n"
-    "						bool blocked;\n"
-    "						float ts = 1e7;\n"
-    "						if (u_sunSpan.z > 0.5) { blocked = rtSunMapBlocks(hp, hn, ndl); }\n"
-    "						else if (u_sunStatic > 0.5 && u_staticCount > 0) { blocked = rtTrace(u_staticNodes, u_staticTris, u_staticTex, hro, u_sunDir, ts, "
-    "-1.0, -1.0, 0.0, -1.0, true) >= 0; }\n"
-    "						else { blocked = u_dynamicCount > 0 && rtTrace(u_nodes, u_tris, u_tex, hro, u_sunDir, ts, -1.0, -1.0, 0.0, -1.0, true) >= 0; }\n"
-    "						if (!blocked) { Lh += u_sunColor * ndl; }\n"
-    "					}\n"
-    "				} else {\n"
-    "					Lh += u_sunColor * 0.8;\n"
-    "				}\n"
-    "				// PS1 textures are painted dark: lift what they reflect a little.\n"
-    "				float luma = dot(col.rgb, vec3(0.299, 0.587, 0.114));\n"
-    "				vec3 albedo = pow(clamp(mix(vec3(luma), col.rgb, u_giSaturation), 0.0, 1.0), vec3(0.8));\n"
-    "				albedo = min(albedo * u_giStrength, vec3(0.85));\n"
-    "				sum += through * col.rgb * (col.a * u_glowGain);\n"
-    "				through *= albedo;\n"
-    "				bool end = b == u_giBounces || max(through.r, max(through.g, through.b)) < 0.05;\n"
-    "				if (end) { Lh += u_skyColor * clamp(0.45 + 0.35 * dot(hn, u_up), 0.1, 0.8); }\n"
-    "				sum += through * Lh;\n"
-    "				if (end) { break; }\n"
-    "				vec2 seed = gl_FragCoord.xy + vec2(mod(s, 61.0) * 17.0 + float(b) * 59.0, float(b) * 31.0 + mod(s, 53.0) * 7.0);\n"
-    "				d = rtHemisphere(hn, rtNoise(seed), rtNoise(seed.yx * 1.37 + 23.0));\n"
-    "				o = hro; owner = -1.0; near = 0.0;\n"
-    "			}\n"
-    "		}\n"
-    "		float worth = last.w + float(rays);\n"
-    "		vec3 light = (last.rgb * last.w + sum) / worth;\n"
-    "		fragColor = vec4(light, max(g.z, 1e-3));\n"
-    "		fragGbuf = vec4(P, rtPackNormal(N));\n"
-    "		fragLast = vec4(light, min(worth, u_memory.x));\n"
-    "	}\n"
-    "#endif\n";
+    "	uniform vec3 u_memory; // rays it holds at most, 1 when the last frame is worth a look, rays where things moved\n"
+    "	uniform int u_stirCount;\n"
+    "	uniform vec4 u_stirs[" NATIVE_RT_GL_STR(
+        NATIVE_RT_MAX_STIRS) "]; // (pos, radius) of what moved since\n"
+                             "	uniform float u_stirAmount[" NATIVE_RT_GL_STR(
+                                 NATIVE_RT_MAX_STIRS) "];\n"
+                                                      "	out vec4 fragGbuf;\n"
+                                                      "	out vec4 fragLast;\n"
+                                                      "	vec3 rtHemisphere(vec3 N, float r1, float r2) {\n"
+                                                      "		vec3 T = normalize(cross(N, (abs(N.y) < 0.9) ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));\n"
+                                                      "		vec3 B = cross(N, T);\n"
+                                                      "		float phi = 6.2831853 * r1;\n"
+                                                      "		float sr = sqrt(r2);\n"
+                                                      "		return T * (cos(phi) * sr) + B * (sin(phi) * sr) + N * sqrt(max(0.0, 1.0 - r2));\n"
+                                                      "	}\n"
+                                                      "	// The bounce light this surface had in the last frame, and how many rays it is\n"
+                                                      "	// worth. 0 rays: it was not in the picture, or something else was there.\n"
+                                                      "	vec4 rtLast(vec3 P, vec3 N, int view, float slack) {\n"
+                                                      "		if (u_memory.y < 0.5 || u_lastScreen[view].z == 0.0) { return vec4(0.0); }\n"
+                                                      "		vec3 v = u_lastWorldToView[view] * (P - u_lastViewPos[view]);\n"
+                                                      "		if (v.z < 1.0) { return vec4(0.0); }\n"
+                                                      "		ivec2 size = textureSize(u_lastLight, 0);\n"
+                                                      "		vec2 p = (u_lastScreen[view].xy + u_lastScreen[view].zw * v.xy / v.z) * vec2(size) - 0.5;\n"
+                                                      "		vec2 base = floor(p);\n"
+                                                      "		vec2 f = p - base;\n"
+                                                      "		vec4 sum = vec4(0.0);\n"
+                                                      "		float wsum = 0.0;\n"
+                                                      "		for (int k = 0; k < 4; k++) {\n"
+                                                      "			ivec2 o = ivec2(k - (k / 2) * 2, k / 2);\n"
+                                                      "			ivec2 q = ivec2(base) + o;\n"
+                                                      "			if (q.x < 0 || q.y < 0 || q.x >= size.x || q.y >= size.y) { continue; }\n"
+                                                      "			vec4 light = texelFetch(u_lastLight, q, 0);\n"
+                                                      "			if (light.w < 0.5) { continue; }\n"
+                                                      "			vec4 geo = texelFetch(u_lastGeo, q, 0);\n"
+                                                      "			vec3 off = geo.xyz - P;\n"
+                                                      "			if (abs(dot(off, N)) > slack || dot(off, off) > 400.0 + v.z * v.z * 0.01 || "
+                                                      "dot(rtUnpackNormal(geo.w), N) < 0.9) { continue; }\n"
+                                                      "			float w = ((o.x == 0) ? 1.0 - f.x : f.x) * ((o.y == 0) ? 1.0 - f.y : f.y) + 1e-3;\n"
+                                                      "			sum += light * w;\n"
+                                                      "			wsum += w;\n"
+                                                      "		}\n"
+                                                      "		return (wsum > 0.05) ? sum / wsum : vec4(0.0);\n"
+                                                      "	}\n"
+                                                      "	// Cosine-weighted paths over the hemisphere, u_giBounces surfaces long. A ray\n"
+                                                      "	// that leaves brings sky (or, heading down, distant ground) light; one that hits\n"
+                                                      "	// brings that surface's colour, lit by the sun (the sun map tells whether it\n"
+                                                      "	// gets there), the local lights and its own glow, and goes on from there. The\n"
+                                                      "	// last surface takes an estimate of the sky light it gets instead of another ray.\n"
+                                                      "	// What was found in the frames before is kept, so a few new rays will do.\n"
+                                                      "	void main() {\n"
+                                                      "		vec4 g = texture2D(u_gbuf, v_uv);\n"
+                                                      "		vec3 P; vec3 N; vec3 ro; float selfOwner; float nearT; float loose; int view;\n"
+                                                      "		if (!rtSurface(g, P, N, ro, selfOwner, nearT, loose, view)) { fragColor = vec4(0.0); fragGbuf = "
+                                                      "vec4(0.0); fragLast = vec4(0.0); return; }\n"
+                                                      "		vec4 last = rtLast(P, N, view, 1.5 + g.z * 0.004 + loose);\n"
+                                                      "		// Where there is nothing to go on, the same rays every frame: they flicker less.\n"
+                                                      "		bool known = last.w >= 0.9 * float(u_giRays.y);\n"
+                                                      "		int rays = known ? u_giRays.x : u_giRays.y;\n"
+                                                      "		float first = known ? mod(u_frame, 1024.0) * float(u_giRays.x) : 0.0;\n"
+                                                      "		// Near a light that moves, what is remembered counts for less.\n"
+                                                      "		float stir = 0.0;\n"
+                                                      "		for (int i = 0; i < u_stirCount; i++) {\n"
+                                                      "			stir = max(stir, u_stirAmount[i] * smoothstep(1.0, 0.5, distance(P, u_stirs[i].xyz) / "
+                                                      "u_stirs[i].w));\n"
+                                                      "		}\n"
+                                                      "		last.w = min(last.w, mix(u_memory.x, u_memory.z, stir));\n"
+                                                      "		float n0 = rtNoise(gl_FragCoord.xy);\n"
+                                                      "		float n1 = rtNoise(gl_FragCoord.yx * 1.37 + 11.0);\n"
+                                                      "		vec3 sum = vec3(0.0);\n"
+                                                      "		for (int i = 0; i < rays; i++) {\n"
+                                                      "			float s = first + float(i);\n"
+                                                      "			vec3 o = ro + N * loose;\n"
+                                                      "			vec3 d = rtHemisphere(N, fract(n0 + s * 0.7548777), fract(n1 + s * 0.5698403));\n"
+                                                      "			vec3 through = vec3(1.0);\n"
+                                                      "			float owner = selfOwner; float near = nearT + 2.0 * loose;\n"
+                                                      "			for (int b = 1; b <= u_giBounces; b++) {\n"
+                                                      "				float t = u_giRange;\n"
+                                                      "				int hs = (u_staticCount > 0) ? rtTrace(u_staticNodes, u_staticTris, u_staticTex, o, d, t, "
+                                                      "-1.0, owner, near, -1.0, false) : -1;\n"
+                                                      "				// Karts and items only matter up close.\n"
+                                                      "				int hd = (u_dynamicCount > 0 && (b == 1 || u_staticCount == 0)) ? rtTrace(u_nodes, u_tris, "
+                                                      "u_tex, o, d, t, (b == 1) ? g.w : -1.0, owner, "
+                                                      "near, -1.0, false) : -1;\n"
+                                                      "				if (hs < 0 && hd < 0) {\n"
+                                                      "					sum += through * ((dot(d, u_up) >= 0.0) ? u_skyColor : u_groundColor);\n"
+                                                      "					break;\n"
+                                                      "				}\n"
+                                                      "				vec3 e1; vec3 e2; vec4 col;\n"
+                                                      "				if (hd >= 0) {\n"
+                                                      "					e1 = texelFetch(u_tris, hd + 1).xyz; e2 = texelFetch(u_tris, hd + 2).xyz; col = "
+                                                      "texelFetch(u_tris, hd + 3);\n"
+                                                      "				} else {\n"
+                                                      "					e1 = texelFetch(u_staticTris, hs + 1).xyz; e2 = texelFetch(u_staticTris, hs + 2).xyz; "
+                                                      "col = texelFetch(u_staticTris, hs + 3);\n"
+                                                      "				}\n"
+                                                      "				vec3 hn = normalize(cross(e1, e2));\n"
+                                                      "				if (dot(hn, d) > 0.0) { hn = -hn; }\n"
+                                                      "				vec3 hp = o + d * t;\n"
+                                                      "				vec3 hro = hp + hn * (0.5 + t * 0.002);\n"
+                                                      "				vec3 Lh = rtLocalLights(hp, hn);\n"
+                                                      "				if (u_sunEnabled > 0.5) {\n"
+                                                      "					float ndl = dot(hn, u_sunDir);\n"
+                                                      "					if (ndl > 0.0) {\n"
+                                                      "						bool blocked;\n"
+                                                      "						float ts = 1e7;\n"
+                                                      "						if (u_sunSpan.z > 0.5) { blocked = rtSunMapBlocks(hp, hn, ndl); }\n"
+                                                      "						else if (u_sunStatic > 0.5 && u_staticCount > 0) { blocked = "
+                                                      "rtTrace(u_staticNodes, u_staticTris, u_staticTex, hro, u_sunDir, ts, "
+                                                      "-1.0, -1.0, 0.0, -1.0, true) >= 0; }\n"
+                                                      "						else { blocked = u_dynamicCount > 0 && rtTrace(u_nodes, u_tris, u_tex, hro, "
+                                                      "u_sunDir, ts, -1.0, -1.0, 0.0, -1.0, true) >= 0; }\n"
+                                                      "						if (!blocked) { Lh += u_sunColor * ndl; }\n"
+                                                      "					}\n"
+                                                      "				} else {\n"
+                                                      "					Lh += u_sunColor * 0.8;\n"
+                                                      "				}\n"
+                                                      "				// PS1 textures are painted dark: lift what they reflect a little.\n"
+                                                      "				float luma = dot(col.rgb, vec3(0.299, 0.587, 0.114));\n"
+                                                      "				vec3 albedo = pow(clamp(mix(vec3(luma), col.rgb, u_giSaturation), 0.0, 1.0), vec3(0.8));\n"
+                                                      "				albedo = min(albedo * u_giStrength, vec3(0.85));\n"
+                                                      "				sum += through * col.rgb * (col.a * u_glowGain);\n"
+                                                      "				through *= albedo;\n"
+                                                      "				bool end = b == u_giBounces || max(through.r, max(through.g, through.b)) < 0.05;\n"
+                                                      "				if (end) { Lh += u_skyColor * clamp(0.45 + 0.35 * dot(hn, u_up), 0.1, 0.8); }\n"
+                                                      "				sum += through * Lh;\n"
+                                                      "				if (end) { break; }\n"
+                                                      "				vec2 seed = gl_FragCoord.xy + vec2(mod(s, 61.0) * 17.0 + float(b) * 59.0, float(b) * 31.0 "
+                                                      "+ mod(s, 53.0) * 7.0);\n"
+                                                      "				d = rtHemisphere(hn, rtNoise(seed), rtNoise(seed.yx * 1.37 + 23.0));\n"
+                                                      "				o = hro; owner = -1.0; near = 0.0;\n"
+                                                      "			}\n"
+                                                      "		}\n"
+                                                      "		float worth = last.w + float(rays);\n"
+                                                      "		vec3 light = (last.rgb * last.w + sum) / worth;\n"
+                                                      "		fragColor = vec4(light, max(g.z, 1e-3));\n"
+                                                      "		fragGbuf = vec4(P, rtPackNormal(N));\n"
+                                                      "		// Known stays known, or it would cost the rays of a new place every frame.\n"
+                                                      "		fragLast = vec4(light, clamp(worth, known ? float(u_giRays.y) : 0.0, u_memory.x));\n"
+                                                      "	}\n"
+                                                      "#endif\n";
 
 global_variable const char *s_rtAtrousShader = NATIVE_RT_GL_FULLSCREEN_VS "#ifdef FRAGMENT\n"
                                                                           "	uniform sampler2D u_src;\n"
@@ -1577,6 +1609,9 @@ internal void NativeRtGl_Init(void)
 		s_rtGl.giLastViewPosLoc = glGetUniformLocation(s_rtGl.giProgram, "u_lastViewPos");
 		s_rtGl.giLastScreenLoc = glGetUniformLocation(s_rtGl.giProgram, "u_lastScreen");
 		s_rtGl.giMemoryLoc = glGetUniformLocation(s_rtGl.giProgram, "u_memory");
+		s_rtGl.giStirCountLoc = glGetUniformLocation(s_rtGl.giProgram, "u_stirCount");
+		s_rtGl.giStirsLoc = glGetUniformLocation(s_rtGl.giProgram, "u_stirs");
+		s_rtGl.giStirAmountLoc = glGetUniformLocation(s_rtGl.giProgram, "u_stirAmount");
 
 		glUseProgram(s_rtGl.atrousProgram);
 		NativeRtGl_SetSampler(s_rtGl.atrousProgram, "u_src", NATIVE_RT_GL_UNIT_GI);
@@ -1961,7 +1996,14 @@ internal const struct NativeRenderTarget *NativeRtGl_Composite(void)
 		glUniformMatrix3fv(s_rtGl.giLastWorldToViewLoc, NATIVE_RT_MAX_VIEWPORTS, GL_TRUE, &s_rtGl.lastWorldToView[0][0]);
 		glUniform3fv(s_rtGl.giLastViewPosLoc, NATIVE_RT_MAX_VIEWPORTS, &s_rtGl.lastViewPos[0][0]);
 		glUniform4fv(s_rtGl.giLastScreenLoc, NATIVE_RT_MAX_VIEWPORTS, &s_rtGl.lastScreen[0][0]);
-		glUniform2f(s_rtGl.giMemoryLoc, (float)SDL_max(giRays * NATIVE_RT_GL_MEMORY_FRAMES, giRaysNew), s_rtGl.giRemembers ? 1.0f : 0.0f);
+		glUniform3f(s_rtGl.giMemoryLoc, (float)SDL_max(giRays * NATIVE_RT_GL_MEMORY_FRAMES, giRaysNew), s_rtGl.giRemembers ? 1.0f : 0.0f,
+		            (float)(giRays * (NATIVE_RT_GL_MEMORY_FRAMES_MOVED - 1)));
+		glUniform1i(s_rtGl.giStirCountLoc, scene.stirCount);
+		if (scene.stirCount > 0)
+		{
+			glUniform4fv(s_rtGl.giStirsLoc, scene.stirCount, &scene.stirs[0][0]);
+			glUniform1fv(s_rtGl.giStirAmountLoc, scene.stirCount, scene.stirAmount);
+		}
 		glDrawArrays(GL_TRIANGLES, 0, 3);
 		NativeRtGl_BindTexture(NATIVE_RT_GL_UNIT_LAST, GL_TEXTURE_2D, 0);
 		NativeRtGl_BindTexture(NATIVE_RT_GL_UNIT_LASTGEO, GL_TEXTURE_2D, 0);
@@ -2146,5 +2188,54 @@ void NativeRt_TextureAverage(u32 tpageClut, const u8 *uv, int corners, float *ou
 		{
 			outRgb[k] = (float)sum[k] / (31.0f * (float)count);
 		}
+	}
+}
+
+// Average colour of the brightest eighth of the visible texels: a lamp's bulb
+// rather than its frame.
+void NativeRt_TextureBright(u32 tpageClut, const u8 *uv, int corners, float *outRgb)
+{
+	outRgb[0] = outRgb[1] = outRgb[2] = 0.0f;
+	struct NativeRtGlTexWindow w;
+	if (!NativeRtGl_TexWindow(tpageClut, uv, corners, &w))
+	{
+		return;
+	}
+	const int spanU = w.u1 - w.u0 + 1;
+	const int spanV = w.v1 - w.v0 + 1;
+	const int stepsU = SDL_min(spanU, 16);
+	const int stepsV = SDL_min(spanV, 16);
+	u32 sum[94][4] = {{0}}; // by brightness
+	u32 count = 0;
+	for (int j = 0; j < stepsV; j++)
+	{
+		for (int i = 0; i < stepsU; i++)
+		{
+			const u16 c = NativeRtGl_TexWindowTexel(&w, w.u0 + (i * spanU + spanU / 2) / stepsU, w.v0 + (j * spanV + spanV / 2) / stepsV);
+			if (c == 0)
+			{
+				continue;
+			}
+			const u32 rgb[3] = {c & 31u, (c >> 5) & 31u, (c >> 10) & 31u};
+			u32 *bin = sum[rgb[0] + rgb[1] + rgb[2]];
+			for (int k = 0; k < 3; k++)
+			{
+				bin[k] += rgb[k];
+			}
+			bin[3]++;
+			count++;
+		}
+	}
+	u32 total[4] = {0};
+	for (int b = 93; (b >= 0) && (total[3] * 8 < count); b--)
+	{
+		for (int k = 0; k < 4; k++)
+		{
+			total[k] += sum[b][k];
+		}
+	}
+	for (int k = 0; (k < 3) && (total[3] > 0); k++)
+	{
+		outRgb[k] = (float)total[k] / (31.0f * (float)total[3]);
 	}
 }

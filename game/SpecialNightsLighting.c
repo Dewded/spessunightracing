@@ -37,6 +37,7 @@
 #define SN_LIGHT_PANEL_Y       4
 #define SN_LIGHT_ROW_Y0        24
 #define SN_LIGHT_ROW_STEP      9
+#define SN_LIGHT_ROWS_SHOWN    19 // the list scrolls
 #define SN_LIGHT_TIMINGS_Y     76
 
 #define SN_LIGHT_REPEAT_FIRST  0.35f // seconds a direction is held before it repeats
@@ -71,6 +72,9 @@ enum SpecialNightsLightRow
 	SN_LIGHT_ROW_MINIMUM,
 	SN_LIGHT_ROW_BOUNCE,
 	SN_LIGHT_ROW_GLOW,
+	SN_LIGHT_ROW_LAMPS,
+	SN_LIGHT_ROW_FINDER,
+	SN_LIGHT_ROW_HEADLIGHTS,
 	SN_LIGHT_ROW_UNDO,
 	SN_LIGHT_ROW_RESET,
 	SN_LIGHT_ROW_RT,
@@ -109,6 +113,10 @@ global_variable const struct SpecialNightsLightRowInfo s_snLightRows[SN_LIGHT_RO
     [SN_LIGHT_ROW_MINIMUM] = {"SHADE LIGHT", "SHADE LIGHT", "shade", SN_LIGHT_FIELD(minimum), 0.01f, 0, 200, 5, 0},
     [SN_LIGHT_ROW_BOUNCE] = {"BOUNCE LIGHT", "BOUNCE LIGHT", "bounce", SN_LIGHT_FIELD(bounce), 0.01f, 0, 200, 5, 0},
     [SN_LIGHT_ROW_GLOW] = {"GLOW", "GLOW", "glow", SN_LIGHT_FIELD(glow), 0.01f, 0, 300, 5, 0},
+    [SN_LIGHT_ROW_LAMPS] = {"LAMPS", "LAMPS", "lamps", SN_LIGHT_FIELD(lamps), 0.01f, 0, 300, 10, 0},
+    [SN_LIGHT_ROW_FINDER] = {"LAMP FINDER", "LAMP FINDER", "finder", SN_LIGHT_FIELD(finder), 0.01f, 0, 100, 5, 0},
+    [SN_LIGHT_ROW_HEADLIGHTS] = {"HEADLIGHTS", "HEADLIGHTS", "headlights", SN_LIGHT_FIELD(headlights), 1.0f, NATIVE_RT_HEADLIGHTS_OFF, NATIVE_RT_HEADLIGHTS_ON,
+                                 1, 0},
     [SN_LIGHT_ROW_UNDO] = {"UNDO CHANGES", "UNDO CHANGES", NULL, 0, 0.0f, 0, 0, 0, 0},
     [SN_LIGHT_ROW_RESET] = {"BACK TO DEFAULT", "BACK TO DEFAULT", NULL, 0, 0.0f, 0, 0, 0, 0},
     [SN_LIGHT_ROW_RT] = {"RAY TRACING", "RAY TRACING", NULL, 0, 0.0f, 0, 0, 0, 4},
@@ -139,6 +147,7 @@ struct SpecialNightsLighting
 	b32 panelHidden;
 	b32 saveFailed;
 	s32 row;
+	s32 topRow;
 	struct SpecialNightsLooks before; // for UNDO CHANGES
 	u8 hudFlags;
 	struct Instance *hidden[SN_LIGHT_MAX_HIDDEN];
@@ -815,6 +824,10 @@ internal void SpecialNights_StepLightRow(s32 row, s32 direction)
 	{
 		next = (value == 0) ? 1 : 0;
 	}
+	else if (row == SN_LIGHT_ROW_HEADLIGHTS)
+	{
+		next = (value + direction + info->high + 1) % (info->high + 1);
+	}
 	next = (next < info->low) ? info->low : next;
 	next = ((next > info->high) && (row != SN_LIGHT_ROW_ANGLE)) ? info->high : next;
 
@@ -877,6 +890,17 @@ internal void SpecialNights_LightRowValue(s32 row, const struct NativeRtLook *lo
 		snprintf(out, (size_t)outBytes, "%s", value ? "ON" : "OFF");
 		return;
 	}
+	if (row == SN_LIGHT_ROW_HEADLIGHTS)
+	{
+		snprintf(out, (size_t)outBytes, "%s", (value == NATIVE_RT_HEADLIGHTS_OFF) ? "OFF" : ((value == NATIVE_RT_HEADLIGHTS_ON) ? "ON" : "AUTO"));
+		return;
+	}
+	if ((row == SN_LIGHT_ROW_LAMPS) && NativeRt_IsEnabled())
+	{
+		// How many the finder below has found on this track.
+		snprintf(out, (size_t)outBytes, "%d AT %d%%", NativeRt_LampCount(), value);
+		return;
+	}
 	snprintf(out, (size_t)outBytes, (info->unit < 1.0f) ? "%d%%" : "%d", value);
 }
 
@@ -899,11 +923,19 @@ internal void SpecialNights_DrawLightPanel(struct GameTracker *gGT)
 	text[17] = 0;
 	DecalFont_DrawLine((text[0] != 0) ? text : "LIGHTING", (s16)(left + SN_LIGHT_PANEL_W / 2), SN_LIGHT_PANEL_Y + 7, FONT_SMALL, JUSTIFY_CENTER | WHITE);
 
-	for (s32 row = 0; row < SN_LIGHT_ROW_COUNT; row++)
+	// One more row than the selected one stays in view.
+	s32 top = s_snLight.topRow;
+	top = (s_snLight.row - 1 < top) ? s_snLight.row - 1 : top;
+	top = (s_snLight.row + 2 > top + SN_LIGHT_ROWS_SHOWN) ? s_snLight.row + 2 - SN_LIGHT_ROWS_SHOWN : top;
+	top = (top > SN_LIGHT_ROW_COUNT - SN_LIGHT_ROWS_SHOWN) ? SN_LIGHT_ROW_COUNT - SN_LIGHT_ROWS_SHOWN : top;
+	top = (top < 0) ? 0 : top;
+	s_snLight.topRow = top;
+
+	for (s32 row = top; (row < SN_LIGHT_ROW_COUNT) && (row < top + SN_LIGHT_ROWS_SHOWN); row++)
 	{
 		const struct SpecialNightsLightRowInfo *info = &s_snLightRows[row];
 
-		y += info->gap;
+		y += (row > top) ? info->gap : 0;
 		if (row == s_snLight.row)
 		{
 			selectedY = y;
@@ -930,6 +962,13 @@ internal void SpecialNights_DrawLightPanel(struct GameTracker *gGT)
 		DecalFont_DrawLine("[ HIDE", (s16)(left + SN_LIGHT_PANEL_W - 9), (s16)y, FONT_SMALL, JUSTIFY_RIGHT | WHITE);
 	}
 	y += SN_LIGHT_ROW_STEP + 5;
+
+	// Where the shown part of the list is.
+	rect.w = 2;
+	rect.x = (s16)(left + SN_LIGHT_PANEL_W - 6);
+	rect.y = (s16)(SN_LIGHT_ROW_Y0 + (top * SN_LIGHT_ROWS_SHOWN * SN_LIGHT_ROW_STEP) / SN_LIGHT_ROW_COUNT);
+	rect.h = (SN_LIGHT_ROWS_SHOWN * SN_LIGHT_ROWS_SHOWN * SN_LIGHT_ROW_STEP) / SN_LIGHT_ROW_COUNT;
+	CTR_Box_DrawSolidBox(&rect, &GAME_MENU_HIGHLIGHT, ot, &gGT->backBuffer->primMem);
 
 	DecalFont_DrawLine((side > 0) ? "FLY: STICKS OR WASD" : "STICKS FLY", (s16)(502 + side), 200, FONT_SMALL, JUSTIFY_RIGHT | WHITE);
 
@@ -1012,7 +1051,7 @@ internal void SpecialNights_LightPanelInput(struct GameTracker *gGT, float secon
 		s_snLight.repeat -= seconds;
 		// On and off rows only change per press.
 		if ((s_snLight.repeat <= 0.0f) && (s_snLight.row != SN_LIGHT_ROW_TIME) && (s_snLight.row != SN_LIGHT_ROW_RT) &&
-		    (s_snLight.row != SN_LIGHT_ROW_SHADOWS) && (s_snLight.row != SN_LIGHT_ROW_TIMINGS))
+		    (s_snLight.row != SN_LIGHT_ROW_SHADOWS) && (s_snLight.row != SN_LIGHT_ROW_HEADLIGHTS) && (s_snLight.row != SN_LIGHT_ROW_TIMINGS))
 		{
 			pressed |= s_snLight.held & directions;
 			s_snLight.repeat = SN_LIGHT_REPEAT_NEXT;
