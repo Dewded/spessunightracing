@@ -183,6 +183,23 @@ global_variable GLint s_packFlipYLoc = -1;
 global_variable GLint s_packSourceUVLoc = -1;
 global_variable GLuint s_presentVramShader = 0;
 global_variable GLint s_presentVramSourceRectLoc = -1;
+
+// The last picture shown, kept only while a screen blur is running.
+#define NATIVE_RENDERER_BLUR_VIEWS 4
+struct NativeScreenBlur
+{
+	struct NativeRenderTarget last;
+	b32 lastValid;
+	b32 keep;
+	b32 queued[NATIVE_RENDERER_BLUR_VIEWS];
+	// PS1 display pixels: x, y, w, h, insetX, insetY
+	s32 view[NATIVE_RENDERER_BLUR_VIEWS][6];
+	GLuint shader;
+	GLint targetLoc;
+	GLint sourceLoc;
+};
+global_variable struct NativeScreenBlur s_screenBlur;
+
 global_variable GLuint s_vramQuadVAO = 0;
 global_variable GLuint s_vramQuadVBO = 0;
 
@@ -331,6 +348,12 @@ void NativeRenderer_Shutdown(void)
 	NativeRenderer_DestroyTexture(s_rgLutTexture);
 	glDeleteProgram(s_packShader);
 	glDeleteProgram(s_presentVramShader);
+	glDeleteProgram(s_screenBlur.shader);
+	if (s_screenBlur.last.framebuffer != 0)
+	{
+		NativeRenderer_DestroyRenderTarget(&s_screenBlur.last);
+	}
+	SDL_memset(&s_screenBlur, 0, sizeof(s_screenBlur));
 	glDeleteVertexArrays(1, &s_vramQuadVAO);
 	glDeleteBuffers(1, &s_vramQuadVBO);
 }
@@ -1294,6 +1317,25 @@ global_variable const char *ctr_present_vram_shader = "#ifdef VERTEX\n"
                                                       "}\n"
                                                       "#endif\n";
 
+global_variable const char *ctr_screen_blur_shader = "#ifdef VERTEX\n"
+                                                     "attribute vec2 a_position;\n"
+                                                     "varying vec2 v_uv;\n"
+                                                     "uniform vec4 targetRect;\n" // both: left, bottom, width, height of the picture
+                                                     "uniform vec4 sourceRect;\n"
+                                                     "void main() {\n"
+                                                     "\tvec2 at = a_position * 0.5 + 0.5;\n"
+                                                     "\tv_uv = sourceRect.xy + at * sourceRect.zw;\n"
+                                                     "\tgl_Position = vec4((targetRect.xy + at * targetRect.zw) * 2.0 - 1.0, 0.0, 1.0);\n"
+                                                     "}\n"
+                                                     "#endif\n"
+                                                     "#ifdef FRAGMENT\n"
+                                                     "varying vec2 v_uv;\n"
+                                                     "uniform sampler2D s_texture;\n"
+                                                     "void main() {\n"
+                                                     "\tfragColor = vec4(texture2D(s_texture, v_uv).rgb, 0.5);\n"
+                                                     "}\n"
+                                                     "#endif\n";
+
 internal void NativeRenderer_InitVRAMPipelines(void)
 {
 	local_persist const float quad[12] = {-1.f, -1.f, -1.f, 1.f, 1.f, 1.f, -1.f, -1.f, 1.f, 1.f, 1.f, -1.f};
@@ -1308,6 +1350,10 @@ internal void NativeRenderer_InitVRAMPipelines(void)
 
 	s_presentVramShader = NativeRenderer_Shader_Compile(ctr_present_vram_shader, false);
 	s_presentVramSourceRectLoc = glGetUniformLocation(s_presentVramShader, "sourceRect");
+
+	s_screenBlur.shader = NativeRenderer_Shader_Compile(ctr_screen_blur_shader, false);
+	s_screenBlur.targetLoc = glGetUniformLocation(s_screenBlur.shader, "targetRect");
+	s_screenBlur.sourceLoc = glGetUniformLocation(s_screenBlur.shader, "sourceRect");
 
 	glGenVertexArrays(1, &s_vramQuadVAO);
 	glGenBuffers(1, &s_vramQuadVBO);
@@ -2339,6 +2385,110 @@ void NativeRenderer_ResolveMainTarget(void)
 {
 	NativeRenderer_SetScissorState(0);
 	s_presentTarget = NativeRtGl_Composite();
+}
+
+void NativeRenderer_KeepScreenForBlur(void)
+{
+	s_screenBlur.keep = true;
+}
+
+void NativeRenderer_QueueScreenBlur(int view, int x, int y, int w, int h, int insetX, int insetY)
+{
+	if ((view < 0) || (view >= NATIVE_RENDERER_BLUR_VIEWS) || (w <= 0) || (h <= 0))
+	{
+		return;
+	}
+
+	const s32 blur[6] = {x, y, w, h, insetX, insetY};
+	SDL_memcpy(s_screenBlur.view[view], blur, sizeof(blur));
+	s_screenBlur.queued[view] = true;
+	s_screenBlur.keep = true;
+}
+
+void NativeRenderer_ApplyScreenBlur(void)
+{
+	struct NativeScreenBlur *blur = &s_screenBlur;
+	if (!blur->keep)
+	{
+		blur->lastValid = false;
+		return;
+	}
+
+	const s32 width = s_mainRenderTarget.width;
+	const s32 height = s_mainRenderTarget.height;
+	const GLuint picture = (s_presentTarget != NULL) ? s_presentTarget->framebuffer : s_mainRenderTarget.framebuffer;
+
+	if (blur->last.framebuffer == 0)
+	{
+		NativeRenderer_InitRenderTarget(&blur->last);
+		glBindTexture(GL_TEXTURE_2D, blur->last.texture);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		glBindTexture(GL_TEXTURE_2D, 0);
+		s_lastBoundTexture = (TextureID)-1;
+	}
+	if ((blur->last.width != width) || (blur->last.height != height))
+	{
+		NativeRenderer_EnsureRenderTarget(&blur->last, width, height);
+		blur->lastValid = false;
+	}
+
+	NativeRenderer_SetScissorState(0);
+	if (blur->lastValid)
+	{
+		glBindFramebuffer(GL_FRAMEBUFFER, picture);
+		glViewport(0, 0, width, height);
+		glDisable(GL_STENCIL_TEST);
+		glDisable(GL_DEPTH_TEST);
+		glEnable(GL_BLEND);
+		glBlendEquation(GL_FUNC_ADD);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		// alpha is the PS1 mask bit
+		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
+		glUseProgram(blur->shader);
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D, blur->last.texture);
+		glBindVertexArray(s_vramQuadVAO);
+
+		const float scale = (float)s_mainLayout.scale;
+		for (s32 i = 0; i < NATIVE_RENDERER_BLUR_VIEWS; i++)
+		{
+			if (!blur->queued[i])
+			{
+				continue;
+			}
+
+			const s32 *view = blur->view[i];
+			GLint box[4];
+			NativeRenderer_MainTargetScissorBox(view[0], view[1], view[0] + view[2], view[1] + view[3], box);
+			const float target[4] = {(float)box[0] / (float)width, (float)box[1] / (float)height, (float)box[2] / (float)width, (float)box[3] / (float)height};
+			// A wider view gets the same zoom, so more pixels off its sides.
+			const float insetX = (float)view[4] * ((float)box[2] / (scale * (float)view[2])) * scale / (float)width;
+			const float insetY = (float)view[5] * scale / (float)height;
+			glUniform4f(blur->targetLoc, target[0], target[1], target[2], target[3]);
+			glUniform4f(blur->sourceLoc, target[0] + insetX, target[1] + insetY, target[2] - 2.0f * insetX, target[3] - 2.0f * insetY);
+			NativeRenderer_DrawTriangles(0, 2);
+		}
+
+		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+		glBindVertexArray(0);
+		glBindTexture(GL_TEXTURE_2D, 0);
+		glUseProgram(0);
+		s_previousShader = (ShaderID)-1;
+		s_lastBoundTexture = (TextureID)-1;
+		s_previousBlendMode = BM_NONE;
+		glDisable(GL_BLEND);
+		glEnable(GL_STENCIL_TEST);
+	}
+
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, picture);
+	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, blur->last.framebuffer);
+	glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+	blur->lastValid = true;
+	blur->keep = false;
+	SDL_memset(blur->queued, 0, sizeof(blur->queued));
 }
 
 void NativeRenderer_PresentMainTarget(void)

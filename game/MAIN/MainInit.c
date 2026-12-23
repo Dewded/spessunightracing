@@ -354,8 +354,7 @@ void MainInit_JitPoolsNew(struct GameTracker *gGT)
 #ifndef CTR_NATIVE
 	gGT->ptrRenderBucketInstance = MEMPACK_AllocMem(renderBucketSize, NULL);
 #else
-	// NOTE(aalhendi): Native reuses static RDATA scratch for existing PC memory headroom.
-	gGT->ptrRenderBucketInstance = (void *)((u32)&rdata.s_STATIC_GNORMALZ[0] + 148);
+	MainDB_NativeDrawLists(gGT);
 #endif
 
 	for (int i = 0; i < 3; i++)
@@ -369,10 +368,12 @@ void MainInit_JitPoolsNew(struct GameTracker *gGT)
 		}
 	}
 
+#ifndef CTR_NATIVE
 	for (int i = 0; i < gGT->numPlyrCurrGame; i++)
 	{
 		data.PtrClipBuffer[i] = MEMPACK_AllocMem(MainDB_GetClipSize(gGT->levelID, gGT->numPlyrCurrGame) << 2, NULL);
 	}
+#endif
 }
 
 void MainInit_Drivers(struct GameTracker *gGT)

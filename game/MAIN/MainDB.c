@@ -66,3 +66,35 @@ void MainDB_OTMem(struct OTMem *otMem, u32 sizeInput)
 	end = allocation + size;
 	otMem->end = (u32 *)end;
 }
+
+#if defined(CTR_NATIVE)
+// Special Nights: the lists the track renderer fills every frame. Retail sizes
+// them for a 4:3 picture and never checks whether they are full, and the game's
+// own state lies right behind them. Widescreen, the free camera and the intro's
+// wide lenses see more track than that, so these live in host memory.
+global_variable u32 s_nativeClipBuffer[4][MAIN_DB_NATIVE_CLIP_BYTES / sizeof(u32)];
+global_variable struct QuadBlock *s_nativeRenderedQuads[4][MAIN_DB_NATIVE_RENDERED_QUADS];
+global_variable u32 s_nativeRenderBucket[MAIN_DB_NATIVE_BUCKET_WORDS];
+
+void MainDB_NativeDrawLists(struct GameTracker *gGT)
+{
+	for (int i = 0; i < 4; i++)
+	{
+		data.PtrClipBuffer[i] = s_nativeClipBuffer[i];
+		data.ptrRenderedQuadblockDestination_forEachPlayer[i] = s_nativeRenderedQuads[i];
+		data.ptrRenderedQuadblockDestination_again[i] = s_nativeRenderedQuads[i];
+	}
+	gGT->ptrRenderBucketInstance = s_nativeRenderBucket;
+}
+
+// Whether the list takes another quad and still has room for its NULL.
+b32 MainDB_NativeRenderedQuadFits(struct QuadBlock **entry)
+{
+	const uintptr_t offset = (uintptr_t)entry - (uintptr_t)&s_nativeRenderedQuads[0][0];
+	if (offset >= sizeof(s_nativeRenderedQuads))
+	{
+		return true; // not one of ours
+	}
+	return (offset / sizeof(*entry)) % MAIN_DB_NATIVE_RENDERED_QUADS < MAIN_DB_NATIVE_RENDERED_QUADS - 1;
+}
+#endif

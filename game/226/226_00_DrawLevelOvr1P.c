@@ -960,7 +960,11 @@ static u8 *DrawLevelOvr1P_GetClipRecordEnd(void)
 		return start;
 	}
 
+#if defined(CTR_NATIVE)
+	return start + MAIN_DB_NATIVE_CLIP_BYTES;
+#else
 	return start + ((u32)MainDB_GetClipSize(gGT->levelID, gGT->numPlyrCurrGame) << 2);
+#endif
 }
 
 static u32 DrawLevelOvr1P_GetClipRecordSize(int count)
@@ -2545,6 +2549,13 @@ static int Ovr226_800a34d4_WriteWaterRenderedClippedRecordAtOtEntry(struct PushB
 	{
 		return 1;
 	}
+
+#if defined(CTR_NATIVE)
+	if (!DrawLevelOvr1P_HasClipRecordSpace(recordSize))
+	{
+		return 1;
+	}
+#endif
 
 	record = (struct DrawLevelOvr1PClipRecord *)cursor;
 	// NOTE(aalhendi): Retail water-rendered clipped-record writers
@@ -7431,7 +7442,11 @@ static struct QuadBlock **DrawLevelOvr1P_GetRenderedOverflowBase(void)
 		return sDrawLevelOvr1P_RenderedOverflowBase;
 	}
 
+#if defined(CTR_NATIVE)
+	return (struct QuadBlock **)data.ptrRenderedQuadblockDestination_forEachPlayer[0];
+#else
 	return sdata_static.quadBlocksRendered;
+#endif
 }
 
 static struct QuadBlock **DrawLevelOvr1P_GetRenderedListCursor(void)
@@ -7447,6 +7462,13 @@ static void DrawLevelOvr1P_AppendRenderedQuadBlock(struct QuadBlock *block)
 	{
 		return;
 	}
+
+#if defined(CTR_NATIVE)
+	if (!MainDB_NativeRenderedQuadFits(renderedList))
+	{
+		return;
+	}
+#endif
 
 	*renderedList = block;
 	DrawLevelOvr1P_SetRenderedListCursor(renderedList + 1);
@@ -9132,6 +9154,15 @@ static void Ovr226_800a1e30_SeedWaterListState(void)
 	CTC2(0, 21);
 	CTC2(0, 22);
 	CTC2(0, 23);
+#if defined(CTR_NATIVE)
+	// A level without a water texture: retail reads whatever is at address 0.
+	if (waterEnvMap == NULL)
+	{
+		DrawLevelOvr1P_Scratch()->uv.uv0.packed = 0;
+		DrawLevelOvr1P_Scratch()->uv.uv1.packed = 0;
+		return;
+	}
+#endif
 	DrawLevelOvr1P_Scratch()->uv.uv0.packed = DrawLevelOvr1P_ReadPackedWord((const u8 *)waterEnvMap + 0);
 	DrawLevelOvr1P_Scratch()->uv.uv1.packed = DrawLevelOvr1P_ReadPackedWord((const u8 *)waterEnvMap + 4);
 }
@@ -9867,7 +9898,11 @@ void DrawLevelOvr1P(void *LevRenderList, struct PushBuffer *pb, struct BSP *bspL
 	}
 
 	DrawLevelOvr1P_SetClipRecordStart(data.PtrClipBuffer[0]);
+#if defined(CTR_NATIVE)
+	DrawLevelOvr1P_SetRenderedOverflowBase((struct QuadBlock **)data.ptrRenderedQuadblockDestination_forEachPlayer[0]);
+#else
 	DrawLevelOvr1P_SetRenderedOverflowBase(sdata_static.quadBlocksRendered);
+#endif
 	DrawLevelOvr1P_SetPrimReserveBias(0);
 	DrawLevelOvr1P_SetListHandlersSeedRenderedCursor(1);
 	Ovr226_800a0d20_SeedEntryScratchPointers(renderList, pb);

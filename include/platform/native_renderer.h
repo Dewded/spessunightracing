@@ -16,6 +16,12 @@ void NativeRenderer_SwapWindow(void);
 void NativeRenderer_StoreFrameBuffer(int x, int y, int w, int h);
 // The frame is complete: apply RT lighting (when on) before it is stored and presented.
 void NativeRenderer_ResolveMainTarget(void);
+// The clock and cutscene screen blur: mix in the last picture, zoomed in a
+// little, over one player's view (PS1 display pixels). Keep asks for this
+// frame's picture to be there next frame, when a blur starts.
+void NativeRenderer_QueueScreenBlur(int view, int x, int y, int w, int h, int insetX, int insetY);
+void NativeRenderer_KeepScreenForBlur(void);
+void NativeRenderer_ApplyScreenBlur(void);
 void NativeRenderer_PresentMainTarget(void);
 void NativeRenderer_PresentVRAMDisplay(void);
 void NativeRenderer_PresentVRAMRect(int x, int y, int w, int h);

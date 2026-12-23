@@ -5063,6 +5063,20 @@ static int RenderBucket_RunInstanceSetupCallback(struct RenderBucketDrawContext 
 }
 
 #if defined(CTR_NATIVE)
+// The kart an effect belongs to, or NULL. Cutscenes use the same models with
+// other thread objects, so only take what is one of the drivers.
+static const struct Driver *RenderBucket_RtDriver(const void *object)
+{
+	for (int i = 0; i < 8; i++)
+	{
+		if ((object != NULL) && (GAME_TRACKER->drivers[i] == object))
+		{
+			return GAME_TRACKER->drivers[i];
+		}
+	}
+	return NULL;
+}
+
 // Things that give off light: weapons, flames, explosions and portals always,
 // pickups in Spessu Night. Adds the light and returns the RT owner flags for the
 // instance's draws.
@@ -5162,9 +5176,10 @@ static u32 RenderBucket_RtGlow(struct Instance *inst)
 			{
 				tinted = shield->instColor;
 			}
-			if ((parent != NULL) && (parent->object != NULL))
+			const struct Driver *driver = (parent != NULL) ? RenderBucket_RtDriver(parent->object) : NULL;
+			if (driver != NULL)
 			{
-				owner = ((const struct Driver *)parent->object)->instSelf;
+				owner = driver->instSelf;
 			}
 		}
 		else if ((id == DYNAMIC_SHIELD_DARK) || (id == DYNAMIC_HIGHLIGHT))
@@ -5190,9 +5205,9 @@ static u32 RenderBucket_RtGlow(struct Instance *inst)
 		const int uka = id == STATIC_UKABEAM;
 		if ((mask != NULL) && (mask->inst != NULL) && (mask->inst->model != NULL) &&
 		    ((mask->inst->model->id == STATIC_AKUAKU) || (mask->inst->model->id == STATIC_UKAUKA)) && (mask->parentThread != NULL) &&
-		    (mask->parentThread->object != NULL))
+		    (RenderBucket_RtDriver(mask->parentThread->object) != NULL))
 		{
-			owner = ((const struct Driver *)mask->parentThread->object)->instSelf;
+			owner = RenderBucket_RtDriver(mask->parentThread->object)->instSelf;
 		}
 		color[0] = uka ? 1.60f : 1.70f;
 		color[1] = uka ? 0.40f : 1.15f;
@@ -5223,7 +5238,7 @@ static u32 RenderBucket_RtGlow(struct Instance *inst)
 		strength *= fade * (((id & 1) != 0) ? 1.0f : 0.86f);
 		reach = 1.5f;
 		raise = 0.05f;
-		if ((turbo != NULL) && (turbo->driver != NULL))
+		if ((turbo != NULL) && (RenderBucket_RtDriver(turbo->driver) != NULL))
 		{
 			reach = 0.9f + 0.11f * (float)((turbo->fireSize > 8) ? 8 : turbo->fireSize);
 			owner = turbo->driver->instSelf;

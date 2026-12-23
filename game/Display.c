@@ -1,5 +1,9 @@
 #include <common.h>
 
+#if defined(CTR_NATIVE)
+#include <platform/native_renderer.h>
+#endif
+
 u32 *DISPLAY_Blur_SubFunc(u32 *prim, struct DisplayBlurTile *tile)
 {
 	int srcX = tile->srcX;
@@ -126,6 +130,16 @@ void DISPLAY_Blur_Main(struct PushBuffer *pb, int strength)
 		int w = pb->rect.w;
 		int h = pb->rect.h;
 
+#if defined(CTR_NATIVE)
+		// The white flash covers the widescreen sides as well.
+		s16 wideX = (s16)x;
+		s16 wideW = (s16)w;
+		NativeDisplay_WidenViewport(&wideX, &wideW, SCREEN_WIDTH);
+		x = wideX;
+		w = wideW;
+		NativeRenderer_KeepScreenForBlur();
+#endif
+
 		packet->drawModeEnd = 0xe1000a00;
 		packet->drawModeStart = 0xe1000a20;
 		packet->maskBitEnable = 0xe6000001;
@@ -143,9 +157,11 @@ void DISPLAY_Blur_Main(struct PushBuffer *pb, int strength)
 	else
 	{
 		int wave = gGT->timer + cameraID;
+#if !defined(CTR_NATIVE)
 		struct DisplayBlurTile *scratch = CTR_SCRATCHPAD_PTR(struct DisplayBlurTile, 0);
 		struct DisplayBlurTile *tile = &scratch[0];
 		u32 oldTag;
+#endif
 		int blur;
 		int insetX;
 		int insetY;
@@ -167,6 +183,16 @@ void DISPLAY_Blur_Main(struct PushBuffer *pb, int strength)
 			blur = (blur * strength) >> 12;
 		}
 
+#if defined(CTR_NATIVE)
+		// Special Nights: retail blends in the last picture from VRAM, where only
+		// the 4:3 middle of the screen exists, at PS1 resolution and with the RT
+		// light already in it. The renderer keeps the whole last picture instead
+		// and blends it in once this one is finished.
+		insetX = ((blur * 9) >> 12) + 2;
+		insetY = ((blur * 6) >> 12) + 2;
+		NativeRenderer_QueueScreenBlur(cameraID & 3, pb->rect.x, pb->rect.y, pb->rect.w, pb->rect.h, insetX, insetY);
+		nextPrim = prim;
+#else
 		ot = gGT->otSwapchainDB[gGT->swapchainIndex];
 		oldTag = *ot;
 		*ot = (u32)CtrGpu_PrimToOTLink24(prim);
@@ -186,6 +212,7 @@ void DISPLAY_Blur_Main(struct PushBuffer *pb, int strength)
 
 		nextPrim = DISPLAY_Blur_SubFunc(prim, tile);
 		((POLY_FT4 *)nextPrim - 1)->tag = CtrGpu_PackOTTag(oldTag, 0x09000000);
+#endif
 	}
 
 	backBuffer->primMem.cursor = nextPrim;

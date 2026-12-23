@@ -1297,6 +1297,14 @@ void CAM_LookAtPosition(struct CameraScratchWork *scratchWork, Vec3 *positions, 
 void CAM_FollowDriver_Spin360(struct CameraDC *cDC, struct CameraScratchWork *scratchWork, struct Driver *d, SVec3 *desiredPos, SVec3 *desiredRot);
 void CAM_FollowDriver_AngleAxis(struct CameraDC *cDC, struct Driver *d, struct CameraAngleAxisScratch *scratchWork, SVec3 *pushBufferPos, SVec3 *pushBufferRot);
 int MainDB_GetClipSize(u32 levelID, int numPlyrCurrGame);
+#if defined(CTR_NATIVE)
+// Special Nights: the track renderer's lists, per player, in host memory.
+#define MAIN_DB_NATIVE_CLIP_BYTES     0x40000
+#define MAIN_DB_NATIVE_RENDERED_QUADS 0x2000
+#define MAIN_DB_NATIVE_BUCKET_WORDS   0x4000
+void MainDB_NativeDrawLists(struct GameTracker *gGT);
+b32 MainDB_NativeRenderedQuadFits(struct QuadBlock **entry);
+#endif
 void MainFreeze_ConfigDrawArrows(s16 offsetX, s16 offsetY, char *str);
 void CAM_StartOfRace(struct CameraDC *cDC);
 void CAM_SkyboxGlow(struct SkyboxGlowGradient *grad, struct PushBuffer *pb, struct PrimMem *primMem, u32 *ptrOT);
