@@ -2154,6 +2154,10 @@ internal void NativeGpu_RtFinishPrimitive(int startVertex)
 			const s16 *const xy[3] = {s_gpuRt.pendingXy[map[t + 0]], s_gpuRt.pendingXy[map[t + 1]], s_gpuRt.pendingXy[map[t + 2]]};
 			const u32 info[3] = {s_gpuRt.pendingInfo[map[t + 0]], s_gpuRt.pendingInfo[map[t + 1]], s_gpuRt.pendingInfo[map[t + 2]]};
 			NativeRt_TriangleAttributes(corners, xy, info, attributes);
+			float ofsX;
+			float ofsY;
+			DrawEnvOffset(&ofsX, &ofsY);
+			NativeRt_NoteDrawOffset(info[0], ofsX, ofsY);
 		}
 		for (int k = 0; k < 3; k++)
 		{

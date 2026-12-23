@@ -609,8 +609,10 @@ static int DrawTiresSolid_StagePlayer(struct DrawTiresScratch *scratch, struct D
 	DrawTiresSolid_BuildWheelAxes(scratch);
 	DrawTiresSolid_SetupProjectionState(pb);
 #if defined(CTR_NATIVE)
-	// RT lighting: wheels belong to the kart; they are projected at 4 times their size.
-	NativeRt_SetCaptureOwner((pb == &GAME_TRACKER->pushBuffer[playerIndex]) ? playerIndex : -1, inst, 0);
+	// RT lighting: sprites that turn with the camera; RenderBucket_RtAddWheels has
+	// their shadow. They are projected at 4 times their size.
+	NativeRt_SetCaptureOwner((pb == &GAME_TRACKER->pushBuffer[playerIndex]) ? playerIndex : -1, &driver->wheelSprites,
+	                         NATIVE_RT_OWNER_MODEL | NATIVE_RT_OWNER_FACING);
 	NativeRt_SetCaptureScale(0.25f);
 #endif
 	DrawTiresSolid_ProjectWheelQuads(scratch, primMem, primCount);
@@ -1170,8 +1172,10 @@ static int DrawTiresReflection_StagePlayer(struct DrawTiresScratch *scratch, str
 	DrawTiresReflection_BuildWheelAxes(scratch);
 	DrawTiresReflection_SetupProjectionState(pb);
 #if defined(CTR_NATIVE)
-	// RT lighting: wheels belong to the kart; they are projected at 4 times their size.
-	NativeRt_SetCaptureOwner((pb == &GAME_TRACKER->pushBuffer[playerIndex]) ? playerIndex : -1, inst, 0);
+	// RT lighting: sprites that turn with the camera; RenderBucket_RtAddWheels has
+	// their shadow. They are projected at 4 times their size.
+	NativeRt_SetCaptureOwner((pb == &GAME_TRACKER->pushBuffer[playerIndex]) ? playerIndex : -1, &driver->wheelSprites,
+	                         NATIVE_RT_OWNER_MODEL | NATIVE_RT_OWNER_FACING);
 	NativeRt_SetCaptureScale(0.25f);
 #endif
 	DrawTiresReflection_ProjectWheelQuads(scratch, primMem, primCount);

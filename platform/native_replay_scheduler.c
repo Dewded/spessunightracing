@@ -1589,6 +1589,11 @@ void NativeReplayScheduler_RecordVSyncPacket(int emittedVBlanks)
 	s_frameVBlankPacketCount++;
 }
 
+int NativeReplayScheduler_IsPlaying(void)
+{
+	return (s_mode == NATIVE_REPLAY_MODE_PLAYBACK) && (s_beginOpen != 0);
+}
+
 int NativeReplayScheduler_EndFrame(const struct NativeReplaySchedulerFrameInfo *info)
 {
 	struct PlatformInputPadSnapshot livePads[PLATFORM_INPUT_PAD_COUNT];

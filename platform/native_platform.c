@@ -616,6 +616,8 @@ internal void Native_WaitUntilVBlankTarget(void)
 	const u64 freq = SDL_GetPerformanceFrequency();
 	const u64 spinWindow = Native_CounterFromMicroseconds(freq, NATIVE_VSYNC_SPIN_US);
 
+	const u64 start = SDL_GetPerformanceCounter();
+
 	NativePerf_BeginScope(NATIVE_PERF_BUCKET_VSYNC_WAIT);
 	while (1)
 	{
@@ -623,6 +625,7 @@ internal void Native_WaitUntilVBlankTarget(void)
 
 		if (now >= s_nextVBlankCounter)
 		{
+			NativeRt_ReportWait(now - start);
 			NativePerf_EndScope(NATIVE_PERF_BUCKET_VSYNC_WAIT);
 			return;
 		}
@@ -638,6 +641,7 @@ internal void Native_WaitUntilVBlankTarget(void)
 			{
 			}
 
+			NativeRt_ReportWait(SDL_GetPerformanceCounter() - start);
 			NativePerf_EndScope(NATIVE_PERF_BUCKET_VSYNC_WAIT);
 			return;
 		}
@@ -765,6 +769,23 @@ int VSync(int mode)
 #endif
 
 	return s_nativeVBlankCount;
+}
+
+void Platform_EmitDueVBlanks(void)
+{
+#if defined(CTR_INTERNAL)
+	// A replay hands its VBlanks out through VSync() alone.
+	if (NativeReplayScheduler_IsPlaying())
+	{
+		return;
+	}
+#endif
+
+	const int emittedVBlanks = Native_CatchUpDueVBlanks();
+#if defined(CTR_INTERNAL)
+	NativeReplayScheduler_RecordVSyncPacket(emittedVBlanks);
+#endif
+	(void)emittedVBlanks;
 }
 
 int Platform_GetVBlankCount(void)

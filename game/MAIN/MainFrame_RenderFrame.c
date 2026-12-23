@@ -1180,13 +1180,6 @@ void RenderAllShadows(struct GameTracker *gGT)
 	{
 		return;
 	}
-#if defined(CTR_NATIVE)
-	// RT lighting casts real kart shadows instead of the blob decals.
-	if (NativeRt_HideBlobShadows())
-	{
-		return;
-	}
-#endif
 	VehGroundShadow_Main();
 }
 
@@ -1639,6 +1632,10 @@ void RenderVSYNC(struct GameTracker *gGT)
 		// must be called in the loop,
 		// or else it wont properly sync
 		DrawSync(0);
+
+		// A frame that took a little over two VBlanks goes out right away. The
+		// VSync below would first sit out a whole third one.
+		Platform_EmitDueVBlanks();
 #endif
 
 		if (ReadyToFlip(gGT))

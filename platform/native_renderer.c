@@ -215,6 +215,7 @@ global_variable int s_boundVertexBuffer = -1;
 internal void NativeRtGl_Init(void);
 internal void NativeRtGl_BeginFrame(void);
 internal void NativeRtGl_AfterBlendEnable(void);
+internal void NativeRtGl_EndFrame(void);
 internal const struct NativeRenderTarget *NativeRtGl_Composite(void);
 
 global_variable GLuint s_glVramFramebuffer;
@@ -1156,7 +1157,7 @@ internal ShaderID NativeRenderer_Shader_Compile(const char *source, bool isPsxSh
 	{
 		glBindAttribLocation(program, a_rt, "a_rt");
 	}
-	// Further outputs: the RT G-buffer and overlay for PSX draws, a second target for RT passes.
+	// Further outputs: the RT G-buffer and overlay for PSX draws, more targets for RT passes.
 	if (glBindFragDataLocation != NULL)
 	{
 		glBindFragDataLocation(program, 0, "fragColor");
@@ -1164,6 +1165,10 @@ internal ShaderID NativeRenderer_Shader_Compile(const char *source, bool isPsxSh
 		if (isPsxShader)
 		{
 			glBindFragDataLocation(program, 2, "fragOverlay");
+		}
+		else
+		{
+			glBindFragDataLocation(program, 2, "fragLast");
 		}
 	}
 
@@ -2363,6 +2368,7 @@ void NativeRenderer_PresentVRAMDisplay(void)
 
 void NativeRenderer_SwapWindow(void)
 {
+	NativeRtGl_EndFrame();
 	NativePerf_BeginScope(NATIVE_PERF_BUCKET_SWAP_WINDOW);
 	SDL_GL_SwapWindow(g_window);
 	NativePerf_EndScope(NATIVE_PERF_BUCKET_SWAP_WINDOW);

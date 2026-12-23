@@ -99,6 +99,59 @@ int NativeRt_GetBounceLevel(void);
 // How many surfaces a ray visits at that level.
 int NativeRt_BounceCount(int level);
 
+// How finely the light is traced. AUTO goes up and down by itself, so that a frame
+// is done in time.
+enum NativeRtQualityMode
+{
+	NATIVE_RT_QUALITY_AUTO,
+	NATIVE_RT_QUALITY_LOW,
+	NATIVE_RT_QUALITY_MEDIUM,
+	NATIVE_RT_QUALITY_HIGH,
+	NATIVE_RT_QUALITY_MAX,
+	NATIVE_RT_QUALITY_COUNT,
+};
+void NativeRt_SetQuality(int mode);
+int NativeRt_GetQuality(void);
+
+// One step of the ladder the modes above stand on.
+struct NativeRtQualityStep
+{
+	float density;    // light pixels per PS1 pixel, at most
+	s32 giDivisor;    // how much coarser the bounce light is
+	s32 sunRays;      // per light pixel, where a shadow's edge may be
+	s32 giRays;       // per bounce pixel that was in the last frame too
+	s32 giRaysNew;    // per bounce pixel that was not
+	s32 lightShadows; // so many lights cast shadows on a pixel: the strongest
+	s32 filterPasses;
+	s32 wideUpsample;
+	s32 maxBounces;
+	float cost; // relative
+};
+const struct NativeRtQualityStep *NativeRt_QualityStep(void);
+
+// Where the time goes, averaged over the last half second or so. Milliseconds.
+struct NativeRtTimings
+{
+	b32 haveGpu; // the driver can time the GPU: the first five are real
+	float picture;
+	float direct;
+	float bounce;
+	float filter;
+	float composite;
+	float gpu;   // all of the above
+	float work;  // the game's side of a frame, without the wait for its turn
+	float frame; // from frame to frame
+	float worst; // the longest such stretch
+	s32 late;    // frames that came late in the last ten seconds
+	s32 step;    // of the ladder, from 1
+	s32 steps;
+};
+void NativeRt_GetTimings(struct NativeRtTimings *out);
+// Renderer side: the GPU's times for one frame (picture .. composite).
+void NativeRt_ReportGpuTimes(const float *milliseconds);
+// Platform side: time spent waiting for the frame's turn.
+void NativeRt_ReportWait(u64 ticks);
+
 // Night colours for what stays outside the lighting: what the game writes to
 // prim memory between these two calls is dimmed when the GPU parses it.
 enum NativeRtNightTint
@@ -133,8 +186,7 @@ void NativeRt_SetCaptureScale(float scale);
 // doubles some of a triangle's corners. Callers put it back to 1 afterwards.
 void NativeRt_SetVertexScale(float v0, float v1, float v2);
 // Track captures: whether the next draws lie over or under the full-detail track
-// (far pieces, drawn with fewer corners). They are lit where that track is, at the
-// cost of a search for every pixel of them.
+// (far pieces, drawn with fewer corners). They are lit where that track is.
 void NativeRt_SetCaptureCoarse(int coarse);
 
 // A light for this frame, world space. spotDir NULL for a light that shines
@@ -160,6 +212,7 @@ struct NativeRtModelTri
 	float color[3]; // vertex colour, 1 = neutral
 };
 void NativeRt_AddModel(const void *owner, const void *shape, const struct NativeRtModelTri *tris, s32 count, u32 ownerFlags);
+int NativeRt_HasModel(const void *owner);
 
 // World units of the chase camera's usual distance to a kart (scale for light sizes).
 float NativeRt_SceneScale(void);
@@ -189,8 +242,6 @@ void NativeRt_SetStaticGeometry(u32 key, const float *triVerts, const u8 *triUv,
 // transparent (0) texels, and its average colour (0-1) without them.
 int NativeRt_TextureHasHoles(u32 tpageClut, const u8 *uv, int corners);
 void NativeRt_TextureAverage(u32 tpageClut, const u8 *uv, int corners, float *outRgb);
-// RT replaces the game's blob shadows under karts while it is active.
-int NativeRt_HideBlobShadows(void);
 
 // GTE side.
 extern int g_nativeRtCaptureActive;
@@ -215,6 +266,8 @@ struct NativeRtSurface
 	float color[3]; // vertex colour, 1 = neutral (PS1 128 when textured, 255 when not)
 	s32 winding;    // twice the signed area on screen, as the game's facing test sees it; 0 = unknown
 };
+// Where the draws of the view in info land on screen: added to the GTE's coordinates.
+void NativeRt_NoteDrawOffset(u32 info, float x, float y);
 u32 NativeRt_AddTriangle(const float *p0, const float *p1, const float *p2, u32 flags, u32 info, const struct NativeRtSurface *surface);
 
 // Renderer side: scene for the frame being presented.
@@ -244,7 +297,13 @@ struct NativeRtScene
 	const float *normalTexels; // 1 RGBA32F texel per triangle id - 1
 	s32 normalCount;
 
-	float sunDir[3]; // world space, towards the sun (or moon)
+	float sunDir[3];   // world space, towards the sun (or moon)
+	float sunRight[3]; // two more axes, for maps drawn from the sun
+	float sunUp[3];
+	// What casters cover seen from the sun, along those axes: centre and half size.
+	// NULL when they are too many to tell apart.
+	const float *casterRects;
+	s32 casterRectCount;
 	float sunEnabled;
 	float sunStatic; // 1: the level mesh blocks the sun; 0: only models do (menu scenes)
 	float sunColor[3];
@@ -256,7 +315,6 @@ struct NativeRtScene
 	float up[3];
 	float bounceRange;
 	s32 bounceCount;      // surfaces per ray
-	s32 bounceRays;       // rays per bounce pixel
 	float bounceStrength; // 1 = default
 	float night;
 
@@ -267,6 +325,10 @@ struct NativeRtScene
 	// Per player: view space (what the G-buffer holds) to world.
 	float viewToWorld[NATIVE_RT_MAX_VIEWPORTS][9];
 	float viewPos[NATIVE_RT_MAX_VIEWPORTS][3];
+	// And back: world to view space, and from there to display pixels
+	// (x0 + x / z * fx, y0 + y / z * fy). fx is 0 where the view is not known.
+	float worldToView[NATIVE_RT_MAX_VIEWPORTS][9];
+	float screen[NATIVE_RT_MAX_VIEWPORTS][4];
 };
 
 // Triangle texels: (v0, id), (e1, owner tag), (e2, texture record + 1),

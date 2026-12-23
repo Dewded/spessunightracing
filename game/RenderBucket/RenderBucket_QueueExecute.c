@@ -5468,6 +5468,8 @@ static int RenderBucket_PrepareDrawContext(struct RenderBucketDrawContext *ctx, 
 #define RB_RT_MODEL_TRIS   3072     // the largest models have around a thousand
 #define RB_RT_MODEL_REACH  16000.0f // farther from every camera, a shadow is too small to see
 #define RB_RT_SCRATCH_SIZE 0x400
+#define RB_RT_WHEEL_SIDES  8
+#define RB_RT_WHEEL_TRIS   (3 * RB_RT_WHEEL_SIDES - 2)
 
 // How an instance's flags say its polygons are drawn: index into the retail table.
 static int RenderBucket_RtPrimKind(const struct Instance *inst)
@@ -5766,6 +5768,78 @@ static void RenderBucket_RtAddInstance(struct GameTracker *gGT, struct Instance 
 	NativeRt_AddModel(inst, idpp.mh, s_tris, count, ownerFlags);
 }
 
+// The wheels are sprites that turn with the camera, so round ones in their place
+// cast the shadow: tyres as wide as the sprites, standing where the kart has them.
+static void RenderBucket_RtAddWheels(struct GameTracker *gGT)
+{
+	static const float s_rim[RB_RT_WHEEL_SIDES][2] = {{1.0f, 0.0f},  {0.7071f, 0.7071f},   {0.0f, 1.0f},  {-0.7071f, 0.7071f},
+	                                                  {-1.0f, 0.0f}, {-0.7071f, -0.7071f}, {0.0f, -1.0f}, {0.7071f, -0.7071f}};
+	static struct NativeRtModelTri s_tris[4 * RB_RT_WHEEL_TRIS];
+
+	for (int i = 0; i < 8; i++)
+	{
+		struct Driver *driver = gGT->drivers[i];
+		if ((driver == NULL) || (driver->instSelf == NULL) || (driver->wheelSprites == NULL) || (driver->wheelSize <= 0) ||
+		    !NativeRt_HasModel(driver->instSelf))
+		{
+			continue;
+		}
+
+		// As DrawTires_Solid places them, in world units.
+		const struct Instance *inst = driver->instSelf;
+		const MATRIX *m = &inst->matrix;
+		const float unit = 0.25f / 4096.0f;
+		const float radius = (float)driver->wheelSize / 256.0f;
+		const float steer = (float)(driver->wheelRotation << 2) * (6.2831853f / 4096.0f);
+		s32 count = 0;
+
+		for (int wheel = 0; wheel < 4; wheel++)
+		{
+			const float side = ((wheel & 1) == 0) ? 1.0f : -1.0f;
+			const int front = wheel < 2;
+			const float center[3] = {side * (float)inst->scale.x * 0x90 * unit, (float)inst->scale.y * 0x40 * unit,
+			                         (float)inst->scale.z * (front ? 0xc7 : -0x60) * unit};
+			// The axle points outwards; along and up span the wheel's disc.
+			const float turn = front ? steer : 0.0f;
+			const float axle[3] = {side * cosf(turn), 0.0f, -side * sinf(turn)};
+			const float along[3] = {sinf(turn), 0.0f, cosf(turn)};
+			float ring[2][RB_RT_WHEEL_SIDES][3];
+
+			for (int k = 0; k < 2 * RB_RT_WHEEL_SIDES; k++)
+			{
+				const float *rim = s_rim[k % RB_RT_WHEEL_SIDES];
+				const float out = ((k < RB_RT_WHEEL_SIDES) ? 0.45f : -0.45f) * radius;
+				const float local[3] = {center[0] + axle[0] * out + along[0] * rim[0] * radius, center[1] + rim[1] * radius,
+				                        center[2] + axle[2] * out + along[2] * rim[0] * radius};
+				for (int row = 0; row < 3; row++)
+				{
+					ring[k / RB_RT_WHEEL_SIDES][k % RB_RT_WHEEL_SIDES][row] =
+					    (float)m->t[row] + ((float)m->m[row][0] * local[0] + (float)m->m[row][1] * local[1] + (float)m->m[row][2] * local[2]) / 4096.0f;
+				}
+			}
+			for (int k = 0; k < RB_RT_WHEEL_SIDES; k++)
+			{
+				const int next = (k + 1) % RB_RT_WHEEL_SIDES;
+				const float *corners[3][3] = {
+				    {ring[0][k], ring[0][next], ring[1][k]}, {ring[1][k], ring[0][next], ring[1][next]}, {ring[0][0], ring[0][k], ring[0][next]}};
+				// The tread, and the outer face as a fan. No ray through the tyre
+				// misses both, so the inner face can stay open.
+				for (int t = 0; t < (((k == 0) || (next == 0)) ? 2 : 3); t++)
+				{
+					struct NativeRtModelTri *tri = &s_tris[count++];
+					memset(tri, 0, sizeof(*tri));
+					for (int corner = 0; corner < 3; corner++)
+					{
+						memcpy(tri->pos[corner], corners[t][corner], sizeof(tri->pos[corner]));
+						tri->color[corner] = 0.12f;
+					}
+				}
+			}
+		}
+		NativeRt_AddModel(&driver->wheelSprites, s_rim, s_tris, count, 0);
+	}
+}
+
 void RenderBucket_RtAddModels(struct GameTracker *gGT, u32 lodMask)
 {
 	u8 scratchBackup[RB_RT_SCRATCH_SIZE];
@@ -5793,6 +5867,7 @@ void RenderBucket_RtAddModels(struct GameTracker *gGT, u32 lodMask)
 		RenderBucket_RtAddInstance(gGT, (struct Instance *)item, lodMask);
 	}
 	memcpy(scratch, scratchBackup, sizeof(scratchBackup));
+	RenderBucket_RtAddWheels(gGT);
 }
 #endif
 

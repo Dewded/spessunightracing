@@ -22,6 +22,9 @@
 #define NATIVE_RT_STATS_INTERVAL        600
 #define NATIVE_RT_OWNER_SLOTS           2048
 #define NATIVE_RT_TEXAVG_SLOTS          4096
+#define NATIVE_RT_CASTER_RECTS          2048
+#define NATIVE_RT_LATE_SECONDS          10
+#define NATIVE_RT_TEXAVG_REFRESH        600 // frames
 #define NATIVE_RT_LIGHT_CAPACITY        128
 #define NATIVE_RT_PAD_CAPACITY          512
 #define NATIVE_RT_PAD_LIGHTS            64
@@ -148,8 +151,11 @@ struct NativeRtViewport
 	u32 gteWords[8];   // the view matrix as the track renderer loads it into the GTE
 	float levelFix[9]; // undoes that matrix's rounding: see NativeRt_FixLevelView
 	float levelOffset[3];
-	float projOfs[2]; // GTE screen offset and projection distance (H), from the last clamped vertex
+	float worldToView[9];
+	float projOfs[2]; // GTE screen offset and projection distance (H), from the last track or clamped vertex
 	float projDist;
+	float drawOfs[2]; // from there to the display
+	u32 drawOfsStamp;
 };
 
 struct NativeRtStatic
@@ -238,6 +244,22 @@ struct NativeRtState
 	struct NativeRtLook looks[2]; // day, night
 	b32 bounceLevelSet;
 	s32 bounceLevel;
+	s32 quality; // enum NativeRtQualityMode
+
+	// AUTO quality.
+	s32 autoStep;
+	u32 autoChanged;  // the frame it last changed
+	u32 autoPatience; // frames to stay well under budget before trying more
+	u32 autoCalm;     // frames it has been so
+	b32 autoRaised;   // the last change was up
+	float autoLate;   // the share of late frames lately
+
+	// Timings.
+	struct NativeRtTimings timings; // running averages
+	u64 frameTicks;
+	u64 waitTicks;
+	float worst[2]; // this second and the last
+	u8 lateBySecond[NATIVE_RT_LATE_SECONDS];
 
 	// Spessu Night.
 	b32 night;
@@ -288,6 +310,7 @@ struct NativeRtState
 	struct NativeRtModel models[NATIVE_RT_MODEL_CAPACITY + 1]; // and the captured casters
 	s32 modelCount;
 	s32 modelOrder[NATIVE_RT_MODEL_CAPACITY + 1]; // scratch for the BVH over them
+	float casterRects[NATIVE_RT_CASTER_RECTS][4];
 	u32 modelOwners[NATIVE_RT_OWNER_SLOTS];
 	struct NativeRtShape shapes[NATIVE_RT_SHAPE_CAPACITY];
 	u32 *shapeIndex; // scratch for a new layout
@@ -557,13 +580,7 @@ void NativeRt_GetLook(s32 levelId, int night, struct NativeRtLook *out)
 	NativeRt_DefaultLook(levelId, night, out);
 }
 
-struct NativeRtBounceLevel
-{
-	s32 bounces;
-	s32 rays;
-};
-global_variable const struct NativeRtBounceLevel s_nativeRtBounceLevels[NATIVE_RT_BOUNCE_LEVELS] = {{1, 8},  {2, 8},  {3, 12}, {4, 16},
-                                                                                                    {6, 20}, {8, 24}, {12, 32}};
+global_variable const s32 s_nativeRtBounceLevels[NATIVE_RT_BOUNCE_LEVELS] = {1, 2, 3, 4, 6, 8, 12};
 
 void NativeRt_SetBounceLevel(int level)
 {
@@ -578,7 +595,193 @@ int NativeRt_GetBounceLevel(void)
 
 int NativeRt_BounceCount(int level)
 {
-	return s_nativeRtBounceLevels[SDL_clamp(level, 0, NATIVE_RT_BOUNCE_LEVELS - 1)].bounces;
+	return s_nativeRtBounceLevels[SDL_clamp(level, 0, NATIVE_RT_BOUNCE_LEVELS - 1)];
+}
+
+//--------------------------------------------------------------------------------------------
+// Quality and timing
+
+// The game runs at 30 frames a second. AUTO aims below that, for the frames that
+// cost more than the others. It leaves some room before it steps in: a graphics
+// card with little to do saves power, and takes longer for the same work.
+#define NATIVE_RT_FRAME_MS          33.4f
+#define NATIVE_RT_AUTO_HIGH_MS      28.0f // less detail above this
+#define NATIVE_RT_AUTO_LATE_MS      21.0f // or above this when frames do come late
+#define NATIVE_RT_AUTO_AIM_MS       19.0f // and then as much less as this takes
+#define NATIVE_RT_AUTO_LOW_MS       19.0f // more detail when it would stay below this
+#define NATIVE_RT_AUTO_SETTLE       10    // frames until the times are about the new detail
+#define NATIVE_RT_AUTO_PATIENCE     60u
+#define NATIVE_RT_AUTO_PATIENCE_MAX 3600u
+
+global_variable const struct NativeRtQualityStep s_nativeRtSteps[] = {
+    // density, bounce divisor, sun rays, bounce rays, new, light shadows, filter, wide, bounces, cost
+    {1.00f, 2, 1, 1, 4, 1, 3, 0, 1, 1.0f},     {1.25f, 2, 1, 1, 6, 1, 3, 0, 2, 1.7f},                                             // LOW
+    {1.67f, 2, 1, 1, 6, 2, 3, 0, 2, 3.5f},     {1.67f, 2, 1, 2, 8, 3, 3, 1, 12, 4.8f},                                            // MEDIUM
+    {2.00f, 2, 1, 2, 8, 3, 3, 1, 12, 7.0f},    {2.50f, 2, 1, 2, 8, 3, 3, 1, 12, 10.5f}, {2.50f, 2, 2, 3, 12, 4, 3, 1, 12, 14.0f}, // HIGH
+    {3.40f, 2, 3, 4, 16, 24, 3, 1, 12, 30.0f},                                                                                    // MAX
+};
+#define NATIVE_RT_STEP_COUNT    ((s32)(sizeof(s_nativeRtSteps) / sizeof(s_nativeRtSteps[0])))
+#define NATIVE_RT_STEP_START    3
+#define NATIVE_RT_STEP_AUTO_MAX (NATIVE_RT_STEP_COUNT - 2)
+
+void NativeRt_SetQuality(int mode)
+{
+	mode = SDL_clamp(mode, 0, NATIVE_RT_QUALITY_COUNT - 1);
+	if ((mode == NATIVE_RT_QUALITY_AUTO) && (s_nativeRt.quality != mode))
+	{
+		s_nativeRt.autoPatience = 0;
+	}
+	s_nativeRt.quality = mode;
+}
+
+int NativeRt_GetQuality(void)
+{
+	return s_nativeRt.quality;
+}
+
+internal s32 NativeRt_StepIndex(void)
+{
+	static const s32 s_modeSteps[NATIVE_RT_QUALITY_COUNT] = {0, 1, 3, 6, 7};
+	if (s_nativeRt.quality != NATIVE_RT_QUALITY_AUTO)
+	{
+		return s_modeSteps[s_nativeRt.quality];
+	}
+	if (s_nativeRt.autoPatience == 0)
+	{
+		s_nativeRt.autoPatience = NATIVE_RT_AUTO_PATIENCE;
+		s_nativeRt.autoStep = NATIVE_RT_STEP_START;
+		s_nativeRt.autoChanged = s_nativeRt.frame;
+	}
+	return s_nativeRt.autoStep;
+}
+
+const struct NativeRtQualityStep *NativeRt_QualityStep(void)
+{
+	return &s_nativeRtSteps[NativeRt_StepIndex()];
+}
+
+internal void NativeRt_AutoSet(s32 step)
+{
+	const b32 raise = step > s_nativeRt.autoStep;
+	if (!raise && s_nativeRt.autoRaised && (s_nativeRt.frame - s_nativeRt.autoChanged < 600u))
+	{
+		// More detail did not work out: wait longer before the next try, or the
+		// picture would keep changing.
+		s_nativeRt.autoPatience = SDL_min(s_nativeRt.autoPatience * 4u, NATIVE_RT_AUTO_PATIENCE_MAX);
+	}
+	s_nativeRt.autoStep = step;
+	s_nativeRt.autoRaised = raise;
+	s_nativeRt.autoChanged = s_nativeRt.frame;
+	s_nativeRt.autoCalm = 0;
+}
+
+// Once a frame. The GPU works beside the game, so either has the whole frame.
+internal void NativeRt_UpdateAuto(void)
+{
+	if (!s_nativeRt.enabled || (s_nativeRt.quality != NATIVE_RT_QUALITY_AUTO))
+	{
+		return;
+	}
+	const s32 step = NativeRt_StepIndex();
+	const u32 since = s_nativeRt.frame - s_nativeRt.autoChanged;
+	const struct NativeRtTimings *t = &s_nativeRt.timings;
+	if (since < NATIVE_RT_AUTO_SETTLE)
+	{
+		return;
+	}
+	const float cost = t->haveGpu ? t->gpu : t->work;
+	// Without the ray tracing it would be as slow: leave it.
+	const float traced = t->haveGpu ? (t->direct + t->bounce + t->filter) : cost;
+	const float high = (s_nativeRt.autoLate > 0.15f) ? NATIVE_RT_AUTO_LATE_MS : NATIVE_RT_AUTO_HIGH_MS;
+	if ((step > 0) && (cost > high) && (traced > 2.0f))
+	{
+		const float rest = cost - traced;
+		s32 next = step - 1;
+		while ((next > 0) && (rest + traced * s_nativeRtSteps[next].cost / s_nativeRtSteps[step].cost > NATIVE_RT_AUTO_AIM_MS))
+		{
+			next--;
+		}
+		NativeRt_AutoSet(next);
+		return;
+	}
+	const b32 room = (step < NATIVE_RT_STEP_AUTO_MAX) &&
+	                 ((cost - traced) + traced * s_nativeRtSteps[step + 1].cost / s_nativeRtSteps[step].cost < NATIVE_RT_AUTO_LOW_MS) &&
+	                 (s_nativeRt.autoLate < 0.05f);
+	s_nativeRt.autoCalm = room ? s_nativeRt.autoCalm + 1u : 0u;
+	if (s_nativeRt.autoCalm > s_nativeRt.autoPatience)
+	{
+		NativeRt_AutoSet(step + 1);
+	}
+}
+
+internal void NativeRt_Average(float *average, float value)
+{
+	*average += (value - *average) * ((*average > 0.0f) ? 0.125f : 1.0f);
+}
+
+void NativeRt_ReportGpuTimes(const float *milliseconds)
+{
+	struct NativeRtTimings *t = &s_nativeRt.timings;
+	float *const parts[5] = {&t->picture, &t->direct, &t->bounce, &t->filter, &t->composite};
+	if (s_nativeRt.frame - s_nativeRt.autoChanged < NATIVE_RT_AUTO_SETTLE)
+	{
+		// Start over: what comes in now is still about the detail before.
+		t->direct = t->bounce = t->filter = 0.0f;
+	}
+	t->gpu = 0.0f;
+	for (int i = 0; i < 5; i++)
+	{
+		NativeRt_Average(parts[i], milliseconds[i]);
+		t->gpu += *parts[i];
+	}
+	t->haveGpu = true;
+}
+
+void NativeRt_ReportWait(u64 ticks)
+{
+	s_nativeRt.waitTicks += ticks;
+}
+
+internal void NativeRt_UpdateTimings(void)
+{
+	struct NativeRtTimings *t = &s_nativeRt.timings;
+	const u64 now = SDL_GetPerformanceCounter();
+	const f64 toMs = 1000.0 / (f64)SDL_GetPerformanceFrequency();
+	const float frame = (float)((f64)(now - s_nativeRt.frameTicks) * toMs);
+	const float work = frame - (float)((f64)s_nativeRt.waitTicks * toMs);
+	const b32 usable = (s_nativeRt.frameTicks != 0) && (frame < 250.0f); // else it was loading
+	const u32 second = (s_nativeRt.frame / 30u) % NATIVE_RT_LATE_SECONDS;
+
+	if ((s_nativeRt.frame % 30u) == 0u)
+	{
+		s_nativeRt.lateBySecond[second] = 0;
+		s_nativeRt.worst[1] = s_nativeRt.worst[0];
+		s_nativeRt.worst[0] = 0.0f;
+	}
+	if (usable)
+	{
+		NativeRt_Average(&t->frame, frame);
+		NativeRt_Average(&t->work, SDL_max(work, 0.01f));
+		s_nativeRt.worst[0] = SDL_max(s_nativeRt.worst[0], frame);
+		const b32 late = frame > NATIVE_RT_FRAME_MS * 1.2f;
+		s_nativeRt.lateBySecond[second] += late ? 1 : 0;
+		s_nativeRt.autoLate += ((late ? 1.0f : 0.0f) - s_nativeRt.autoLate) * 0.0625f;
+	}
+	s_nativeRt.frameTicks = now;
+	s_nativeRt.waitTicks = 0;
+}
+
+void NativeRt_GetTimings(struct NativeRtTimings *out)
+{
+	*out = s_nativeRt.timings;
+	out->worst = SDL_max(s_nativeRt.worst[0], s_nativeRt.worst[1]);
+	out->late = 0;
+	for (int i = 0; i < NATIVE_RT_LATE_SECONDS; i++)
+	{
+		out->late += s_nativeRt.lateBySecond[i];
+	}
+	out->step = NativeRt_StepIndex() + 1;
+	out->steps = NATIVE_RT_STEP_COUNT;
 }
 
 void NativeRt_CycleView(void)
@@ -612,11 +815,6 @@ void NativeRt_SetRendererReady(int ready)
 		Platform_LogWarn("[Special Nights] RT: this GPU/driver lacks what the ray tracer needs, ray tracing disabled\n");
 		s_nativeRt.enabled = false;
 	}
-}
-
-int NativeRt_HideBlobShadows(void)
-{
-	return s_nativeRt.enabled && s_nativeRt.rendererReady;
 }
 
 //--------------------------------------------------------------------------------------------
@@ -734,6 +932,8 @@ void NativeRt_SetViewport(int index, const void *cameraMatrix, const s16 *camera
 		memset(vp->gteWords, 0, sizeof(vp->gteWords));
 	}
 	NativeRt_FixLevelView(vp, worldToView);
+	memcpy(vp->worldToView, worldToView, sizeof(vp->worldToView));
+	vp->projDist = 0.0f;
 	vp->stamp = s_nativeRt.frame + 1;
 
 	if (index == 0)
@@ -1246,11 +1446,14 @@ void NativeRt_RecordProjection(int vertex, u32 sxy, float x, float y, float z)
 	const float trueY = ofy + y * dist / whole;
 	if ((fabsf(trueX - (float)(s16)(sxy & 0xffffu)) > 1.5f) || (fabsf(trueY - (float)(s16)(sxy >> 16)) > 1.5f))
 	{
+		info |= NATIVE_RT_INFO_CLAMPED;
+	}
+	if ((info & (NATIVE_RT_INFO_CLAMPED | NATIVE_RT_INFO_LEVEL)) != 0)
+	{
 		struct NativeRtViewport *viewport = &s_nativeRt.viewports[info & NATIVE_RT_INFO_VIEWPORT_MASK];
 		viewport->projOfs[0] = ofx;
 		viewport->projOfs[1] = ofy;
 		viewport->projDist = dist;
-		info |= NATIVE_RT_INFO_CLAMPED;
 	}
 
 	const float scale = s_nativeRt.captureScale * s_nativeRt.vertexScale[vertex];
@@ -1489,6 +1692,17 @@ internal b32 NativeRt_OwnerHasModel(u32 owner)
 {
 	const u32 *entry = NativeRt_ModelOwnerSlot(owner);
 	return (entry != NULL) && (*entry == owner);
+}
+
+void NativeRt_NoteDrawOffset(u32 info, float x, float y)
+{
+	struct NativeRtViewport *vp = &s_nativeRt.viewports[info & NATIVE_RT_INFO_VIEWPORT_MASK];
+	if (((info & NATIVE_RT_INFO_LEVEL) != 0) && (vp->drawOfsStamp != s_nativeRt.frame + 1))
+	{
+		vp->drawOfs[0] = x;
+		vp->drawOfs[1] = y;
+		vp->drawOfsStamp = s_nativeRt.frame + 1;
+	}
 }
 
 u32 NativeRt_AddTriangle(const float *p0, const float *p1, const float *p2, u32 flags, u32 info, const struct NativeRtSurface *surface)
@@ -1840,6 +2054,11 @@ void NativeRt_AddModel(const void *owner, const void *shape, const struct Native
 		tri->emissive = ((ownerFlags & NATIVE_RT_OWNER_EMISSIVE) != 0) ? 1.0f : 0.0f;
 		NativeRt_BoundsGrow(model->bmin, model->bmax, tri->bmin, tri->bmax);
 	}
+}
+
+int NativeRt_HasModel(const void *owner)
+{
+	return s_nativeRt.enabled && s_nativeRt.allocated && NativeRt_OwnerHasModel(NativeRt_Key(owner));
 }
 
 // The BVH layout for a model of this frame; NULL when out of memory.
@@ -2336,6 +2555,48 @@ internal s32 NativeRt_PickLights(struct NativeRtScene *scene)
 	return count;
 }
 
+// Two axes across the sun's light, and what the casters cover along them.
+internal void NativeRt_SunAxes(struct NativeRtScene *scene)
+{
+	const float *d = s_nativeRt.sunDir;
+	float *right = scene->sunRight;
+	float *up = scene->sunUp;
+	const float side[3] = {(fabsf(d[1]) < 0.9f) ? 0.0f : 1.0f, (fabsf(d[1]) < 0.9f) ? 1.0f : 0.0f, 0.0f};
+	right[0] = d[1] * side[2] - d[2] * side[1];
+	right[1] = d[2] * side[0] - d[0] * side[2];
+	right[2] = d[0] * side[1] - d[1] * side[0];
+	const float length = sqrtf(right[0] * right[0] + right[1] * right[1] + right[2] * right[2]);
+	for (int i = 0; i < 3; i++)
+	{
+		right[i] /= SDL_max(length, 1e-6f);
+	}
+	up[0] = d[1] * right[2] - d[2] * right[1];
+	up[1] = d[2] * right[0] - d[0] * right[2];
+	up[2] = d[0] * right[1] - d[1] * right[0];
+
+	const s32 count = s_nativeRt.modelCount + s_nativeRt.casterCount;
+	scene->casterRects = (count <= NATIVE_RT_CASTER_RECTS) ? &s_nativeRt.casterRects[0][0] : NULL;
+	scene->casterRectCount = (count <= NATIVE_RT_CASTER_RECTS) ? count : 0;
+	for (s32 i = 0; i < scene->casterRectCount; i++)
+	{
+		const b32 model = i < s_nativeRt.modelCount;
+		const struct NativeRtTri *tri = model ? NULL : &s_nativeRt.tris[s_nativeRt.casterIndex[i - s_nativeRt.modelCount]];
+		const float *bmin = model ? s_nativeRt.models[i].bmin : tri->bmin;
+		const float *bmax = model ? s_nativeRt.models[i].bmax : tri->bmax;
+		float *rect = s_nativeRt.casterRects[i];
+		rect[0] = rect[1] = rect[2] = rect[3] = 0.0f;
+		for (int k = 0; k < 3; k++)
+		{
+			const float center = (bmin[k] + bmax[k]) * 0.5f;
+			const float half = (bmax[k] - bmin[k]) * 0.5f;
+			rect[0] += center * right[k];
+			rect[1] += center * up[k];
+			rect[2] += half * fabsf(right[k]);
+			rect[3] += half * fabsf(up[k]);
+		}
+	}
+}
+
 int NativeRt_BuildScene(struct NativeRtScene *scene)
 {
 	if (!s_nativeRt.enabled || !s_nativeRt.allocated || !s_nativeRt.haveFrameParams || (s_nativeRt.triCount == 0))
@@ -2389,6 +2650,8 @@ int NativeRt_BuildScene(struct NativeRtScene *scene)
 	{
 		return 0;
 	}
+	// Before the BVH puts the captured casters in its own order.
+	NativeRt_SunAxes(scene);
 	NativeRt_BuildCasters();
 
 	s_nativeRt.statBuildTicks += SDL_GetPerformanceCounter() - start;
@@ -2421,9 +2684,7 @@ int NativeRt_BuildScene(struct NativeRtScene *scene)
 	scene->sunStatic = s_nativeRt.sunStatic;
 	scene->bounceRange = s_nativeRt.bounceRange;
 	scene->bounceStrength = s_nativeRt.bounceStrength;
-	const struct NativeRtBounceLevel *bounceLevel = &s_nativeRtBounceLevels[NativeRt_GetBounceLevel()];
-	scene->bounceCount = bounceLevel->bounces;
-	scene->bounceRays = bounceLevel->rays;
+	scene->bounceCount = NativeRt_BounceCount(NativeRt_GetBounceLevel());
 	scene->night = s_nativeRt.night ? 1.0f : 0.0f;
 	memcpy(scene->sunColor, s_nativeRt.sunColor, sizeof(scene->sunColor));
 	scene->shadowDepth = s_nativeRt.shadowDepth;
@@ -2440,6 +2701,12 @@ int NativeRt_BuildScene(struct NativeRtScene *scene)
 		const struct NativeRtViewport *vp = &s_nativeRt.viewports[NativeRt_ViewportValid(v) ? v : 0];
 		memcpy(scene->viewToWorld[v], vp->viewToWorld, sizeof(scene->viewToWorld[v]));
 		memcpy(scene->viewPos[v], vp->pos, sizeof(scene->viewPos[v]));
+		memcpy(scene->worldToView[v], vp->worldToView, sizeof(scene->worldToView[v]));
+		const b32 known = NativeRt_ViewportValid(v) && (vp->projDist > 0.0f) && (vp->drawOfsStamp == s_nativeRt.frame + 1);
+		scene->screen[v][0] = vp->projOfs[0] + vp->drawOfs[0];
+		scene->screen[v][1] = vp->projOfs[1] + vp->drawOfs[1];
+		scene->screen[v][2] = known ? vp->projDist : 0.0f;
+		scene->screen[v][3] = vp->projDist / NATIVE_RT_VIEW_Y_UNSCALE;
 	}
 	return 1;
 }
@@ -2477,6 +2744,8 @@ void NativeRt_ReportStats(int pixelsLit)
 
 void NativeRt_EndFrame(void)
 {
+	NativeRt_UpdateTimings();
+	NativeRt_UpdateAuto();
 	s_nativeRt.triCount = 0;
 	s_nativeRt.texCount = 0;
 	s_nativeRt.lightCount = 0;
@@ -2486,10 +2755,11 @@ void NativeRt_EndFrame(void)
 	s_nativeRt.tintCount = 0;
 	s_nativeRt.tintOpen = 0;
 	NativeRt_UpdatePadColors();
-	if ((s_nativeRt.frame % 600u) == 599u)
+	// VRAM changes now and then (menus, animated textures): refresh the colours,
+	// a few each frame. All at once would be a hitch.
+	for (u32 slot = s_nativeRt.frame % NATIVE_RT_TEXAVG_REFRESH; slot < NATIVE_RT_TEXAVG_SLOTS; slot += NATIVE_RT_TEXAVG_REFRESH)
 	{
-		// VRAM changes now and then (menus, animated textures): refresh colours.
-		memset(s_nativeRt.texAvgKeys, 0, sizeof(s_nativeRt.texAvgKeys));
+		s_nativeRt.texAvgKeys[slot] = 0;
 	}
 	s_nativeRt.frame++;
 	if (s_nativeRt.captureFrame != s_nativeRt.frame)

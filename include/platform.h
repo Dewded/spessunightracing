@@ -24,6 +24,8 @@ void Platform_PinVRAMDisplayFrames(int frameCount);
 void Platform_PinVRAMDisplayRect(int x, int y, int w, int h, int frameCount);
 int Platform_GetVBlankCount(void);
 void Platform_WaitUntilVBlank(int targetVBlank);
+// Emits the VBlanks that already passed, without waiting for the next one.
+void Platform_EmitDueVBlanks(void);
 void Platform_PollHostEvents(void);
 int Platform_PollInput(void);
 

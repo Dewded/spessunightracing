@@ -235,7 +235,14 @@ that light up what is around them. **NIGHT ON/OFF** in the main menu and pause m
   and the cheapest.
 - Leaving saves to `track-lighting.txt` in the game's base folder. It is a small text file: commit it to share your
   looks with everyone.
-- **LIGHT BOUNCES** (1 to 12) is the setting that costs frame rate. It is kept per PC, in `graphics-settings.txt`.
+- **RAY TRACING** is off, or how finely the light is traced: **AUTO**, **LOW**, **MEDIUM**, **HIGH** or **MAX**. AUTO, the
+  one it starts with, times the graphics card and goes up and down by itself between a step below LOW and HIGH, to keep
+  a steady 30 frames a second. **LIGHT BOUNCES** (1 to 12) costs frame rate too; the lowest steps stop at 1 or 2. Both are
+  kept per PC, in `graphics-settings.txt`.
+- **TIMINGS** puts milliseconds on the screen, also while racing. A frame has 33.3 of them. FRAME is the time from one to
+  the next, WORST the longest lately, LATE how many came late in the last ten seconds. GAME is what the game needs for a
+  frame, CARD what the graphics card needs, DETAIL the step in use. Below that is the card's part by pass: shadows and
+  lights, bounced light, the picture itself, and mixing it all.
 
 ## Special Nights Stats
 
