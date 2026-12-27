@@ -52,6 +52,12 @@ static s16 MainRaceTrack_TakeQuickStart(struct GameTracker *gt, s16 levelID)
 	}
 	GAME_CHARACTER_IDS[0] = character;
 
+	SlopCup_Request(quickLevel == SLOP_LEVEL_ID);
+	if (quickLevel == SLOP_LEVEL_ID)
+	{
+		quickLevel = SLOP_DONOR_LEVEL;
+	}
+
 	gt->currLEV = quickLevel;
 	return quickLevel;
 }

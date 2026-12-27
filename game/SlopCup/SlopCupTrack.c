@@ -51,13 +51,13 @@ struct SlopHeight
 // Two entries at the same place: a lip with a drop behind it.
 global_variable const struct SlopHeight s_slopHeights[] = {
     {1.00f, 0, 0.00f},      {1.70f, 0, 0.00f},      {2.25f, 170, 0.38f},    {2.25f, -60, -0.20f},    {2.80f, -260, -0.03f},   {3.50f, -260, 0.00f},
-    {4.60f, 60, 0.16f},     {5.00f, 160, 0.10f},    {5.60f, 290, 0.06f},    {6.00f, 330, 0.10f},     {6.30f, 470, 0.42f},     {6.55f, 390, -0.12f},
+    {4.60f, 60, 0.16f},     {5.00f, 160, 0.10f},    {5.60f, 290, 0.06f},    {6.00f, 330, 0.10f},     {6.30f, 500, 0.42f},     {6.46f, 390, -0.16f},
     {6.85f, 350, 0.00f},    {7.40f, 560, 0.24f},    {7.72f, 740, 0.30f},    {7.72f, 470, -0.14f},    {8.00f, 440, 0.00f},     {8.50f, 640, 0.20f},
     {9.30f, 1050, 0.16f},   {9.90f, 1240, 0.10f},   {10.60f, 1480, 0.30f},  {10.60f, 1380, -0.16f},  {11.30f, 1270, -0.08f},  {11.95f, 1240, 0.14f},
-    {11.95f, 760, -0.30f},  {12.50f, 480, -0.12f},  {13.00f, 400, 0.00f},   {14.00f, 380, 0.00f},    {15.00f, 420, 0.06f},    {16.20f, 640, 0.42f},
-    {16.50f, 540, -0.16f},  {17.40f, 400, -0.08f},  {17.90f, 330, -0.08f},  {18.20f, 330, 0.20f},    {18.35f, 340, -0.35f},   {18.80f, 60, -0.20f},
+    {11.95f, 760, -0.30f},  {12.50f, 480, -0.12f},  {13.00f, 400, 0.00f},   {14.00f, 380, 0.00f},    {15.00f, 420, 0.06f},    {16.29f, 700, 0.42f},
+    {16.50f, 530, -0.16f},  {17.40f, 400, -0.08f},  {17.90f, 330, -0.08f},  {18.20f, 330, 0.20f},    {18.35f, 340, -0.35f},   {18.80f, 60, -0.20f},
     {19.10f, 40, 0.18f},    {19.25f, 50, -0.36f},   {19.80f, -260, -0.18f}, {20.10f, -280, 0.18f},   {20.25f, -275, -0.36f},  {20.80f, -560, -0.16f},
-    {21.30f, -660, 0.00f},  {21.75f, -520, 0.40f},  {22.02f, -620, -0.12f}, {22.40f, -680, 0.00f},   {23.20f, -420, 0.24f},   {23.75f, -140, 0.22f},
+    {21.30f, -660, 0.00f},  {21.75f, -500, 0.42f},  {21.91f, -640, -0.12f}, {22.40f, -680, 0.00f},   {23.20f, -420, 0.24f},   {23.75f, -140, 0.22f},
     {24.05f, -20, 0.24f},   {24.05f, -620, -0.34f}, {24.70f, -960, -0.14f}, {25.00f, -1000, 0.00f},  {25.15f, -960, 0.22f},   {25.30f, -960, -0.22f},
     {25.45f, -1000, 0.00f}, {25.60f, -960, 0.22f},  {25.75f, -960, -0.24f}, {26.00f, -1030, -0.06f}, {26.60f, -1160, -0.16f}, {27.30f, -1300, 0.00f},
     {28.60f, -1320, 0.02f}, {29.30f, -1200, 0.16f}, {29.70f, -980, 0.36f},  {29.70f, -1130, -0.04f}, {30.40f, -1120, 0.06f},  {31.20f, -860, 0.16f},
@@ -65,7 +65,7 @@ global_variable const struct SlopHeight s_slopHeights[] = {
     {35.25f, 330, -0.18f},  {35.70f, 120, -0.16f},  {36.30f, 0, 0.00f},     {37.00f, 0, 0.00f},
 };
 
-// Holes in the road, to be jumped. The floor runs from one depth to the other.
+// Holes in the road, to be jumped: narrow enough for a kart at half speed. The floor runs from one depth to the other.
 struct SlopPit
 {
 	float from, to;
@@ -74,9 +74,9 @@ struct SlopPit
 };
 
 global_variable const struct SlopPit s_slopPits[] = {
-    {6.30f, 6.55f, 130, 130, true},
-    {16.20f, 16.50f, -900, 330, false},
-    {21.75f, 22.02f, -930, -930, true},
+    {6.30f, 6.46f, 130, 130, true},
+    {16.29f, 16.50f, -900, 330, false},
+    {21.75f, 21.91f, -930, -930, true},
 };
 
 // What the road looks like from here on. A blend of 0 is a hard edge, closed by
@@ -94,7 +94,7 @@ struct SlopLook
 global_variable const struct SlopLook s_slopLooks[] = {
     LOOK(1.00f, CANYON, DIRT, 0.0f, STRATA),     LOOK(2.40f, YARD, DIRT, 0.35f, BRICK_A),   LOOK(3.70f, YARD, FLOOR, 0.20f, BRICK_A),
     LOOK(4.85f, HALL, FLOOR, 0.0f, BRICK_A),     LOOK(7.95f, CANYON, DIRT, 0.0f, BRICK_A),  LOOK(8.85f, LEDGE, DIRT, 0.45f, STRATA),
-    LOOK(9.90f, BRIDGE, PLANK, 0.12f, PLANK),    LOOK(11.75f, LEDGE, DIRT, 0.12f, STRATA),  LOOK(16.20f, OPEN, DIRT, 0.0f, STRATA),
+    LOOK(9.90f, BRIDGE, PLANK, 0.12f, PLANK),    LOOK(11.75f, LEDGE, DIRT, 0.12f, STRATA),  LOOK(16.29f, OPEN, DIRT, 0.0f, STRATA),
     LOOK(16.50f, BEAK, TONGUE, 0.0f, BEAK),      LOOK(17.05f, GULLET, CANAL, 0.0f, TONGUE), LOOK(21.05f, STOMACH, FLESH, 0.45f, STOMACH),
     LOOK(23.10f, GULLET, CANAL, 0.45f, STOMACH), LOOK(24.05f, CANYON, DIRT, 0.0f, FEATHER), LOOK(24.90f, BANK, DIRT, 0.40f, GRASS),
     LOOK(29.70f, CANYON, DIRT, 0.60f, STRATA),   LOOK(31.90f, CAVE, CAVE, 0.0f, STRATA),    LOOK(33.90f, CANYON, DIRT, 0.0f, STRATA),
@@ -102,43 +102,38 @@ global_variable const struct SlopLook s_slopLooks[] = {
 
 #undef LOOK
 
-// Side roads. The ends come from the main road; these are the bends between.
+// Side roads: slip roads that peel off the main road at an angle a kart can take
+// without lifting, run in one bend, and slip back in.
 struct SlopBranchPlan
 {
-	const struct SlopPathNode *node;
-	s32 nodes;
-	float from, to;      // control nodes of the main road where it leaves and joins
-	s8 sideFrom, sideTo; // -1 left, 1 right
-	u8 width;            // quadblocks across, and segments of wall it opens
+	float from, to; // control nodes of the main road where it leaves and joins
+	s8 side;        // -1 left, 1 right
+	u8 width;       // quadblocks across, and segments of wall it opens
+	u8 segments;    // quadblocks on the way
 	b32 roofed;
+	s16 half;
+	u8 wall, road;
+	const struct SlopHeight *height; // on the way, by the part of it that is done
+	s32 heights;
 	float gapFrom, gapTo; // part of the way with nothing underneath
 };
 
-// The factory's back door, while it is open.
-global_variable const struct SlopPathNode s_slopDuct[] = {
-    {-760, -130, 2700, 400, SLOP_SIDE_DUCT, SLOP_SIDE_DUCT, SLOP_ROAD_FLOOR},
-    {-1390, 30, 3700, 400, SLOP_SIDE_DUCT, SLOP_SIDE_DUCT, SLOP_ROAD_FLOOR},
-    {-1980, 170, 4700, 400, SLOP_SIDE_DUCT, SLOP_SIDE_DUCT, SLOP_ROAD_FLOOR},
-};
+// Planks over the lake, with some of them missing. A hop or a turbo clears it.
+global_variable const struct SlopHeight s_slopLeapHeights[] = {
+    {0.25f, 760, 0.20f}, {7.0f / 15.0f, 1070, 0.42f}, {9.0f / 15.0f, 960, 0.02f}, {0.82f, 1100, 0.18f}};
 
-// Planks over the lake, with some of them missing.
-global_variable const struct SlopPathNode s_slopLeap[] = {
-    {-5100, 760, 11150, 330, SLOP_SIDE_BRIDGE, SLOP_SIDE_BRIDGE, SLOP_ROAD_PLANK},
-    {-6500, 1060, 11050, 300, SLOP_SIDE_BRIDGE, SLOP_SIDE_BRIDGE, SLOP_ROAD_PLANK},
-    {-7900, 1190, 11350, 330, SLOP_SIDE_BRIDGE, SLOP_SIDE_BRIDGE, SLOP_ROAD_PLANK},
-};
-
-// Across the goose's leg, through the tall grass.
-global_variable const struct SlopPathNode s_slopMeadow[] = {
-    {2100, -1080, -8300, 620, SLOP_SIDE_BANK, SLOP_SIDE_BANK, SLOP_ROAD_MEADOW},
-    {3050, -1010, -8420, 620, SLOP_SIDE_BANK, SLOP_SIDE_BANK, SLOP_ROAD_MEADOW},
-};
+global_variable const struct SlopHeight s_slopMeadowHeights[] = {{0.45f, -1080, 0.04f}};
 
 global_variable const struct SlopBranchPlan s_slopBranches[] = {
-    {s_slopDuct, len(s_slopDuct), 2.85f, 5.30f, -1, -1, 2, true, 0.0f, 0.0f},
-    {s_slopLeap, len(s_slopLeap), 8.22f, 11.12f, 1, 1, 3, false, 0.46f, 0.60f},
-    {s_slopMeadow, len(s_slopMeadow), 26.30f, 28.95f, 1, 1, 3, false, 0.0f, 0.0f},
+    // The factory's back door, while it is open.
+    {2.80f, 5.00f, -1, 4, 9, true, 400, SLOP_SIDE_DUCT, SLOP_ROAD_FLOOR, NULL, 0, 0.0f, 0.0f},
+    {8.05f, 11.05f, 1, 3, 15, false, 330, SLOP_SIDE_BRIDGE, SLOP_ROAD_PLANK, s_slopLeapHeights, len(s_slopLeapHeights), 7.0f / 15.0f, 9.0f / 15.0f},
+    // Across the goose's leg, through the tall grass.
+    {26.05f, 28.55f, 1, 5, 6, false, 560, SLOP_SIDE_BANK, SLOP_ROAD_MEADOW, s_slopMeadowHeights, len(s_slopMeadowHeights), 0.0f, 0.0f},
 };
+
+#define SLOP_SLIP_ANGLE  0.61f   // where they leave and join, in radians
+#define SLOP_SLIP_LENGTH 1150.0f // until they are as wide as they should be
 
 global_variable struct SlopTrack s_slopTrack;
 
@@ -321,18 +316,18 @@ internal struct SlopRgb Slop_SideTint(enum SlopSide side)
 
 internal float Slop_RoadDish(enum SlopRoad road)
 {
-	return (road == SLOP_ROAD_CANAL) ? 1.0f : ((road == SLOP_ROAD_TONGUE) ? 0.35f : 0.0f);
+	return (road == SLOP_ROAD_CANAL) ? 74.0f : ((road == SLOP_ROAD_TONGUE) ? 26.0f : 0.0f);
 }
 
 internal float Slop_RoadBumps(enum SlopRoad road)
 {
-	return ((road == SLOP_ROAD_DIRT) || (road == SLOP_ROAD_CAVE) || (road == SLOP_ROAD_MEADOW) || (road == SLOP_ROAD_FLESH)) ? 1.0f : 0.0f;
+	return ((road == SLOP_ROAD_DIRT) || (road == SLOP_ROAD_CAVE) || (road == SLOP_ROAD_MEADOW) || (road == SLOP_ROAD_FLESH)) ? 30.0f : 0.0f;
 }
 
 // The corners of one row, left wall top to right wall top.
 internal void Slop_RowCorners(const struct SlopRow *row, s32 width, struct SlopV3 *out, struct SlopRgb *tint)
 {
-	const struct SlopPathNode *a = &row->from, *b = &row->to;
+	const struct SlopRowLook *a = &row->from, *b = &row->to;
 	const float change = row->change;
 	struct SlopSidePoints shape[2];
 	struct SlopRgb sideTint[2];
@@ -348,11 +343,20 @@ internal void Slop_RowCorners(const struct SlopRow *row, s32 width, struct SlopV
 			shape[side].out[k] = Slop_Lerp(one.out[k], two.out[k], change);
 			shape[side].up[k] = Slop_Lerp(one.up[k], two.up[k], change);
 			shape[side].rough[k] = Slop_Lerp(one.rough[k], two.rough[k], change);
+			if (row->room[side] > 0.0f)
+			{
+				// Another road runs next to this one.
+				shape[side].out[k] = SLOP_MIN(shape[side].out[k], row->room[side] * (0.55f + 0.09f * (float)k));
+				shape[side].rough[k] = SLOP_MIN(shape[side].rough[k], row->room[side] * 0.15f);
+				if (row->lowWalls)
+				{
+					shape[side].up[k] = SLOP_MIN(shape[side].up[k], (34.0f + row->room[side] * 0.9f) * (0.55f + 0.09f * (float)k));
+				}
+			}
 		}
 		sideTint[side] = Slop_Mix(Slop_SideTint(from), Slop_SideTint(to), change);
 	}
-	const float dish = 74.0f * Slop_Lerp(Slop_RoadDish((enum SlopRoad)a->road), Slop_RoadDish((enum SlopRoad)b->road), change);
-	const float bumps = 30.0f * row->calm * Slop_Lerp(Slop_RoadBumps((enum SlopRoad)a->road), Slop_RoadBumps((enum SlopRoad)b->road), change);
+	const float dish = row->dish, bumps = row->bumps;
 
 	s32 n = SLOP_SIDE_POINTS;
 	for (s32 p = 0; p <= width * 2; p++)
@@ -472,6 +476,14 @@ internal float Slop_NodeOfReach(float reach)
 
 #define SLOP_SAME 1e-3f
 
+// Between two places with a slope each.
+internal float Slop_HillAt(float y0, float grade0, float y1, float grade1, float length, float f, float *grade)
+{
+	const float f2 = f * f, f3 = f2 * f;
+	*grade = (y0 * (6.0f * f2 - 6.0f * f) + y1 * (6.0f * f - 6.0f * f2)) / length + grade0 * (3.0f * f2 - 4.0f * f + 1.0f) + grade1 * (3.0f * f2 - 2.0f * f);
+	return y0 * (2.0f * f3 - 3.0f * f2 + 1.0f) + grade0 * length * (f3 - 2.0f * f2 + f) + y1 * (3.0f * f2 - 2.0f * f3) + grade1 * length * (f3 - f2);
+}
+
 // Height of the lap; side says which end of a lip is meant (-1 before, 1 behind).
 internal float Slop_HeightAt(float t, s32 side, float *grade)
 {
@@ -484,11 +496,30 @@ internal float Slop_HeightAt(float t, s32 side, float *grade)
 	const struct SlopHeight *a = &s_slopHeights[k], *b = &s_slopHeights[k + 1];
 	const float from = Slop_ReachOf(a->t), length = SLOP_MAX(Slop_ReachOf(b->t) - from, 1.0f);
 	const float f = Slop_Clamp((Slop_ReachOf(t) - from) / length, 0.0f, 1.0f);
-	const float f2 = f * f, f3 = f2 * f;
-	*grade = ((float)a->y * (6.0f * f2 - 6.0f * f) + (float)b->y * (6.0f * f - 6.0f * f2)) / length + a->grade * (3.0f * f2 - 4.0f * f + 1.0f) +
-	         b->grade * (3.0f * f2 - 2.0f * f);
-	return (float)a->y * (2.0f * f3 - 3.0f * f2 + 1.0f) + a->grade * length * (f3 - 2.0f * f2 + f) + (float)b->y * (3.0f * f2 - 2.0f * f3) +
-	       b->grade * length * (f3 - f2);
+	return Slop_HillAt((float)a->y, a->grade, (float)b->y, b->grade, length, f, grade);
+}
+
+// The road itself never changes at once, not even where the walls do: a kart
+// would run into the step.
+internal void Slop_RoadShape(struct SlopRow *row, s32 look)
+{
+	const enum SlopRoad from = (enum SlopRoad)row->from.road, to = (enum SlopRoad)row->to.road;
+	const float reach = 0.25f;
+	row->dish = Slop_Lerp(Slop_RoadDish(from), Slop_RoadDish(to), row->change);
+	row->bumps = Slop_Lerp(Slop_RoadBumps(from), Slop_RoadBumps(to), row->change);
+	for (s32 i = SLOP_MAX(look, 1); (i <= look + 1) && (i < (s32)len(s_slopLooks)); i++)
+	{
+		const float past = row->t - s_slopLooks[i].from;
+		if ((s_slopLooks[i].blend <= 0.0f) && (fabsf(past) < reach))
+		{
+			const enum SlopRoad before = (enum SlopRoad)s_slopLooks[i - 1].road, after = (enum SlopRoad)s_slopLooks[i].road;
+			const float change = Slop_Step(-reach, reach, past);
+			row->dish = Slop_Lerp(Slop_RoadDish(before), Slop_RoadDish(after), change);
+			row->bumps = Slop_Lerp(Slop_RoadBumps(before), Slop_RoadBumps(after), change);
+		}
+	}
+	// The start line is level.
+	row->bumps *= Slop_Clamp(SLOP_MIN(fabsf(row->t - SLOP_LAP_START), fabsf(row->t - SLOP_LAP_START - (float)SLOP_LAP_NODES)) * 5.0f - 0.5f, 0.0f, 1.0f);
 }
 
 // A row of the lap. At an edge, side says which side of it.
@@ -507,7 +538,6 @@ internal void Slop_FillLapRow(struct SlopRow *row, float t, s32 side)
 	row->forward = Slop_Unit(tangent);
 	row->t = t;
 	row->along = Slop_ReachOf(t);
-	row->calm = Slop_Clamp(SLOP_MIN(fabsf(t - SLOP_LAP_START), fabsf(t - SLOP_LAP_START - (float)SLOP_LAP_NODES)) * 5.0f - 0.5f, 0.0f, 1.0f);
 
 	s32 k = 0;
 	while ((k + 1 < (s32)len(s_slopLooks)) && ((side < 0) ? (s_slopLooks[k + 1].from < t - SLOP_SAME) : (s_slopLooks[k + 1].from <= t + SLOP_SAME)))
@@ -522,6 +552,7 @@ internal void Slop_FillLapRow(struct SlopRow *row, float t, s32 side)
 	row->to.left = to->left;
 	row->to.right = to->right;
 	row->to.road = to->road;
+	Slop_RoadShape(row, k);
 
 	for (s32 i = 0; i < (s32)len(s_slopPits); i++)
 	{
@@ -538,82 +569,156 @@ internal void Slop_FillLapRow(struct SlopRow *row, float t, s32 side)
 	}
 }
 
-// Halfway along the change from one node's look to the next, for side roads.
-internal float Slop_ChangeAt(float t)
+// Where a side road meets the main road.
+struct SlopRamp
 {
-	return Slop_Step(0.22f, 0.78f, t - floorf(t));
+	struct SlopV3 pos, forward; // middle of the opening, and the way the side road goes there
+	struct SlopV3 edge;         // along the main road's edge
+	float half;                 // of the opening
+	float grade;
+};
+
+internal struct SlopV3 Slop_EdgeOf(const struct SlopRow *row, float side)
+{
+	return Slop_Add(row->center, Slop_Add(Slop_Mul(row->right, side * row->half), Slop_V3(0.0f, row->dish, 0.0f)));
 }
 
-internal const struct SlopPathNode *Slop_NodeAt(const struct SlopPathNode *nodes, s32 count, s32 i)
+internal struct SlopRamp Slop_RampAt(const struct SlopBranchPlan *plan, s32 segment, b32 leaving)
 {
-	return &nodes[(s32)Slop_Clamp((float)i, 0.0f, (float)(count - 1))];
+	const struct SlopRow *near = &s_slopTrack.ribbon[0].row[segment * 2], *row = near + plan->width;
+	const struct SlopV3 f = Slop_Unit(Slop_V3(row->forward.x, 0.0f, row->forward.z));
+	const struct SlopV3 along = Slop_Sub(Slop_EdgeOf(near + plan->width * 2, plan->side), Slop_EdgeOf(near, plan->side));
+	const float out = (leaving ? 1.0f : -1.0f) * (float)plan->side;
+	struct SlopRamp m;
+	m.pos = Slop_EdgeOf(row, plan->side);
+	m.forward = Slop_Add(Slop_Mul(f, cosf(SLOP_SLIP_ANGLE)), Slop_Mul(row->right, out * sinf(SLOP_SLIP_ANGLE)));
+	m.half = sqrtf(along.x * along.x + along.z * along.z) * 0.5f;
+	m.edge = Slop_Unit(Slop_V3(along.x, 0.0f, along.z));
+	m.grade = along.y / SLOP_MAX(m.half * 2.0f, 1.0f) * cosf(SLOP_SLIP_ANGLE);
+	return m;
 }
 
-internal struct SlopV3 Slop_PathAt(const struct SlopPathNode *nodes, s32 count, float t, struct SlopV3 *tangent, float *half)
+internal struct SlopV3 Slop_SlipAt(const struct SlopRamp *a, const struct SlopRamp *b, float f, struct SlopV3 *forward)
 {
-	const s32 i = (s32)floorf(t);
-	const float f = t - (float)i;
-	float x[4], y[4], z[4];
-	for (s32 k = 0; k < 4; k++)
-	{
-		const struct SlopPathNode *n = Slop_NodeAt(nodes, count, i - 1 + k);
-		x[k] = (float)n->x;
-		y[k] = (float)n->y;
-		z[k] = (float)n->z;
-	}
-	struct SlopV3 pos;
-	pos.x = Slop_CurveValue(x, f, &tangent->x);
-	pos.y = Slop_CurveValue(y, f, &tangent->y);
-	pos.z = Slop_CurveValue(z, f, &tangent->z);
-	*half = Slop_Lerp((float)Slop_NodeAt(nodes, count, i)->half, (float)Slop_NodeAt(nodes, count, i + 1)->half, Slop_Smooth(f));
+	const struct SlopV3 way = Slop_Sub(b->pos, a->pos);
+	const float length = sqrtf(way.x * way.x + way.z * way.z);
+	struct SlopV3 pos = {0.0f, 0.0f, 0.0f};
+	forward->y = 0.0f;
+	pos.x = Slop_HillAt(a->pos.x, a->forward.x, b->pos.x, b->forward.x, length, f, &forward->x);
+	pos.z = Slop_HillAt(a->pos.z, a->forward.z, b->pos.z, b->forward.z, length, f, &forward->z);
+	*forward = Slop_Unit(*forward);
 	return pos;
 }
 
-// Rows of a side road, at equal distances.
-internal s32 Slop_PathRows(const struct SlopPathNode *nodes, s32 count, struct SlopRow *rows, s32 maxRows)
+// Rows of a side road, at equal distances. At its ends they lie along the main
+// road's edge and turn square on the way in.
+internal s32 Slop_SlipRows(const struct SlopBranchPlan *plan, s32 leaves, s32 joins, struct SlopRow *rows, s32 maxRows)
 {
 	enum
 	{
-		STEPS = 24,
-		MOST = 16
+		STEPS = 160
 	};
-	float reach[MOST * STEPS + 1];
-	struct SlopV3 tangent;
-	float half;
-	const s32 steps = SLOP_MIN(count - 1, MOST) * STEPS;
-	struct SlopV3 last = Slop_PathAt(nodes, count, 0.0f, &tangent, &half);
+	const struct SlopRamp mouth[2] = {Slop_RampAt(plan, leaves, true), Slop_RampAt(plan, joins, false)};
+	float reach[STEPS + 1];
+	struct SlopV3 forward;
+	struct SlopV3 last = Slop_SlipAt(&mouth[0], &mouth[1], 0.0f, &forward);
 	reach[0] = 0.0f;
-	for (s32 i = 1; i <= steps; i++)
+	for (s32 i = 1; i <= STEPS; i++)
 	{
-		const struct SlopV3 p = Slop_PathAt(nodes, count, (float)i / STEPS, &tangent, &half);
+		const struct SlopV3 p = Slop_SlipAt(&mouth[0], &mouth[1], (float)i / STEPS, &forward);
 		reach[i] = reach[i - 1] + Slop_Length(Slop_Sub(p, last));
 		last = p;
 	}
-	const float length = reach[steps];
-	const s32 segments = SLOP_MIN((s32)(length / SLOP_SEGMENT_LENGTH + 0.5f), (maxRows - 1) / 2);
-	const s32 rowCount = segments * 2 + 1;
+	const float length = reach[STEPS];
+	const s32 rowCount = SLOP_MIN(plan->segments, (maxRows - 1) / 2) * 2 + 1;
 	s32 at = 0;
 	for (s32 r = 0; r < rowCount; r++)
 	{
 		struct SlopRow *row = &rows[r];
-		const float want = length * (float)r / (float)(rowCount - 1);
-		while ((at < steps - 1) && (reach[at + 1] < want))
+		const float done = (float)r / (float)(rowCount - 1), want = length * done;
+		while ((at < STEPS - 1) && (reach[at + 1] < want))
 		{
 			at++;
 		}
-		const float t = ((float)at + Slop_Clamp((want - reach[at]) / SLOP_MAX(reach[at + 1] - reach[at], 1e-3f), 0.0f, 1.0f)) / STEPS;
 		memset(row, 0, sizeof(*row));
-		row->center = Slop_PathAt(nodes, count, t, &tangent, &row->half);
-		row->forward = Slop_Unit(tangent);
-		row->right = Slop_Unit(Slop_V3(-tangent.z, 0.0f, tangent.x));
-		row->t = t;
+		row->center = Slop_SlipAt(&mouth[0], &mouth[1],
+		                          ((float)at + Slop_Clamp((want - reach[at]) / SLOP_MAX(reach[at + 1] - reach[at], 1e-3f), 0.0f, 1.0f)) / STEPS, &row->forward);
+		row->right = Slop_V3(-row->forward.z, 0.0f, row->forward.x);
+		row->half = (float)plan->half;
+		row->t = done;
 		row->along = want;
-		row->calm = 1.0f;
-		row->from = *Slop_NodeAt(nodes, count, (s32)floorf(t));
-		row->to = *Slop_NodeAt(nodes, count, (s32)floorf(t) + 1);
-		row->change = Slop_ChangeAt(t);
+		row->from.left = row->from.right = plan->wall;
+		row->from.road = plan->road;
+		row->to = row->from;
+		row->change = 1.0f;
+		row->dish = Slop_RoadDish((enum SlopRoad)plan->road);
+		row->bumps = Slop_RoadBumps((enum SlopRoad)plan->road);
+
+		// Height, from one place in the list to the next.
+		struct SlopHeight a = {0.0f, (s16)mouth[0].pos.y, mouth[0].grade}, b = {1.0f, (s16)mouth[1].pos.y, mouth[1].grade};
+		for (s32 k = 0; k < plan->heights; k++)
+		{
+			if (plan->height[k].t <= done)
+			{
+				a = plan->height[k];
+			}
+			else
+			{
+				b = plan->height[k];
+				break;
+			}
+		}
+		float grade;
+		row->center.y = Slop_HillAt((float)a.y, a.grade, (float)b.y, b.grade, SLOP_MAX((b.t - a.t) * length, 1.0f),
+		                            Slop_Clamp((done - a.t) / SLOP_MAX(b.t - a.t, 1e-3f), 0.0f, 1.0f), &grade);
+
+		// The way it opens up at both ends.
+		const struct SlopRamp *m = (done < 0.5f) ? &mouth[0] : &mouth[1];
+		const float square = Slop_Step(0.0f, SLOP_SLIP_LENGTH, (done < 0.5f) ? want : (length - want));
+		const struct SlopV3 across = row->right;
+		const struct SlopV3 edge = (Slop_Dot(m->edge, across) < 0.0f) ? Slop_Mul(m->edge, -1.0f) : m->edge;
+		row->half = Slop_Lerp(m->half * SLOP_MAX(Slop_Dot(edge, across), 0.3f), row->half, square);
+		row->right = Slop_Unit(Slop_LerpV3(edge, across, square));
+		row->half /= SLOP_MAX(Slop_Dot(row->right, across), 0.3f);
+		row->forward.y = grade;
+		row->forward = Slop_Unit(row->forward);
 	}
 	return rowCount;
+}
+
+internal float Slop_GapTo(struct SlopV3 p, const struct SlopRow *rows, s32 from, s32 to)
+{
+	float best = 1e9f;
+	for (s32 i = from; i <= to; i++)
+	{
+		const struct SlopV3 a = Slop_EdgeOf(&rows[i], -1.0f), b = Slop_EdgeOf(&rows[i], 1.0f);
+		const float dx = b.x - a.x, dz = b.z - a.z;
+		const float f = Slop_Clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / SLOP_MAX(dx * dx + dz * dz, 1.0f), 0.0f, 1.0f);
+		best = SLOP_MIN(best, hypotf(a.x + dx * f - p.x, a.z + dz * f - p.z));
+	}
+	return best;
+}
+
+// Where two roads part, the walls between them share what room there is.
+internal void Slop_ShareRoom(const struct SlopBranchPlan *plan, const struct SlopRibbon *r)
+{
+	const struct SlopRibbon *m = &s_slopTrack.ribbon[0];
+	const s32 facing = (plan->side > 0) ? 0 : 1;
+	const s32 first = (r->leaves + plan->width) * 2, last = r->joins * 2;
+	const float least = 12.0f;
+	for (s32 i = 0; i < r->rows; i++)
+	{
+		const float gap = Slop_GapTo(Slop_EdgeOf(&r->row[i], facing ? 1.0f : -1.0f), m->row, SLOP_MAX(r->leaves * 2 - 8, 0),
+		                             SLOP_MIN(last + plan->width * 2 + 8, m->rows - 1));
+		r->row[i].room[facing] = SLOP_MAX(gap * 0.5f, least);
+		r->row[i].lowWalls = !plan->roofed;
+	}
+	for (s32 i = first; i <= last; i++)
+	{
+		struct SlopRow *row = &m->row[i];
+		row->room[facing ^ 1] = SLOP_MAX(Slop_GapTo(Slop_EdgeOf(row, plan->side), r->row, 0, r->rows - 1) * 0.5f, least);
+		row->lowWalls = !plan->roofed;
+	}
 }
 
 // ------------------------------------------------------------------ surfaces
@@ -671,37 +776,37 @@ b32 SlopCup_SlopStream(float node)
 	return (node > 17.65f) && (node < 20.95f);
 }
 
-// What karts hear and kick up under their wheels.
+// What karts hear and kick up under their wheels. TERRAIN_DIRT is off-road to
+// the game (just over half speed), so the dirt road is hardpack.
 internal u8 Slop_RoadTerrain(enum SlopRoad road)
 {
 	switch (road)
 	{
 	case SLOP_ROAD_FLOOR:
 		return TERRAIN_ASPHALT;
-	case SLOP_ROAD_CANAL:
-	case SLOP_ROAD_TONGUE:
-	case SLOP_ROAD_FLESH:
-		return TERRAIN_HARDPACK;
 	case SLOP_ROAD_CAVE:
 		return TERRAIN_STONE;
 	case SLOP_ROAD_PLANK:
 		return TERRAIN_WOOD;
 	case SLOP_ROAD_MEADOW:
 		return TERRAIN_SLOWGRASS;
+	case SLOP_ROAD_CANAL:
+	case SLOP_ROAD_TONGUE:
+	case SLOP_ROAD_FLESH:
 	case SLOP_ROAD_DIRT:
 		break;
 	}
-	return TERRAIN_DIRT;
+	return TERRAIN_HARDPACK;
 }
 
-internal const struct SlopPathNode *Slop_RowLook(const struct SlopRow *row)
+internal const struct SlopRowLook *Slop_LookOf(const struct SlopRow *row)
 {
 	return (row->change > 0.5f) ? &row->to : &row->from;
 }
 
 u8 SlopCup_LaneTerrain(const struct SlopRow *row)
 {
-	return Slop_RoadTerrain((enum SlopRoad)Slop_RowLook(row)->road);
+	return Slop_RoadTerrain((enum SlopRoad)Slop_LookOf(row)->road);
 }
 
 internal void Slop_RoadSurface(enum SlopRoad road, const struct SlopRow *row, s32 strip, s32 width, s32 segment, void **tex, u8 *terrain, b32 mainRoad)
@@ -951,7 +1056,7 @@ internal void Slop_RibbonBlocks(const struct SlopRibbon *r, const struct SlopCut
 			Slop_UprightPiece(r, segment, row);
 			continue;
 		}
-		const struct SlopPathNode *look = Slop_RowLook(row);
+		const struct SlopRowLook *look = Slop_LookOf(row);
 		const b32 pit = row->pit != NULL;
 
 		for (s32 k = 0; k < blocksAcross; k++)
@@ -1115,7 +1220,7 @@ internal u8 Slop_BreakFace(float t)
 	}
 }
 
-internal b32 Slop_BuildMainRibbon(void)
+internal b32 Slop_PlanMainRibbon(void)
 {
 	struct SlopTrack *t = &s_slopTrack;
 	struct SlopRibbon *r = &t->ribbon[t->ribbonCount++];
@@ -1152,7 +1257,6 @@ internal b32 Slop_BuildMainRibbon(void)
 	r->perRow = SLOP_MAIN_WIDTH * 2 + 1 + SLOP_SIDE_POINTS * 2;
 	r->closed = true;
 	r->rows = 0;
-	r->firstVertex = t->vertCount;
 	float from = SLOP_LAP_START;
 	for (s32 i = 0; i < count; i++)
 	{
@@ -1181,6 +1285,14 @@ internal b32 Slop_BuildMainRibbon(void)
 	}
 	t->rowCount += r->rows;
 	t->mainSegments = (r->rows - 1) / 2;
+	return true;
+}
+
+internal void Slop_BuildMainRibbon(void)
+{
+	struct SlopTrack *t = &s_slopTrack;
+	struct SlopRibbon *r = &t->ribbon[0];
+	r->firstVertex = t->vertCount;
 	for (s32 i = 0; i < r->rows; i++)
 	{
 		Slop_AddRowVertices(&r->row[i], r->width);
@@ -1199,7 +1311,6 @@ internal b32 Slop_BuildMainRibbon(void)
 		t->tint[Slop_RowVertex(r, r->rows - 1, c)] = t->tint[Slop_RowVertex(r, 0, c)];
 	}
 	Slop_FlattenSides(r);
-	return true;
 }
 
 // The opening in the main road's wall a side road starts from (or ends in), as
@@ -1237,59 +1348,38 @@ internal void Slop_OpeningRow(const struct SlopBranchPlan *plan, s32 segment, s3
 	}
 }
 
-internal struct SlopPathNode Slop_OpeningNode(const struct SlopBranchPlan *plan, s32 segment, s32 side, float out, const struct SlopPathNode *like)
-{
-	const struct SlopRibbon *m = &s_slopTrack.ribbon[0];
-	const s32 row = segment * 2 + plan->width;
-	const s32 edge = (side > 0) ? m->perRow - 1 - SLOP_SIDE_POINTS : SLOP_SIDE_POINTS;
-	const struct SlopV3 p = Slop_Add(s_slopTrack.pos[Slop_RowVertex(m, row, edge)], Slop_Mul(m->row[row].right, (float)side * out));
-	struct SlopPathNode node = *like;
-	node.x = (s16)p.x;
-	node.y = (s16)p.y;
-	node.z = (s16)p.z;
-	return node;
-}
-
 internal s32 Slop_SegmentOf(float node)
 {
 	return (s32)(SlopCup_NodeToRow(node) * 0.5f);
 }
 
-internal void Slop_BuildBranch(const struct SlopBranchPlan *plan)
+internal void Slop_PlanBranch(const struct SlopBranchPlan *plan)
 {
 	struct SlopTrack *t = &s_slopTrack;
-	const s32 from = Slop_SegmentOf(plan->from);
-	const s32 to = Slop_SegmentOf(plan->to);
-	struct SlopPathNode nodes[16];
-	s32 count = 0;
-
-	nodes[count++] = Slop_OpeningNode(plan, from, plan->sideFrom, 0.0f, &plan->node[0]);
-	nodes[count++] = Slop_OpeningNode(plan, from, plan->sideFrom, 520.0f, &plan->node[0]);
-	for (s32 i = 0; i < plan->nodes; i++)
-	{
-		nodes[count++] = plan->node[i];
-	}
-	nodes[count++] = Slop_OpeningNode(plan, to, plan->sideTo, 520.0f, &plan->node[plan->nodes - 1]);
-	nodes[count++] = Slop_OpeningNode(plan, to, plan->sideTo, 0.0f, &plan->node[plan->nodes - 1]);
-
-	for (s32 i = 0; i < plan->width; i++)
-	{
-		const u8 cut = plan->roofed ? SLOP_CUT_LOW : (SLOP_CUT_LOW | SLOP_CUT_TOP);
-		s_slopCuts.side[(plan->sideFrom > 0) ? 1 : 0][from + i] |= cut;
-		s_slopCuts.side[(plan->sideTo > 0) ? 1 : 0][to + i] |= cut;
-	}
-
 	struct SlopRibbon *r = &t->ribbon[t->ribbonCount++];
 	r->row = &t->rowStore[t->rowCount];
 	r->width = plan->width;
 	r->perRow = plan->width * 2 + 1 + SLOP_SIDE_POINTS * 2;
 	r->closed = false;
 	r->ownNodes = plan->gapTo <= plan->gapFrom;
-	r->leaves = from;
-	r->joins = to;
-	r->firstVertex = t->vertCount;
-	r->rows = Slop_PathRows(nodes, count, r->row, (s32)len(t->rowStore) - t->rowCount);
+	r->leaves = Slop_SegmentOf(plan->from);
+	r->joins = Slop_SegmentOf(plan->to);
+	r->rows = Slop_SlipRows(plan, r->leaves, r->joins, r->row, (s32)len(t->rowStore) - t->rowCount);
 	t->rowCount += r->rows;
+	Slop_ShareRoom(plan, r);
+
+	for (s32 i = 0; i < plan->width; i++)
+	{
+		const u8 cut = plan->roofed ? SLOP_CUT_LOW : (SLOP_CUT_LOW | SLOP_CUT_TOP);
+		s_slopCuts.side[(plan->side > 0) ? 1 : 0][r->leaves + i] |= cut;
+		s_slopCuts.side[(plan->side > 0) ? 1 : 0][r->joins + i] |= cut;
+	}
+}
+
+internal void Slop_BuildBranch(const struct SlopBranchPlan *plan, struct SlopRibbon *r)
+{
+	struct SlopTrack *t = &s_slopTrack;
+	r->firstVertex = t->vertCount;
 	for (s32 i = 0; i < r->rows; i++)
 	{
 		Slop_AddRowVertices(&r->row[i], r->width);
@@ -1300,7 +1390,7 @@ internal void Slop_BuildBranch(const struct SlopBranchPlan *plan)
 	struct SlopV3 open[SLOP_SIDE_POINTS * 2 + 2 * 8 + 1];
 	for (s32 end = 0; end < 2; end++)
 	{
-		Slop_OpeningRow(plan, end ? to : from, end ? plan->sideTo : plan->sideFrom, end == 0, open);
+		Slop_OpeningRow(plan, end ? r->joins : r->leaves, plan->side, end == 0, open);
 		const s32 firstRow = end ? r->rows - 1 : 0;
 		const struct SlopV3 origin = r->row[firstRow].center;
 		for (s32 i = 0; i < 5; i++)
@@ -1346,13 +1436,14 @@ internal void Slop_BuildShutter(void)
 	const s32 row = Slop_SegmentOf(plan->from) * 2;
 	const s32 edge = SLOP_SIDE_POINTS;
 	struct SlopShutter *s = &t->shutter;
-	u16 grid[3][5];
+	u16 grid[3][2 * 4 + 1];
+	const s32 across = plan->width;
 
 	s->firstBlock = t->blockCount;
 	s->vertCount = 0;
 	for (s32 j = 0; j < 3; j++)
 	{
-		for (s32 i = 0; i < 5; i++)
+		for (s32 i = 0; i <= across * 2; i++)
 		{
 			// In the left wall, seen from the road: the far end is on the right.
 			const s32 at = row + i;
@@ -1366,7 +1457,7 @@ internal void Slop_BuildShutter(void)
 			s->baseY[s->vertCount++] = p.y;
 		}
 	}
-	for (s32 i = 0; i < 2; i++)
+	for (s32 i = 0; i < across; i++)
 	{
 		const u16 *a = &grid[0][i * 2], *b = &grid[1][i * 2], *c = &grid[2][i * 2];
 		const u16 v[9] = {a[0], a[2], c[0], c[2], a[1], b[0], b[1], b[2], c[1]};
@@ -1378,7 +1469,7 @@ internal void Slop_BuildShutter(void)
 		SlopCup_AddBlock(v, tex, QUADBLOCK_FLAG_COLLISION_SURFACE, TERRAIN_NONE, Slop_SegmentOf(plan->from), SLOP_BLOCK_NO_SHADOW | SLOP_BLOCK_DOUBLE_SIDED);
 	}
 	s->blocks = t->blockCount - s->firstBlock;
-	s->center = t->pos[grid[1][2]];
+	s->center = t->pos[grid[1][across]];
 }
 
 b32 SlopCup_BuildMesh(void)
@@ -1387,14 +1478,19 @@ b32 SlopCup_BuildMesh(void)
 	memset(t, 0, sizeof(*t));
 	memset(&s_slopCuts, 0, sizeof(s_slopCuts));
 
-	if (!Slop_BuildMainRibbon())
+	if (!Slop_PlanMainRibbon())
 	{
 		Platform_LogError("[Slop Cup] The lap has too many pieces\n");
 		return false;
 	}
 	for (s32 i = 0; i < (s32)len(s_slopBranches); i++)
 	{
-		Slop_BuildBranch(&s_slopBranches[i]);
+		Slop_PlanBranch(&s_slopBranches[i]);
+	}
+	Slop_BuildMainRibbon();
+	for (s32 i = 0; i < (s32)len(s_slopBranches); i++)
+	{
+		Slop_BuildBranch(&s_slopBranches[i], &t->ribbon[1 + i]);
 	}
 	Slop_RibbonBlocks(&t->ribbon[0], &s_slopCuts, true);
 	Slop_BuildShutter();

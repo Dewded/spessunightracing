@@ -26,7 +26,7 @@
 #define SN_LIGHT_FILE_TEMP     "track-lighting.tmp"
 #define SN_LIGHT_GRAPHICS_FILE "graphics-settings.txt"
 
-#define SN_LIGHT_MAX_LEVELS    0x41
+#define SN_LIGHT_MAX_LEVELS    (SLOP_LEVEL_ID + 1)
 #define SN_LIGHT_VIS_WORDS     1024 // one bit per track quad or BSP node
 #define SN_LIGHT_MAX_HIDDEN    64
 
@@ -180,13 +180,17 @@ global_variable const char *const s_snLightQualities[NATIVE_RT_QUALITY_COUNT] = 
 // What the player would call the level, plain letters only.
 internal void SpecialNights_LightLevelName(s32 level, char *out, s32 outBytes)
 {
-	const s32 index = data.metaDataLEV[level].name_LNG;
+	const s32 index = (level < (s32)len(data.metaDataLEV)) ? data.metaDataLEV[level].name_LNG : -1;
 	const char *name = "";
 	s32 length = 0;
 
 	if (level == MAIN_MENU_LEVEL)
 	{
 		name = "TITLE SCREEN";
+	}
+	else if (level == SLOP_LEVEL_ID)
+	{
+		name = SlopCup_Name();
 	}
 	else if ((GAME_LANGUAGE_STRINGS != NULL) && (index > 0) && (index < GAME_LANGUAGE_STRING_COUNT))
 	{
@@ -429,6 +433,11 @@ internal void SpecialNights_FlyShowAll(struct GameTracker *gGT)
 	for (s32 i = 0; i < s_snLight.faceWords; i++)
 	{
 		visMem->visFaceList[0][i] = -1;
+	}
+
+	if (SlopCup_Active())
+	{
+		SlopCup_DropHidden(visMem->visLeafList[0]);
 	}
 
 	// By now these are instances, not the definitions the file stores.
@@ -1148,7 +1157,7 @@ b32 SpecialNights_LightingFrame(struct GameTracker *gGT)
 		SpecialNights_LoadLighting();
 	}
 
-	if ((s_snLight.state != SN_LIGHT_CLOSED) && ((s_snLight.level != gGT->levelID) || (sdata->Loading.stage != LOAD_IDLE)))
+	if ((s_snLight.state != SN_LIGHT_CLOSED) && ((s_snLight.level != SlopCup_LevelID(gGT->levelID)) || (sdata->Loading.stage != LOAD_IDLE)))
 	{
 		// The level went away under the editor.
 		SpecialNights_SaveLighting();
@@ -1157,9 +1166,9 @@ b32 SpecialNights_LightingFrame(struct GameTracker *gGT)
 		s_snLight.numHidden = 0;
 		Platform_ReadFlyInput(&input, false);
 	}
-	if (s_snLight.level != gGT->levelID)
+	if (s_snLight.level != SlopCup_LevelID(gGT->levelID))
 	{
-		s_snLight.level = gGT->levelID;
+		s_snLight.level = SlopCup_LevelID(gGT->levelID);
 		SpecialNights_ApplyLooks(s_snLight.level);
 	}
 	// Not over a pause menu: its backdrop has them already.

@@ -548,6 +548,8 @@ int NativeRt_NightTint(const void *prim, int additive, float *outScale)
 
 internal int NativeRt_LevelIsStudio(s32 levelId);
 
+#define NATIVE_RT_LEVEL_DEREK 70 // SLOP_LEVEL_ID
+
 void NativeRt_DefaultLook(s32 levelId, int night, struct NativeRtLook *out)
 {
 	const float sunOverride = NativeRt_EnvFloat("CTR_RT_SUN", -1.0f);
@@ -569,6 +571,13 @@ void NativeRt_DefaultLook(s32 levelId, int night, struct NativeRtLook *out)
 	out->lamps = 1.0f;
 	out->finder = 0.5f;
 	out->headlights = NATIVE_RT_HEADLIGHTS_AUTO;
+	if ((levelId == NATIVE_RT_LEVEL_DEREK) && !night)
+	{
+		// Its own light has the sun in it already: the same place, and less on top.
+		out->elevation = NativeRt_EnvFloat("CTR_RT_SUN_ELEVATION", 47.0f);
+		out->sun = 0.62f;
+		out->sky *= 0.95f;
+	}
 }
 
 void NativeRt_SetLook(s32 levelId, int night, const struct NativeRtLook *look)

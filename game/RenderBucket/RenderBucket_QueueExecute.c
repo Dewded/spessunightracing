@@ -2659,10 +2659,12 @@ static int RenderBucket_CheckProjectedPrim(struct RenderBucketDrawContext *ctx, 
 	// An eyelid lies on its eye wherever the middles of their triangles are.
 	if (ctx->liftStep != 0)
 	{
+		// Not out of the model's own range, though: what is before that is another model's.
+		const int nearest = (int)ctx->idpp->depthOffset[0] << 17;
 		depthMac0 -= (int)((command >> 24) & 3) * ctx->liftStep;
-		if (depthMac0 < 0)
+		if (depthMac0 < nearest)
 		{
-			depthMac0 = 0;
+			depthMac0 = nearest;
 		}
 	}
 #endif

@@ -222,6 +222,25 @@ internal void Slop_Tree(struct SlopV3 foot, float height, float lean, s32 segmen
 	}
 }
 
+// Whether something standing here would be in the way on a side road.
+internal b32 Slop_OnSideRoad(struct SlopV3 p, float margin)
+{
+	const struct SlopTrack *t = SlopCup_Track();
+	for (s32 i = 1; i < t->ribbonCount; i++)
+	{
+		const struct SlopRibbon *r = &t->ribbon[i];
+		for (s32 k = 0; k < r->rows; k++)
+		{
+			const struct SlopV3 d = Slop_Sub(p, r->row[k].center);
+			if (hypotf(d.x, d.z) < r->row[k].half + margin)
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 internal void Slop_Chimney(struct SlopV3 foot, float height, float radius, s32 segment)
 {
 	struct SlopMaterial brick = Slop_Material(SLOP_TEX_BRICK_A, 4, 2, 0.95f);
@@ -450,27 +469,58 @@ internal void Slop_Derek(void)
 
 // ------------------------------------------------------------------ the lake he sits in
 
-#define SLOP_LAKE_Y -1050.0f
+#define SLOP_LAKE_Y       -1050.0f
+#define SLOP_FACTORY_WEST -4620.0f
+
+// Cliffs: the near shore under the yard, then all the way round from his tail.
+global_variable const s16 s_slopRim[][2] = {
+    {-4650, 4300},   {-4900, 3000},  {-4500, 1200},  {-4300, -600},  {-4000, -2600}, {-6300, -5000},  {-8600, -5000},  {-11000, -4300},
+    {-13000, -2800}, {-14300, -400}, {-15400, 2300}, {-16300, 5200}, {-16900, 8200}, {-16600, 11200}, {-15300, 13900}, {-13000, 15900},
+    {-10200, 16800}, {-7200, 16500}, {-4500, 15300}, {-2400, 13300}, {-1500, 11200}, {-1500, 8600},
+};
+
+// Where the shore is between two corners of the rim: its x at a z (axis 1), or its z at an x (axis 0).
+internal float Slop_ShoreAt(s32 first, s32 last, s32 axis, float at)
+{
+	const float sign = (s_slopRim[last][axis] > s_slopRim[first][axis]) ? 1.0f : -1.0f;
+	s32 i = first;
+	while ((i < last - 1) && (((float)s_slopRim[i + 1][axis] - at) * sign < 0.0f))
+	{
+		i++;
+	}
+	const float a = (float)s_slopRim[i][axis], b = (float)s_slopRim[i + 1][axis];
+	return Slop_Lerp((float)s_slopRim[i][1 - axis], (float)s_slopRim[i + 1][1 - axis], Slop_Clamp((at - a) / (b - a), 0.0f, 1.0f));
+}
 
 internal void Slop_Lake(void)
 {
 	// Thick, glowing, and it keeps karts.
 	const s32 home = SlopCup_SpotAt(12.6f, 0.0f).segment;
-	const float x0 = -17000.0f, z0 = -4900.0f, step = 1050.0f;
-	const s32 columns = 12, rows = 20; // steps, two to a piece
-	u16 index[21][13];
+	// Its outline is the foot of the shores and the factory's wall. Beyond the factory's north end it goes on under
+	// the bridge. (Pieces that ran on underneath a shore would be drawn over it here and there.)
+	const float step = 1050.0f, z0 = -4900.0f, foot = 20.0f;
+	const s32 columns = 16, wall = 12, rows = 20, from = 14, bend = 16; // steps, two to a piece
+	u16 index[21][17] = {0};
 	for (s32 z = 0; z <= rows; z++)
 	{
-		for (s32 x = 0; x <= columns; x++)
+		const float north = (z > bend) ? (float)(z - bend) / (float)(rows - bend) : 0.0f, straight = z0 + (float)SLOP_MIN(z, bend) * step;
+		const float line = Slop_Lerp(straight, 13900.0f, north);
+		const float west = Slop_ShoreAt(6, 14, 1, line) - foot, east = (line < 4130.0f) ? (Slop_ShoreAt(0, 5, 1, line) + foot) : SLOP_FACTORY_WEST;
+		for (s32 x = 0; x <= ((z >= from) ? columns : wall); x++)
 		{
-			const struct SlopV3 p = {x0 + (float)x * step, SLOP_LAKE_Y, z0 + (float)z * step};
+			struct SlopV3 p = {Slop_Lerp(west, east, (float)SLOP_MIN(x, wall) / (float)wall), SLOP_LAKE_Y, straight};
+			p.z = Slop_Lerp(straight, Slop_ShoreAt(14, 18, 0, p.x) + foot, north);
+			if (x > wall)
+			{
+				p.x = Slop_Lerp(east, Slop_ShoreAt(18, 21, 1, p.z) + foot, (float)(x - wall) / (float)(columns - wall));
+			}
 			const float tone = 0.72f + 0.42f * Slop_Noise(p.x / 2600.0f + 40.0f, p.z / 2600.0f + 40.0f, 256, 256, 611);
 			index[z][x] = (u16)SlopCup_AddVertex(p, Slop_Rgb(tone, tone, tone));
 		}
 	}
 	for (s32 z = 0; z + 2 <= rows; z += 2)
 	{
-		for (s32 x = 0; x + 2 <= columns; x += 2)
+		for (s32 x = 0; x + 2 <= ((z >= from) ? columns : wall); x += 2)
 		{
 			// Top left as seen from above, looking along +z (+x is on the left).
 			const u16 v[9] = {index[z + 2][x + 2], index[z + 2][x],     index[z][x + 2], index[z][x],    index[z + 2][x + 1],
@@ -485,16 +535,10 @@ internal void Slop_Lake(void)
 		}
 	}
 
-	// Cliffs: the near shore under the yard, then all the way round from his tail.
-	local_persist const s16 rim[][2] = {
-	    {-4650, 4300},   {-4900, 3000},  {-4500, 1200},  {-4300, -600},  {-4000, -2600}, {-6300, -5000},  {-8600, -5000},  {-11000, -4300},
-	    {-13000, -2800}, {-14300, -400}, {-15400, 2300}, {-16300, 5200}, {-16900, 8200}, {-16600, 11200}, {-15300, 13900}, {-13000, 15900},
-	    {-10200, 16800}, {-7200, 16500}, {-4500, 15300}, {-2400, 13300}, {-1500, 11200}, {-1500, 8600},
-	};
 	enum
 	{
 		NEAR_SHORE = 5,
-		COLUMNS = len(rim),
+		COLUMNS = len(s_slopRim),
 		ROWS = 5
 	};
 	struct SlopV3 p[COLUMNS * ROWS];
@@ -504,7 +548,7 @@ internal void Slop_Lake(void)
 	{
 		const b32 shore = i < NEAR_SHORE;
 		const s32 a = SLOP_MAX(i - 1, shore ? 0 : NEAR_SHORE), b = SLOP_MIN(i + 1, shore ? (NEAR_SHORE - 1) : (COLUMNS - 1));
-		const struct SlopV3 along = Slop_Unit(Slop_V3((float)(rim[b][0] - rim[a][0]), 0.0f, (float)(rim[b][1] - rim[a][1])));
+		const struct SlopV3 along = Slop_Unit(Slop_V3((float)(s_slopRim[b][0] - s_slopRim[a][0]), 0.0f, (float)(s_slopRim[b][1] - s_slopRim[a][1])));
 		// Outward: the lake is on the other side.
 		const struct SlopV3 out = {-along.z, 0.0f, along.x};
 		const float height = shore ? 40.0f : 700.0f + 1250.0f * Slop_Hash(i, 1, 621);
@@ -513,7 +557,7 @@ internal void Slop_Lake(void)
 		for (s32 k = 0; k < ROWS; k++)
 		{
 			const float push = shore ? back[k] * 0.12f : back[k] * 1.4f + 260.0f * (Slop_Hash(i, k, 623) - 0.5f) * ((k > 0) ? 1.0f : 0.0f);
-			struct SlopV3 q = Slop_Add(Slop_V3((float)rim[i][0], SLOP_LAKE_Y, (float)rim[i][1]), Slop_Mul(out, push));
+			struct SlopV3 q = Slop_Add(Slop_V3((float)s_slopRim[i][0], SLOP_LAKE_Y, (float)s_slopRim[i][1]), Slop_Mul(out, push));
 			q.y += up[k] * (height - SLOP_LAKE_Y);
 			// Rows from the top down, seen from the lake: the shores run right to left.
 			const s32 first = shore ? 0 : NEAR_SHORE, columns = shore ? NEAR_SHORE : (COLUMNS - NEAR_SHORE);
@@ -534,7 +578,8 @@ internal void Slop_Lake(void)
 internal void Slop_Factory(void)
 {
 	const s32 hall = SlopCup_SpotAt(6.0f, 0.0f).segment, yard = SlopCup_SpotAt(4.4f, 0.0f).segment;
-	const float west = -4620.0f, east = -2120.0f, south = 4130.0f, north = 10560.0f, top = 2250.0f, low = -1100.0f;
+	const float west = SLOP_FACTORY_WEST, east = -2120.0f, south = 4130.0f, north = 10560.0f, top = 2250.0f, low = -1100.0f;
+	const float duct = 760.0f; // the back door's duct goes in through the near corner, below this
 	struct SlopMaterial brick = Slop_Material(SLOP_TEX_BRICK_A, 4, 2, 0.95f), plate = Slop_Material(SLOP_TEX_PLATE, 4, 2, 0.8f),
 	                    window = Slop_Material(SLOP_TEX_WINDOW, 1, 1, 1.1f);
 	brick.flags = plate.flags = window.flags = SLOP_BLOCK_LANDMARK;
@@ -547,15 +592,15 @@ internal void Slop_Factory(void)
 		{
 			for (s32 i = 0; i < 9; i++)
 			{
-				// Seen from outside: +x is on the left when looking along +z.
-				const float f = side ? (1.0f - (float)i / 8.0f) : ((float)i / 8.0f);
-				p[j * 9 + i] = Slop_V3(x, Slop_Lerp(top, low, (float)j / 4.0f), Slop_Lerp(south, north, 1.0f - f));
+				// Seen from outside: looking along +x, south is on the left.
+				const float f = (float)i / 8.0f, z = Slop_Lerp(south, north, side ? (1.0f - f) : f);
+				p[j * 9 + i] = Slop_V3(x, Slop_Lerp(top, (side && (z < 5800.0f)) ? duct : low, (float)j / 4.0f), z);
 			}
 		}
 		Slop_Sheet(p, 9, 5, &brick, hall);
 		for (s32 i = 0; i < 5; i++)
 		{
-			const float z = Slop_Lerp(south, north, ((float)i + 0.5f) / 5.0f), o = side ? 16.0f : -16.0f, w = side ? 230.0f : -230.0f;
+			const float z = Slop_Lerp(south, north, ((float)i + 0.5f) / 5.0f), o = side ? 16.0f : -16.0f, w = side ? -230.0f : 230.0f;
 			Slop_Board(Slop_V3(x + o, 1720.0f, z - w), Slop_V3(x + o, 1720.0f, z + w), Slop_V3(x + o, 1150.0f, z - w), Slop_V3(x + o, 1150.0f, z + w), &window,
 			           hall);
 		}
@@ -565,8 +610,8 @@ internal void Slop_Factory(void)
 	const struct SlopSpot s = SlopCup_SpotAt(4.84f, 0.0f);
 	const float open = s.half + 104.0f, above = s.pos.y + 700.0f;
 	Slop_Board(Slop_V3(east, top, south), Slop_V3(west, top, south), Slop_V3(east, above + 420.0f, south), Slop_V3(west, above + 420.0f, south), &brick, yard);
-	Slop_Board(Slop_V3(east, above + 420.0f, south), Slop_V3(s.pos.x + open, above + 420.0f, south), Slop_V3(east, low, south),
-	           Slop_V3(s.pos.x + open, low, south), &brick, yard);
+	Slop_Board(Slop_V3(east, above + 420.0f, south), Slop_V3(s.pos.x + open, above + 420.0f, south), Slop_V3(east, duct, south),
+	           Slop_V3(s.pos.x + open, duct, south), &brick, yard);
 	Slop_Board(Slop_V3(s.pos.x - open, above + 420.0f, south), Slop_V3(west, above + 420.0f, south), Slop_V3(s.pos.x - open, low, south),
 	           Slop_V3(west, low, south), &brick, yard);
 
@@ -699,12 +744,10 @@ void SlopCup_BuildProps(void)
 	Slop_SignPost(&s, s.half + 70.0f, s.half - 30.0f, 430.0f, 210.0f, 0.45f, SLOP_TEX_SIGN_BEWARE);
 
 	// ---- yard
-	s = SlopCup_SpotAt(2.72f, 0.0f);
-	Slop_CrateStack(&s, s.half - 100.0f, 0.0f, 1);
 	s = SlopCup_SpotAt(3.30f, 0.0f);
 	Slop_SignPost(&s, s.half - 14.0f, s.half - 170.0f, 470.0f, 210.0f, 0.40f, SLOP_TEX_SIGN_FINGERS);
 	s = SlopCup_SpotAt(3.75f, 0.0f);
-	Slop_CrateStack(&s, -s.half + 100.0f, 0.0f, 2);
+	Slop_CrateStack(&s, -s.half + 30.0f, 0.0f, 2);
 	Slop_Footprint(2.95f, 0.36f, 210.0f);
 	Slop_Footprint(3.12f, -0.10f, 210.0f);
 	s = SlopCup_SpotAt(4.35f, 0.0f);
@@ -772,11 +815,11 @@ void SlopCup_BuildProps(void)
 	{
 		s = SlopCup_SpotAt(25.1f + (float)i * 0.52f, 0.0f);
 		const float side = (i & 1) ? 1.0f : -1.0f;
-		if ((side > 0.0f) && (((s.segment > SlopCup_SpotAt(26.2f, 0.0f).segment) && (s.segment < SlopCup_SpotAt(27.1f, 0.0f).segment)) || (i == 8)))
+		const struct SlopV3 foot = Slop_At(&s, side * (s.half + 330.0f), 50.0f, 0.0f);
+		if (!Slop_OnSideRoad(foot, 90.0f))
 		{
-			continue;
+			Slop_Tree(foot, 640.0f, 200.0f, s.segment, 50 + i);
 		}
-		Slop_Tree(Slop_At(&s, side * (s.half + 330.0f), 50.0f, 0.0f), 640.0f, 200.0f, s.segment, 50 + i);
 	}
 	s = SlopCup_SpotAt(27.95f, 0.0f);
 	Slop_SignPost(&s, -s.half - 110.0f, -s.half - 10.0f, 430.0f, 210.0f, -0.45f, SLOP_TEX_SIGN_ARROW);

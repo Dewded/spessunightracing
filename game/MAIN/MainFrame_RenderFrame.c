@@ -407,9 +407,9 @@ static void MainFrame_RtHeadlights(struct GameTracker *gGT)
 	} s_lights[8];
 	const s32 elapsed = (gGT->elapsedTimeMS < 0) ? 0 : ((gGT->elapsedTimeMS > 100) ? 100 : gGT->elapsedTimeMS);
 	struct NativeRtLook look;
-	NativeRt_GetLook(gGT->levelID, NativeRt_NightActive(), &look);
+	NativeRt_GetLook(SlopCup_LevelID(gGT->levelID), NativeRt_NightActive(), &look);
 	const int mode = (int)(look.headlights + 0.5f);
-	const b32 always = (mode == NATIVE_RT_HEADLIGHTS_ON) || NativeRt_NightActive() || s_rtLevel.night || !NativeRt_LevelHasSun(gGT->levelID);
+	const b32 always = (mode == NATIVE_RT_HEADLIGHTS_ON) || NativeRt_NightActive() || s_rtLevel.night || !NativeRt_LevelHasSun(SlopCup_LevelID(gGT->levelID));
 
 	for (int i = 0; (i < 8) && (mode != NATIVE_RT_HEADLIGHTS_OFF); i++)
 	{
@@ -499,7 +499,7 @@ static void MainFrame_RtBeginCapture(struct GameTracker *gGT, int kind)
 		cameraToPlayer = (s32)sqrtf(dx * dx + dy * dy + dz * dz);
 	}
 
-	NativeRt_BeginCapture(&primMem->cursor, primMem->start, primMem->end, gGT->levelID, cameraToPlayer, kind);
+	NativeRt_BeginCapture(&primMem->cursor, primMem->start, primMem->end, SlopCup_LevelID(gGT->levelID), cameraToPlayer, kind);
 
 	if ((kind == NATIVE_RT_CAPTURE_INSTANCES) && NativeRt_IsEnabled() && (gGT->level1 != NULL))
 	{

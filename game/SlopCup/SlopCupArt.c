@@ -40,6 +40,12 @@ struct SlopArtAnimHeader
 	struct IconGroup4 *frames[8];
 };
 
+struct SlopArtRoom
+{
+	s16 page, x, y, w, h;
+};
+
+#define SLOP_ART_ROOMS            384
 #define SLOP_ART_MAX_ANIM_WINDOWS 48
 #define SLOP_ART_MAX_GUESTS       20
 #define SLOP_ART_GUEST_BYTES      (SLOP_ART_MAX_GUESTS * (12 + 4 * 32))
@@ -63,8 +69,9 @@ global_variable struct
 	struct AnimTex *guestPtrs[SLOP_ART_MAX_GUESTS];
 	s32 guestCount;
 
-	// Bank allocation: shelves inside 256x256 texel pages.
-	s32 page, shelfX, shelfY, shelfH;
+	// Free rectangles of the bank, in texels of their page.
+	struct SlopArtRoom room[SLOP_ART_ROOMS];
+	s32 roomCount;
 	s32 clutCount;
 
 	b32 painted;
@@ -1509,8 +1516,6 @@ internal void Slop_PaintPicture(enum SlopTexture texture)
 			}
 		}
 		break;
-	case SLOP_TEX_MAP_TOP:
-	case SLOP_TEX_MAP_BOTTOM:
 	case SLOP_TEX_COUNT:
 		break;
 	}
@@ -1607,35 +1612,39 @@ internal void Slop_Palette(const float (*px)[4], s32 count, float palette[SLOP_A
 
 // Pages of 256x256 texels, 128 bank columns wide, in rows of six. The columns
 // to the right of them hold the CLUTs.
-#define SLOP_ART_PAGES       (12 * NATIVE_TEXTURE_BANK_PARTS)
+// The last two pages and CLUT rows are the menu's (SlopCupMenu.c).
+#define SLOP_ART_PAGES       (12 * NATIVE_TEXTURE_BANK_PARTS - 2)
+#define SLOP_ART_CLUT_ROWS   508
 #define SLOP_ART_CLUT_COLUMN 768
 #define SLOP_PAGE_X(page)    (((page) % 6) * 128)
 #define SLOP_PAGE_Y(page)    (((page) / 6) * 256)
 
+// Cuts a picture's place out of the tightest free rectangle. Sizes are powers of
+// two and come tallest first, so hardly anything goes to waste.
 internal b32 Slop_BankPlace(s32 w, s32 h, u16 *page, u8 *u, u8 *v)
 {
-	// 8-bit cells hold two texels; keep starts on a cell.
-	w = (w + 1) & ~1;
-	if (s_slopArt.shelfX + w > 256)
+	struct SlopArtRoom *best = NULL;
+	for (s32 i = 0; i < s_slopArt.roomCount; i++)
 	{
-		s_slopArt.shelfX = 0;
-		s_slopArt.shelfY += s_slopArt.shelfH;
-		s_slopArt.shelfH = 0;
+		struct SlopArtRoom *room = &s_slopArt.room[i];
+		if ((room->w >= w) && (room->h >= h) && ((best == NULL) || (room->w * room->h < best->w * best->h)))
+		{
+			best = room;
+		}
 	}
-	if (s_slopArt.shelfY + h > 256)
-	{
-		s_slopArt.page++;
-		s_slopArt.shelfX = s_slopArt.shelfY = s_slopArt.shelfH = 0;
-	}
-	if (s_slopArt.page >= SLOP_ART_PAGES)
+	if ((best == NULL) || (s_slopArt.roomCount >= SLOP_ART_ROOMS))
 	{
 		return false;
 	}
-	*page = (u16)s_slopArt.page;
-	*u = (u8)s_slopArt.shelfX;
-	*v = (u8)s_slopArt.shelfY;
-	s_slopArt.shelfX += w;
-	s_slopArt.shelfH = SLOP_MAX(s_slopArt.shelfH, h);
+	const struct SlopArtRoom taken = *best;
+	*page = (u16)taken.page;
+	*u = (u8)taken.x;
+	*v = (u8)taken.y;
+	// What is left beside it and below it.
+	const struct SlopArtRoom beside = {taken.page, (s16)(taken.x + w), taken.y, (s16)(taken.w - w), (s16)h};
+	const struct SlopArtRoom below = {taken.page, taken.x, (s16)(taken.y + h), taken.w, (s16)(taken.h - h)};
+	*best = beside;
+	s_slopArt.room[s_slopArt.roomCount++] = below;
 	return true;
 }
 
@@ -1750,10 +1759,6 @@ internal void Slop_PaintJob(void *context, s32 index)
 	const enum SlopTexture texture = (enum SlopTexture)index;
 	struct SlopPicture *p = &((struct SlopPicture *)context)[index];
 	const size_t texels = SLOP_ART_MAX_SIZE * SLOP_ART_MAX_SIZE;
-	if ((texture == SLOP_TEX_MAP_TOP) || (texture == SLOP_TEX_MAP_BOTTOM))
-	{
-		return;
-	}
 	p->px = malloc(texels * SLOP_FINE * SLOP_FINE * sizeof(*p->px));
 	p->small = malloc(texels * sizeof(*p->small));
 	p->index[0] = malloc(texels + texels / 4 + texels / 16);
@@ -1826,7 +1831,7 @@ b32 SlopCup_PaintTextures(void)
 		return false;
 	}
 	Platform_RunJobs(Slop_PaintJob, pictures, SLOP_TEX_COUNT);
-	b32 fits = true;
+	b32 fits = SLOP_TEX_COUNT <= SLOP_ART_CLUT_ROWS * 4;
 	for (s32 i = 0; i < SLOP_TEX_COUNT; i++)
 	{
 		if (pictures[i].index[0] != NULL)
@@ -1834,7 +1839,10 @@ b32 SlopCup_PaintTextures(void)
 			Slop_StoreColors(&s_slopArt.textures[i], &pictures[i]);
 		}
 	}
-	// The tallest first, so that the shelves fill up well.
+	for (s32 page = 0; page < SLOP_ART_PAGES; page++)
+	{
+		s_slopArt.room[s_slopArt.roomCount++] = (struct SlopArtRoom){(s16)page, 0, 0, 256, 256};
+	}
 	for (s32 height = SLOP_ART_MAX_SIZE; height >= 4; height /= 2)
 	{
 		for (s32 i = 0; i < SLOP_TEX_COUNT * SLOP_ART_MIPS; i++)

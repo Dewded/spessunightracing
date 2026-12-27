@@ -91,6 +91,7 @@ global_variable struct
 	struct Model *model[SLOP_ROLES];
 	float clock;    // milliseconds since the race loaded
 	float doorOpen; // milliseconds the back door stays open
+	u32 luck;       // counts who slips through
 	float door;     // how far up it is
 } s_slopStage;
 
@@ -176,7 +177,13 @@ internal b32 Slop_Bump(struct SlopActor *a, s32 driver, b32 touching, s32 damage
 	a->hitNow = touching ? (a->hitNow | bit) : (a->hitNow & ~bit);
 	if (fresh)
 	{
-		RB_Hazard_HurtDriver(GAME_TRACKER->drivers[driver], damage, 0, 0);
+		struct Driver *d = GAME_TRACKER->drivers[driver];
+		// The computer's karts don't look out, so every other time they are lucky.
+		const b32 lucky = ((d->actionsFlagSet & ACTION_BOT) != 0) && (damage == 1) && ((++s_slopStage.luck & 1) != 0);
+		if (!lucky)
+		{
+			RB_Hazard_HurtDriver(d, damage, 0, 0);
+		}
 	}
 	return fresh;
 }
@@ -648,6 +655,7 @@ void SlopCup_RaceStart(void)
 	s_slopStage.clock = 0.0f;
 	s_slopStage.doorOpen = 0.0f;
 	s_slopStage.door = 0.0f;
+	s_slopStage.luck = 0;
 	SlopCup_MoveShutter(0.0f);
 	for (s32 i = 0; i < (s32)len(s_slopCast); i++)
 	{

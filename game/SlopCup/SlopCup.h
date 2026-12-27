@@ -10,10 +10,8 @@
 
 #if defined(CTR_NATIVE)
 
-#define SLOP_DONOR_LEVEL CRASH_COVE
-
-#define SLOP_MIN(a, b)   (((a) < (b)) ? (a) : (b))
-#define SLOP_MAX(a, b)   (((a) > (b)) ? (a) : (b))
+#define SLOP_MIN(a, b) (((a) < (b)) ? (a) : (b))
+#define SLOP_MAX(a, b) (((a) > (b)) ? (a) : (b))
 
 struct SlopV3
 {
@@ -88,8 +86,6 @@ enum SlopTexture
 	SLOP_TEX_EYE,
 	SLOP_TEX_TEETH,
 	SLOP_TEX_SHADE,
-	SLOP_TEX_MAP_TOP,
-	SLOP_TEX_MAP_BOTTOM,
 	SLOP_TEX_COUNT,
 	SLOP_TEX_SIGN_FIRST = SLOP_TEX_SIGN_SLOP,
 	SLOP_TEX_SIGN_LAST = SLOP_TEX_SIGN_ARROW,
@@ -134,10 +130,8 @@ enum SlopRoad
 	SLOP_ROAD_MEADOW,
 };
 
-struct SlopPathNode
+struct SlopRowLook
 {
-	s16 x, y, z;
-	s16 half;
 	u8 left, right, road;
 };
 
@@ -180,11 +174,14 @@ struct SlopRow
 {
 	struct SlopV3 center, right, forward;
 	float half;
-	float t;     // place on the control nodes
-	float along; // distance driven
-	float calm;  // how much of the ground's bumps it has
+	float t;       // place on the control nodes
+	float along;   // distance driven
+	float dish;    // how far the road's sides curl up
+	float bumps;   // how uneven the ground is
+	float room[2]; // how far out the walls may reach, left and right; 0 for as far as they like
+	b32 lowWalls;  // and where there is little room they stay low
 	// What it looks like: part of the way from one look to another.
-	struct SlopPathNode from, to;
+	struct SlopRowLook from, to;
 	float change;
 	const struct SlopPit *pit; // no road here
 	float floorY;              // the bottom of it
@@ -331,6 +328,14 @@ struct AnimTex *SlopCup_AnimationList(void);
 // Runs a moving texture of the loaded level along with ours; NULL when there is no room.
 void *SlopCup_GuestAnimation(const void *tex);
 void SlopCup_ForgetGuestAnimations(void);
+
+// The menu's pictures (SlopCupPreview.c), and what the race draws of the map.
+#define SLOP_PREVIEW_COUNT  3
+#define SLOP_PREVIEW_WIDTH  256
+#define SLOP_PREVIEW_HEIGHT 107
+#define SLOP_PREVIEW_COLORS 64
+
+void SlopCup_WriteMap(struct UIMapSpawnMetadata *out);
 
 #endif
 

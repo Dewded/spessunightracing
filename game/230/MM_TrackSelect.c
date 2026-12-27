@@ -177,8 +177,16 @@ void MM_TrackSelect_Video_Draw(RECT *r, struct MainMenu_LevelRow *selectMenu, s1
 	selectedMenu = (struct MainMenu_LevelRow *)((u32)(trackIndex * sizeof(*selectedMenu)) + (u32)selectMenu);
 	videoFileIndex = selectedMenu->previewVideoFileIndex;
 
-	if ((bigfileEntries[videoFileIndex].size != 0) && (r->x >= 0) && (r->y >= 0) && ((r->x + r->w) < (MM_TRACK_VIDEO_SCREEN_W + 1)) &&
-	    ((r->y + r->h) < (MM_TRACK_VIDEO_SCREEN_H + 1)))
+#ifdef CTR_NATIVE
+	const b32 ownTrack = SlopCup_IsTrackRow(selectedMenu);
+	if (ownTrack)
+	{
+		MM_TRACK_VIDEO_STATE_CURR = MM_TRACK_VIDEO_ICON;
+	}
+	if (!ownTrack)
+#endif
+		if ((bigfileEntries[videoFileIndex].size != 0) && (r->x >= 0) && (r->y >= 0) && ((r->x + r->w) < (MM_TRACK_VIDEO_SCREEN_W + 1)) &&
+		    ((r->y + r->h) < (MM_TRACK_VIDEO_SCREEN_H + 1)))
 #ifdef CTR_NATIVE
 	{
 		if (MM_TRACK_VIDEO_STATE_CURR == MM_TRACK_VIDEO_START_STREAM)
@@ -317,14 +325,23 @@ void MM_TrackSelect_Video_Draw(RECT *r, struct MainMenu_LevelRow *selectMenu, s1
 		MM_TRACK_VIDEO_STATE_CURR = MM_TRACK_VIDEO_ICON;
 	}
 
-	// if not playing video, draw icon
-	if (MM_TRACK_VIDEO_STATE_CURR != MM_TRACK_VIDEO_PLAYING)
+#ifdef CTR_NATIVE
+	// Special Nights: our own track shows pictures of it.
+	if (ownTrack)
 	{
-		// Draw Video icon
-		MM_RECTMENU_DRAW_POLY_GT4(GAME_TRACKER->ptrIcons[selectMenu[trackIndex].videoThumbnail], (r->x + MM_TRACK_VIDEO_FRAME_SRC_OFFSET_X),
-		                          (r->y + MM_TRACK_VIDEO_FRAME_SRC_OFFSET_Y), &GAME_TRACKER->backBuffer->primMem, GAME_TRACKER->pushBuffer_UI.ptrOT,
-		                          MM_VIDEO_COLOR, MM_VIDEO_COLOR, MM_VIDEO_COLOR, MM_VIDEO_COLOR, 0, FP(1.0));
+		SlopCup_DrawPreview(r->x + MM_TRACK_VIDEO_FRAME_SRC_OFFSET_X, r->y + MM_TRACK_VIDEO_FRAME_SRC_OFFSET_Y, MM_TRACK_VIDEO_FRAME_WIDTH,
+		                    MM_TRACK_VIDEO_FRAME_HEIGHT, MM_FRAME_COUNTER);
 	}
+	else
+#endif
+		// if not playing video, draw icon
+		if (MM_TRACK_VIDEO_STATE_CURR != MM_TRACK_VIDEO_PLAYING)
+		{
+			// Draw Video icon
+			MM_RECTMENU_DRAW_POLY_GT4(GAME_TRACKER->ptrIcons[selectMenu[trackIndex].videoThumbnail], (r->x + MM_TRACK_VIDEO_FRAME_SRC_OFFSET_X),
+			                          (r->y + MM_TRACK_VIDEO_FRAME_SRC_OFFSET_Y), &GAME_TRACKER->backBuffer->primMem, GAME_TRACKER->pushBuffer_UI.ptrOT,
+			                          MM_VIDEO_COLOR, MM_VIDEO_COLOR, MM_VIDEO_COLOR, MM_VIDEO_COLOR, 0, FP(1.0));
+		}
 
 #ifndef CTR_NATIVE
 	if (MM_TRACK_VIDEO_STATE_PREV == MM_TRACK_VIDEO_ICON)
@@ -424,6 +441,10 @@ void MM_TrackSelect_Init(void)
 	{
 		selectMenu = MM_ARCADE_TRACKS;
 		numTracks = MM_TRACK_SELECT_ARCADE_TRACK_COUNT;
+#ifdef CTR_NATIVE
+		// Special Nights: our own track comes last.
+		selectMenu = SlopCup_TrackRows(selectMenu, numTracks, &numTracks);
+#endif
 	}
 
 	// If you scroll past the max number of tracks, go back to the first track
@@ -579,6 +600,10 @@ void MM_TrackSelect_MenuProc(struct RectMenu *menu)
 		selectMenu = (struct MainMenu_LevelRow *)(trackTablePage + MM_ARCADE_TRACKS_PAGE_OFFSET);
 #endif
 		currTrack = MM_TRACK_SELECT_ARCADE_TRACK_COUNT;
+#ifdef CTR_NATIVE
+		// Special Nights: our own track comes last.
+		selectMenu = SlopCup_TrackRows(selectMenu, currTrack, &currTrack);
+#endif
 		trackCountValue = currTrack;
 		CTR_PSX_KEEP_VALUE_RELAXED(trackCountValue);
 		numTracks = trackCountValue;
@@ -860,6 +885,9 @@ trackSelectionMenuDone:
 		asm("addiu %0,%1,-1" : "=r"(lastTrack) : "r"(trackCount), "r"(selectedTrack));
 #endif
 		scanTracker->currLEV = selectMenu[selectedTrack].levID;
+#ifdef CTR_NATIVE
+		SlopCup_Request(SlopCup_IsTrackRow(&selectMenu[selectedTrack]));
+#endif
 		currTrack = selectedTrack;
 		do
 		{
@@ -1138,8 +1166,15 @@ trackSelectionMenuDone:
 #ifndef CTR_NATIVE
 				asm("sra %0,%0,16" : "+r"(rowNameY));
 #endif
-				MM_DRAW_LINE_WIDE_FLAGS(CTR_PSX_PAGE_LVALUE(char **, uiPage, MM_LANGUAGE_STRINGS_PAGE_OFFSET, GAME_LANGUAGE_STRINGS)[trackNameIndex], rowNameX,
-				                        rowNameY, FONT_BIG, ORANGE);
+#ifdef CTR_NATIVE
+				if (SlopCup_IsTrackRow(trackEntry))
+				{
+					MM_DRAW_LINE_WIDE_FLAGS((char *)SlopCup_Name(), rowNameX, rowNameY, FONT_BIG, ORANGE);
+				}
+				else
+#endif
+					MM_DRAW_LINE_WIDE_FLAGS(CTR_PSX_PAGE_LVALUE(char **, uiPage, MM_LANGUAGE_STRINGS_PAGE_OFFSET, GAME_LANGUAGE_STRINGS)[trackNameIndex],
+					                        rowNameX, rowNameY, FONT_BIG, ORANGE);
 				rowDrawRectArg = &rowRect;
 				if ((MM_TRACK_CHANGE_FRAMES == 0) && (((s16)rowIndex) == MM_TRACK_SELECT_CENTER_ROW))
 				{
@@ -1402,6 +1437,13 @@ trackSelectionMenuDone:
 								mapTracker = CTR_PSX_PAGE_LVALUE(struct GameTracker *, mapTrackerPage, MM_GAME_TRACKER_PAGE_OFFSET, GAME_TRACKER);
 								iconMap0 = mapTracker->ptrIcons[mapID + 0];
 								iconMap1 = mapTracker->ptrIcons[mapID + 1];
+#ifdef CTR_NATIVE
+								if (SlopCup_IsTrackRow(&selectMenu[mapMenu->rowSelected]))
+								{
+									iconMap0 = SlopCup_MapIcon(0);
+									iconMap1 = SlopCup_MapIcon(1);
+								}
+#endif
 							}
 							mapLayout = &iconMap0->texLayout;
 							mapWidth = (s32)mapLayout->u1;
@@ -1416,6 +1458,8 @@ trackSelectionMenuDone:
 							mapHeight += (s32)mapBottomV2;
 							mapHeight -= (s32)mapBottomV0;
 #ifdef CTR_NATIVE
+							mapWidth /= SlopCup_MapShrink(iconMap0);
+							mapHeight /= SlopCup_MapShrink(iconMap0);
 							mapOffsetBase = MM_TRACK_DRAW_MAP_OFFSET;
 #else
 							{
@@ -1444,8 +1488,12 @@ trackSelectionMenuDone:
 								mapDrawMenu = menuLocal;
 								uiPushBuffer = &mapDrawTracker->pushBuffer_UI;
 								rowCos = mapDrawMenu->rowSelected;
+#ifdef CTR_NATIVE
+								UI_Map_DrawMap(iconMap0, iconMap1,
+#else
 								UI_Map_DrawMap(mapDrawTracker->ptrIcons[selectMenu[rowCos].mapTextureID],
 								               mapDrawTracker->ptrIcons[selectMenu[rowCos].mapTextureID + 1],
+#endif
 								               ((((s32)((s16)mapOffset->offsetX)) + ((s32)((s16)mapRect.x))) + mapHalfWidth) + (((s32)((s16)mapWidth)) / 2),
 								               ((((s32)((s16)mapOffset->offsetY)) + ((s32)((s16)mapRect.y))) + (((s32)((s16)mapRect.h)) / 2)) +
 								                   (((s32)((s16)mapHeight)) / 2),

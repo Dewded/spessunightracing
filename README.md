@@ -208,6 +208,22 @@ picture at the left and right edges, while the HUD, menus and videos keep their 
   loaded from the disc on demand. He also appears on the cup podium; as the winner he uses his beaten-boss dance,
   because the game has no winning one for him. Quick test: `--track "Crash Cove" --character oxide`.
 
+### The Slop Cup, track 1: Derek's Gullet
+
+An original track, built from scratch by code (`game/SlopCup/`): shape, textures, characters and baked light are all
+made when it loads. Derek is a goose the size of a hill with a full set of human teeth. The lap goes through the slop
+factory, over the lake, in at his beak, down his throat, through his stomach and out at the back.
+
+- **Where:** the last row of the track list, in single races (Arcade and VS). It isn't in time trials, cups or battles.
+  Quick test: `--track "Derek's Gullet"`.
+- **Shortcuts:** the factory's back door (left, in the yard) opens for a moment each time Klonk hits the floor. The broken
+  planks (right, before the bridge) need full speed or a hop. The tall grass (right, after the tail) is short but slow:
+  bring a boost.
+- **Look out for** Klonk, Binjamin the bin, Dangle, Gorp and the goslings. Each has a rhythm that can be learned.
+- It borrows from your own disc at load time: Crash Cove's item crates, fruit, start banner, boost pad picture and
+  music. No game data is in this repository. Without them it uses pictures of its own.
+- It has its own map and lighting settings. Best times on it are kept until the game is closed, and leave Crash Cove's alone.
+
 ### Ray-traced lighting and the LIGHTING editor
 
 **PageUp** or the launcher's ray-traced lighting option turns on ray-traced light: a sun with real shadows, light that

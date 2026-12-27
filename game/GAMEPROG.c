@@ -341,6 +341,13 @@ void GAMEPROG_GetPtrHighScoreTrack(void)
 	u32 scoreAddress = trackOffset + (u32)scores;
 
 	sdata->ptrActiveHighScoreEntry = (struct HighScoreEntry *)scoreAddress;
+#ifdef CTR_NATIVE
+	// Special Nights: our own track keeps its records apart from its donor's.
+	if (SlopCup_Active())
+	{
+		sdata->ptrActiveHighScoreEntry = SlopCup_Scores();
+	}
+#endif
 	// NOTE(aalhendi): Keep the store before the return, outside its delay slot.
 	CTR_PSX_OBSERVE_MEMORY(sdata->ptrActiveHighScoreEntry);
 }

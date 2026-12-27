@@ -277,6 +277,8 @@
 #include "SlopCup/SlopCupShapes.c"
 #include "SlopCup/SlopCupCast.c"
 #include "SlopCup/SlopCup.c"
+#include "SlopCup/SlopCupPreview.c"
+#include "SlopCup/SlopCupMenu.c"
 
 #include "230.c"
 

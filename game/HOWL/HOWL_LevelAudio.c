@@ -19,6 +19,11 @@
 #ifndef GAME_LEVEL_AUDIO_TRACKER_LOAD_AFTER
 #define GAME_LEVEL_AUDIO_TRACKER_LOAD_AFTER(result, dependency) ((void)(dependency), (result) = GAME_LEVEL_AUDIO_TRACKER)
 #endif
+#if defined(CTR_NATIVE) && !defined(GAME_LEVEL_AUDIO_CAMERA_ECHO)
+// Special Nights: a sound can come before the camera has found the track under it.
+#define GAME_LEVEL_AUDIO_CAMERA_ECHO(result, tracker, offset, index) \
+	((void)(offset), (result) = ((tracker)->cameraDC[index].ptrQuadBlock != NULL) ? (tracker)->cameraDC[index].ptrQuadBlock->quadFlags : 0)
+#endif
 #ifndef GAME_LEVEL_AUDIO_CAMERA_ECHO
 #define GAME_LEVEL_AUDIO_CAMERA_ECHO(result, tracker, offset, index) ((void)(offset), (result) = (tracker)->cameraDC[index].ptrQuadBlock->quadFlags)
 #endif

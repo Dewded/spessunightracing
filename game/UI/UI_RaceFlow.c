@@ -220,11 +220,14 @@ LAB_80055930:
 		// Crash Cove, Roos Tubes, etc
 		DecalFont_DrawLine(
 
-		    // 83a88 = 110
-		    // 8d878 + 110*4 -> Dingo Canyon
+		// 83a88 = 110
+		// 8d878 + 110*4 -> Dingo Canyon
 
-		    // Level ID
-		    sdata->lngStrings[data.metaDataLEV[gGT->levelID].name_LNG],
+		// Level ID
+#ifdef CTR_NATIVE
+		    SlopCup_Active() ? (char *)SlopCup_Name() :
+#endif
+		                     sdata->lngStrings[data.metaDataLEV[gGT->levelID].name_LNG],
 
 		    gGT->pushBuffer[0].rect.x + ((gGT->pushBuffer[0].rect.w << 0x10) >> 0x11),
 

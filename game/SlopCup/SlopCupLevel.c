@@ -171,7 +171,8 @@ internal void Slop_WriteQuad(s32 to, s32 from)
 	struct QuadBlock *q = &s_slopLevel.quads[to];
 	const b32 hidden = (b->flags & SLOP_BLOCK_HIDDEN) != 0;
 	memcpy(q->index, b->v, sizeof(q->index));
-	q->quadFlags = b->quadFlags;
+	// The camera looks up what it can see from the ground underneath it.
+	q->quadFlags = b->quadFlags | (((b->quadFlags & QUADBLOCK_FLAG_GROUND) != 0) ? QUADBLOCK_FLAG_CAMERA_SEARCH : 0);
 	// Lies flat on something: sorts in front of it.
 	const u32 bias = (u8)b->sort;
 	q->draw_order_low = bias | (((b->flags & SLOP_BLOCK_DOUBLE_SIDED) != 0) ? 0x80000000u : 0u);
@@ -334,6 +335,34 @@ internal void Slop_ClusterEyes(const struct SlopCluster *c, struct SlopV3 *eye)
 	}
 }
 
+// The lake and the cliffs around it are in such big pieces that a glimpse of one,
+// under a bridge, is easily missed: these are looked at all over.
+internal b32 Slop_WideLeafSeen(const struct SlopV3 *eye, const struct BSP *leaf)
+{
+	enum
+	{
+		SPOTS = 5
+	};
+	const struct SlopTrack *t = SlopCup_Track();
+	for (s32 q = 0; q < leaf->data.leaf.numQuads; q++)
+	{
+		const u16 *v = leaf->data.leaf.ptrQuadBlockArray[q].index;
+		for (s32 k = 0; k < SPOTS * SPOTS; k++)
+		{
+			const float a = ((float)(k % SPOTS) + 0.5f) / SPOTS, b = ((float)(k / SPOTS) + 0.5f) / SPOTS;
+			const struct SlopV3 p = Slop_LerpV3(Slop_LerpV3(t->pos[v[0]], t->pos[v[1]], a), Slop_LerpV3(t->pos[v[2]], t->pos[v[3]], a), b);
+			for (s32 e = k & 1; e < SLOP_EYES; e += 2)
+			{
+				if (!SlopCup_RayBlocked(eye[e], Slop_LerpV3(p, eye[e], 0.012f)))
+				{
+					return true;
+				}
+			}
+		}
+	}
+	return false;
+}
+
 internal b32 Slop_LeafSeen(const struct SlopV3 *eye, const struct BSP *leaf)
 {
 	const s32 count = leaf->data.leaf.numQuads;
@@ -400,7 +429,8 @@ internal void Slop_VisibilityJob(void *context, s32 c)
 		}
 		const s32 home = Slop_LeafHome(node);
 		const b32 alone = Slop_LeafAlone(node);
-		if ((!alone && ((near[home + 1] & 2) != 0)) || (!alone && Slop_ClustersTouch(c, home)) || Slop_LeafSeen(eye, node))
+		if ((!alone && ((near[home + 1] & 2) != 0)) || (!alone && Slop_ClustersTouch(c, home)) ||
+		    (alone ? Slop_WideLeafSeen(eye, node) : Slop_LeafSeen(eye, node)))
 		{
 			bits[n >> 5] |= 0x80000000u >> (n & 31);
 			if (!alone)
@@ -430,6 +460,19 @@ internal void Slop_VisibilityJob(void *context, s32 c)
 			}
 		}
 		bits[n >> 5] |= seen ? (0x80000000u >> (n & 31)) : 0u;
+	}
+}
+
+// Walls that only collide have nothing to draw, not even for a free camera.
+void SlopCup_DropHidden(s32 *leaves)
+{
+	for (s32 n = 0; n < s_slopLevel.nodeCount; n++)
+	{
+		const struct BSP *node = &s_slopLevel.bsp[n];
+		if (((node->flag & BSP_NODE_FLAG_LEAF) != 0) && (node->data.leaf.ptrQuadBlockArray->ptr_texture_low == NULL))
+		{
+			leaves[n >> 5] &= (s32) ~(0x80000000u >> (n & 31));
+		}
 	}
 }
 
@@ -526,9 +569,10 @@ internal void Slop_BuildCheckpoints(void)
 			continue;
 		}
 		const s32 segments = (b->rows - 1) / 2;
-		const s32 leaves = s_slopLevel.nodeOf[b->leaves], joins = s_slopLevel.nodeOf[b->joins + 1];
-		const float from = t->mainLength - main->row[b->leaves * 2].along;
-		const float to = t->mainLength - main->row[b->joins * 2].along;
+		const s32 out = b->leaves + b->width / 2, in = b->joins + b->width / 2;
+		const s32 leaves = s_slopLevel.nodeOf[out], joins = s_slopLevel.nodeOf[in];
+		const float from = t->mainLength - main->row[out * 2].along;
+		const float to = t->mainLength - main->row[in * 2].along;
 		s_slopLevel.branchNode[r] = next;
 		for (s32 i = 0; i < segments; i++)
 		{
@@ -913,6 +957,7 @@ void SlopCup_WriteLevel(struct Level *lev)
 	lev->stars.numStars = 0;
 	lev->rainBuffer.numParticles_max = 0;
 
+	SlopCup_WriteMap(&s_slopLevel.map);
 	s_slopLevel.spawn1.head.count = 1;
 	s_slopLevel.spawn1.pointers[0] = &s_slopLevel.map;
 	lev->ptrSpawnType1 = &s_slopLevel.spawn1.head;
@@ -975,7 +1020,7 @@ void SlopCup_MoveShutter(float open)
 	for (s32 i = 0; i < s->vertCount; i++)
 	{
 		const u16 v = s->verts[i];
-		t->pos[v].y = Slop_Lerp(s->baseY[i], top - 24.0f * (float)(i / 5), open);
+		t->pos[v].y = Slop_Lerp(s->baseY[i], top - 24.0f * (float)(i / (s->vertCount / 3)), open);
 		Slop_WriteVertexPos(v);
 	}
 	for (s32 i = 0; i < s->blocks; i++)

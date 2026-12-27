@@ -81,6 +81,12 @@ void UI_Map_DrawMap(struct Icon *mapTop, struct Icon *mapBottom, s32 posX, s32 p
 	// The supplied position is the map's bottom-right corner.
 	mapBottomWidth = mapBottom->texLayout.u1 - mapBottom->texLayout.u0;
 	mapBottomHeight = mapBottom->texLayout.v2 - mapBottom->texLayout.v0;
+#ifdef CTR_NATIVE
+	// Special Nights: our own map is painted finer than it is shown.
+	const s32 shrink = SlopCup_MapShrink(mapBottom);
+	mapBottomWidth /= shrink;
+	mapBottomHeight /= shrink;
+#endif
 
 	// Menus show both texture halves; gameplay follows the level's map metadata.
 	if (((mapMetadata != NULL) && (mapMetadata->topHalfMode == 0)) || ((gGT->gameMode1 & MAIN_MENU) != 0))
@@ -94,8 +100,13 @@ void UI_Map_DrawMap(struct Icon *mapTop, struct Icon *mapBottom, s32 posX, s32 p
 			return;
 		}
 #endif
+#ifdef CTR_NATIVE
+		leftX = posX - (mapTop->texLayout.u1 - mapTop->texLayout.u0) / shrink;
+		topY = posY - ((mapTop->texLayout.v2 - mapTop->texLayout.v0) / shrink + mapBottomHeight);
+#else
 		leftX = posX - (mapTop->texLayout.u1 - mapTop->texLayout.u0);
 		topY = posY - (mapTop->texLayout.v2 - mapTop->texLayout.v0 + mapBottomHeight);
+#endif
 		// r0, g0, b0 (vertex color)
 		CtrGpu_WriteColorCode(&p->r0, color);
 		CtrGpu_WritePackedUVWord(&p->u0, CTR_ReadU32LE(&mapTop->texLayout.u0));

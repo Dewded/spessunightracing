@@ -68,6 +68,8 @@ b32 SlopCup_Active(void)
 	return s_slopCup.active;
 }
 
+internal b32 Slop_IsPlainRace(const struct GameTracker *gGT);
+
 internal b32 SlopCup_Build(void)
 {
 	if (s_slopCup.built || s_slopCup.failed)
@@ -113,8 +115,8 @@ internal b32 SlopCup_Build(void)
 void SlopCup_LevelLoaded(struct GameTracker *gGT)
 {
 	s_slopCup.active = false;
-	if (!s_slopCup.requested || (gGT->level1 == NULL) || (gGT->levelID != SLOP_DONOR_LEVEL) ||
-	    ((gGT->gameMode1 & (MAIN_MENU | GAME_CUTSCENE | ADVENTURE_ARENA)) != 0))
+	if (!s_slopCup.requested || (gGT->level1 == NULL) || (gGT->levelID != SLOP_DONOR_LEVEL) || ((gGT->gameMode1 & (MAIN_MENU | GAME_CUTSCENE)) != 0) ||
+	    !Slop_IsPlainRace(gGT))
 	{
 		return;
 	}

@@ -495,13 +495,24 @@ s32 SpecialNights_LightingRowString(void);
 b32 SpecialNights_IsLightingRow(s32 stringIndex);
 void SpecialNights_OpenLightingFromMenu(void);
 // Slop Cup: our own tracks.
+#define SLOP_DONOR_LEVEL CRASH_COVE // the stock level it is loaded over
+#define SLOP_LEVEL_ID    70         // past the stock levels, for what is kept per level
 b32 SlopCup_Active(void);
+const char *SlopCup_Name(void);
+s32 SlopCup_LevelID(s32 levelID);
+struct HighScoreEntry *SlopCup_Scores(void);
+struct MainMenu_LevelRow *SlopCup_TrackRows(struct MainMenu_LevelRow *stock, s32 stockCount, s16 *count);
+b32 SlopCup_IsTrackRow(const struct MainMenu_LevelRow *row);
+void SlopCup_DrawPreview(s32 x, s32 y, s32 w, s32 h, s32 frame);
+struct Icon *SlopCup_MapIcon(s32 half);
+s32 SlopCup_MapShrink(const struct Icon *icon);
 b32 SlopCup_Requested(void);
 void SlopCup_Request(b32 wanted);
 b32 SlopCup_OwnsSpan(u32 ptr, u32 size);
 s32 SlopCup_ModelLift(const struct ModelHeader *mh, const struct Instance *inst);
 void SlopCup_LevelLoaded(struct GameTracker *gGT);
 void SlopCup_SwapInstanceLists(void);
+void SlopCup_DropHidden(s32 *leaves);
 void SlopCup_RaceStart(void);
 u32 SlopCup_RespawnNodeFor(u32 checkpoint);
 void MM_SpecialNightsStats_Init(void);
