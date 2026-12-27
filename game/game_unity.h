@@ -267,6 +267,16 @@
 #include "SpecialNightsTurbo.c"
 #include "SpecialNightsNight.c"
 #include "SpecialNightsLighting.c"
+#include "SlopCup/SlopCupArt.c"
+#include "SlopCup/SlopCupTrack.c"
+#include "SlopCup/SlopCupProps.c"
+#include "SlopCup/SlopCupLight.c"
+#include "SlopCup/SlopCupLevel.c"
+#include "SlopCup/SlopCupItems.c"
+#include "SlopCup/SlopCupSculpt.c"
+#include "SlopCup/SlopCupShapes.c"
+#include "SlopCup/SlopCupCast.c"
+#include "SlopCup/SlopCup.c"
 
 #include "230.c"
 

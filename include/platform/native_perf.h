@@ -52,6 +52,9 @@ struct NativePerfFrameInfo
 	s32 frameTimer_VsyncCallback;
 };
 
+// Milliseconds on a steady clock, for timing work in any build.
+f64 NativePerf_NowMs(void);
+
 #if defined(CTR_INTERNAL)
 int NativePerf_ConfigureFromArgs(int argc, char **argv);
 int NativePerf_IsEnabled(void);

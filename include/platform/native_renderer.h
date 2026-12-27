@@ -31,6 +31,11 @@ void NativeRenderer_ClearVRAM(int x, int y, int w, int h, u8 r, u8 g, u8 b);
 void NativeRenderer_CopyVRAM(u16 *src, int x, int y, int w, int h, int dstX, int dstY);
 void NativeRenderer_ReadVRAM(u16 *dst, int x, int y, int dstW, int dstH);
 void NativeRenderer_UpdateVRAM(void);
+// Native texture bank: NATIVE_TEXTURE_BANK_PARTS areas of VRAM_WIDTH x VRAM_HEIGHT
+// 16-bit cells below each other, laid out like PS1 VRAM (texture pages, CLUTs),
+// for art the game's own VRAM has no room for. Uploaded with the next VRAM
+// update; primitives use it with NATIVE_TPAGE_BANK.
+u16 *NativeRenderer_LockTextureBank(void);
 int NativeRenderer_GetVRAMStateSize(void);
 int NativeRenderer_CaptureVRAMState(void *dst, int dstSize);
 int NativeRenderer_RestoreVRAMState(const void *src, int srcSize);

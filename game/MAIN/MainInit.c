@@ -659,6 +659,9 @@ void MainInit_FinalizeInit(struct GameTracker *gGT)
 
 	// copy InstDef to InstancePool
 	INSTANCE_LevInitAll(lev1->ptrInstDefs, lev1->numInstances);
+#if defined(CTR_NATIVE)
+	SlopCup_RaceStart();
+#endif
 
 	// Debug_ToggleNormalSpawn == normal spawn
 	if (gGT->Debug_ToggleNormalSpawn != 0)

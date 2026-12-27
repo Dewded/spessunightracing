@@ -691,6 +691,10 @@ int LOAD_TenStages(struct GameTracker *unusedGameTracker, int loadingStage, stru
 
 		if (((GAME_TRACKER->gameMode1 & (GAME_CUTSCENE | ADVENTURE_ARENA)) == 0) && ((GAME_TRACKER->gameMode2 & CREDITS) == 0))
 		{
+#if defined(CTR_NATIVE)
+			// Special Nights: a Slop Cup track takes the loaded track's place.
+			SlopCup_LevelLoaded(GAME_TRACKER);
+#endif
 			loadingStage++;
 			MainInit_JitPoolsNew(GAME_TRACKER);
 			return loadingStage;

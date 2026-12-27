@@ -648,3 +648,8 @@ void NativePerf_EndScope(enum NativePerfBucket bucket)
 	}
 }
 #endif
+
+f64 NativePerf_NowMs(void)
+{
+	return (f64)SDL_GetTicksNS() / 1.0e6;
+}

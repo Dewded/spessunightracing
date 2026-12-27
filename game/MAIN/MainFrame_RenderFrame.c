@@ -325,8 +325,8 @@ static void MainFrame_RtUploadLevel(struct GameTracker *gGT)
 						uvs[count * 6 + k * 2 + 0] = corners[s_hiTriCorner[t][k]][0];
 						uvs[count * 6 + k * 2 + 1] = corners[s_hiTriCorner[t][k]][1];
 					}
-					// Bit 15 marks the record as used; the tpage itself is 9 bits.
-					textures[count] = ((u32)tl->tpage & 0x1ffu) | 0x8000u | ((u32)tl->clut << 16);
+					// Bit 15 marks the record as used; the tpage itself is 9 bits and the native texture bank.
+					textures[count] = ((u32)tl->tpage & (0x1ffu | NATIVE_TPAGE_BANK_MASK)) | 0x8000u | ((u32)tl->clut << 16);
 				}
 				int valid = 1;
 				u32 vertexColor[3] = {0, 0, 0};

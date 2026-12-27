@@ -22,6 +22,13 @@ void LevInstDef_UnPack(struct mesh_info *ptr_mesh_info)
 
 	qbCurr = ptr_mesh_info->ptrQuadBlockArray;
 	qbEnd = qbCurr + ptr_mesh_info->numQuadBlock;
+#if defined(CTR_NATIVE)
+	if (SlopCup_Active())
+	{
+		SlopCup_SwapInstanceLists();
+		qbCurr = qbEnd;
+	}
+#endif
 
 	// loop through all quadblocks
 	for (; qbCurr < qbEnd; qbCurr++)
@@ -60,6 +67,13 @@ void LevInstDef_RePack(struct mesh_info *ptr_mesh_info, b32 boolAdvHub)
 
 	qbCurr = ptr_mesh_info->ptrQuadBlockArray;
 	qbEnd = qbCurr + ptr_mesh_info->numQuadBlock;
+#if defined(CTR_NATIVE)
+	if (SlopCup_Active())
+	{
+		SlopCup_SwapInstanceLists();
+		qbCurr = qbEnd;
+	}
+#endif
 
 	// loop through all quadblocks
 	for (; qbCurr < qbEnd; qbCurr++)

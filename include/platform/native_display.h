@@ -26,4 +26,13 @@ void NativeDisplay_ClampDrawArea(s16 *x, s16 *w, s32 pageX, s32 pageW);
 // Nights super turbo flames).
 #define NATIVE_TPAGE_FLAG_TINT_BLUE 0xC000
 
+// Native-only texture page bits 13 and 14 (also ignored by the PS1 GPU for
+// polygons): not zero means the page is in the native texture bank instead of
+// PS1 VRAM, in the first, second or third 512 rows of it. Its CLUT is always in
+// the first. See NativeRenderer_LockTextureBank.
+#define NATIVE_TPAGE_BANK_SHIFT     13
+#define NATIVE_TPAGE_BANK_MASK      0x6000
+#define NATIVE_TPAGE_BANK(part)     (((part) + 1) << NATIVE_TPAGE_BANK_SHIFT)
+#define NATIVE_TEXTURE_BANK_PARTS   3
+
 #endif

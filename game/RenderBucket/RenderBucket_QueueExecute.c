@@ -385,6 +385,9 @@ struct RenderBucketDrawContext
 	int vertexIndex;
 	int splitPlane;
 	int waterSplitSide;
+#if defined(CTR_NATIVE)
+	int liftStep; // Slop Cup models: how far a step towards the camera sorts, as in MAC0
+#endif
 };
 
 enum
@@ -2652,6 +2655,17 @@ static int RenderBucket_CheckProjectedPrim(struct RenderBucketDrawContext *ctx, 
 	}
 
 	gte_stopz(&depthMac0);
+#if defined(CTR_NATIVE)
+	// An eyelid lies on its eye wherever the middles of their triangles are.
+	if (ctx->liftStep != 0)
+	{
+		depthMac0 -= (int)((command >> 24) & 3) * ctx->liftStep;
+		if (depthMac0 < 0)
+		{
+			depthMac0 = 0;
+		}
+	}
+#endif
 	*depthMac0Out = depthMac0;
 	return 1;
 }
@@ -5468,6 +5482,9 @@ static int RenderBucket_PrepareDrawContext(struct RenderBucketDrawContext *ctx, 
 	ctx->anim = anim;
 	ctx->vertData = MODELFRAME_GETVERT(mf);
 	ctx->waterSplitSide = -1;
+#if defined(CTR_NATIVE)
+	ctx->liftStep = SlopCup_ModelLift(mh, inst);
+#endif
 	if (nextFrame != 0)
 	{
 		ctx->nextVertData = (char *)nextFrame + mf->vertexOffset;

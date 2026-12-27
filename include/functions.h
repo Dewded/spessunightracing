@@ -494,6 +494,16 @@ b32 SpecialNights_LightingFrame(struct GameTracker *gGT);
 s32 SpecialNights_LightingRowString(void);
 b32 SpecialNights_IsLightingRow(s32 stringIndex);
 void SpecialNights_OpenLightingFromMenu(void);
+// Slop Cup: our own tracks.
+b32 SlopCup_Active(void);
+b32 SlopCup_Requested(void);
+void SlopCup_Request(b32 wanted);
+b32 SlopCup_OwnsSpan(u32 ptr, u32 size);
+s32 SlopCup_ModelLift(const struct ModelHeader *mh, const struct Instance *inst);
+void SlopCup_LevelLoaded(struct GameTracker *gGT);
+void SlopCup_SwapInstanceLists(void);
+void SlopCup_RaceStart(void);
+u32 SlopCup_RespawnNodeFor(u32 checkpoint);
 void MM_SpecialNightsStats_Init(void);
 struct RectMenu *MM_SpecialNightsStats_Menu(void);
 void MM_SpecialNightsStats_MenuProc(struct RectMenu *menu);

@@ -57,7 +57,13 @@ internal short GetTPageBase(int tpage)
 
 	// NOTE(aalhendi): ctr-native local divergence for CTR retail emitters. The
 	// shader wants xPage + yPage * 16, not raw draw-mode bits.
-	return (s16)((page & 0xf) | ((page & 0x10) ? 0x10 : 0));
+	return (s16)((page & 0xf) | ((page & 0x10) ? 0x10 : 0) | (((page & NATIVE_TPAGE_BANK_MASK) >> NATIVE_TPAGE_BANK_SHIFT) << 5));
+}
+
+// The native texture bank starts 512 rows down, which is CLUT bit 15.
+internal s16 NativeGpu_BankClut(int tpage, s16 clut)
+{
+	return ((tpage & NATIVE_TPAGE_BANK_MASK) != 0) ? (s16)((u16)clut | 0x8000u) : clut;
 }
 
 internal s16 NativeGpu_SignExtend11(u32 value)
@@ -467,6 +473,7 @@ void MakeTexcoordQuad(GrVertex *vertex, u8 *uv0, u8 *uv1, u8 *uv2, u8 *uv3, s16 
 
 	const u8 bright = 2;
 	const short texPage = GetTPageBase(page);
+	clut = NativeGpu_BankClut(page, clut);
 
 	vertex[0].u = uv0[0];
 	vertex[0].v = uv0[1];
@@ -527,6 +534,7 @@ void MakeTexcoordTriangle(GrVertex *vertex, u8 *uv0, u8 *uv1, u8 *uv2, s16 page,
 
 	const u8 bright = 2;
 	const short texPage = GetTPageBase(page);
+	clut = NativeGpu_BankClut(page, clut);
 
 	vertex[0].u = uv0[0];
 	vertex[0].v = uv0[1];
@@ -588,6 +596,7 @@ void MakeTexcoordRect(GrVertex *vertex, u8 *uv, s16 page, s16 clut, s16 w, s16 h
 	const u8 bright = 2;
 	const u8 dither = 0;
 	const short texPage = GetTPageBase(page);
+	clut = NativeGpu_BankClut(page, clut);
 
 	vertex[0].u = uv[0];
 	vertex[0].v = uv[1];

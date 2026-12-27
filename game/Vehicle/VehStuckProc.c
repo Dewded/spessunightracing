@@ -224,6 +224,10 @@ void VehStuckProc_MaskGrab_FindDestPos(struct Driver *d, struct QuadBlock *quad)
 			register u32 restartIndex CTR_PSX_REGISTER("$3") = sourceQuad->checkpointIndex;
 			register size_t restartOffset CTR_PSX_REGISTER("$2");
 
+#if defined(CTR_NATIVE)
+			// Slop Cup: far enough back for a run-up to the next hole.
+			restartIndex = SlopCup_RespawnNodeFor(restartIndex);
+#endif
 			restartPoints = level->ptr_restart_points;
 			restartOffset = CTR_MipsSll(CTR_MipsAddLo(CTR_MipsSll(restartIndex, 1), restartIndex), 2);
 			CTR_PSX_KEEP_VALUE(level);

@@ -373,7 +373,11 @@ static int DrawLevelOvr1P_IsPlausibleTextureLayout(const struct TextureLayout *t
 		return 0;
 	}
 
+#ifdef CTR_NATIVE
+	return (texture->tpage & 0xfe00 & ~NATIVE_TPAGE_BANK_MASK) == 0;
+#else
 	return (texture->tpage & 0xfe00) == 0;
+#endif
 }
 
 #ifdef CTR_NATIVE
@@ -439,6 +443,12 @@ static int DrawLevelOvr1P_IsNativeLevelSpan(u32 ptr, u32 size)
 	if (size == 0)
 	{
 		return 0;
+	}
+
+	// Slop Cup tracks live outside the game's own memory.
+	if (SlopCup_OwnsSpan(ptr, size))
+	{
+		return 1;
 	}
 
 	const struct Mempack *pack = DrawLevelOvr1P_FindMempackContaining(ptr);
