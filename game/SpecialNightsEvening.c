@@ -365,6 +365,7 @@ internal void SpecialNights_CupIsOver(struct GameTracker *gGT, b32 recorded)
 {
 	memset(s_snPodium, 0, sizeof(s_snPodium));
 	s_snCupToShow = recorded;
+	SpecialNights_ReelCupOver();
 	if (!recorded)
 	{
 		return;

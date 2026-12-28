@@ -469,6 +469,28 @@ void SpecialNights_DrawProfile(s32 playerIndex, s32 posX, s32 posY);
 void SpecialNights_StatsFrame(struct GameTracker *gGT);
 void SpecialNights_StatsRecordRace(struct GameTracker *gGT, const int *pointsPerPosition);
 void SpecialNights_StatsRecordCupEnd(struct GameTracker *gGT);
+// Replays (SpecialNightsReplay*.c).
+b32 SpecialNights_OnStage(void);
+b32 SpecialNights_StageCameraMatrix(const struct PushBuffer *pb, MATRIX *out);
+void SpecialNights_ReplayNewRace(struct GameTracker *gGT);
+void SpecialNights_ReplayRecord(struct GameTracker *gGT);
+void SpecialNights_ReplaySound(u32 soundID, const struct Instance *inst);
+void SpecialNights_DrawShow(struct GameTracker *gGT);
+void SpecialNights_ReelCupOver(void);
+s16 SpecialNights_SessionLevel(s16 levelID);
+void SpecialNights_SessionLoad(struct GameTracker *gGT);
+void SpecialNights_FinishOrder(struct GameTracker *gGT, s32 *before, s32 *order);
+void SpecialNights_DriverFinished(struct GameTracker *gGT, s32 i);
+void SpecialNights_FinishWatch(struct GameTracker *gGT);
+b32 SpecialNights_HoldRaceEnd(struct GameTracker *gGT);
+b32 SpecialNights_OrderHidden(void);
+b32 SpecialNights_PlaceHidden(const struct Driver *d);
+b32 SpecialNights_CrownNow(const struct Driver *d);
+void SpecialNights_DrawFinishSecret(struct GameTracker *gGT);
+b32 SpecialNights_ReplayFrame(struct GameTracker *gGT);
+void SpecialNights_ReplayFrameEnd(struct GameTracker *gGT);
+s32 SpecialNights_BlueFlameNumber(const struct Model *model);
+struct Model *SpecialNights_BlueFlameModel(s32 number);
 // What hit a kart, for the tables of who hits whom.
 enum SpecialNightsHitWeapon
 {
@@ -558,6 +580,11 @@ void SlopCup_LevelLoaded(struct GameTracker *gGT);
 void SlopCup_SwapInstanceLists(void);
 void SlopCup_DropHidden(s32 *leaves);
 void SlopCup_RaceStart(void);
+s32 SlopCup_CastModelNumber(const struct Model *model);
+struct Model *SlopCup_CastModel(s32 number);
+b32 SlopCup_CastBlocks(const float *eye, const float *seen);
+float SlopCup_ShutterAt(void);
+void SlopCup_StageScenery(float open, float ms);
 b32 SlopCup_ShowIsOpen(void);
 b32 SlopCup_ShowOpen(struct GameTracker *gGT, struct Model *kart, b32 wheels);
 void SlopCup_ShowClose(struct GameTracker *gGT);
@@ -568,6 +595,9 @@ u32 SlopCup_RespawnNodeFor(u32 checkpoint);
 void MM_SpecialNightsStats_Init(void);
 struct RectMenu *MM_SpecialNightsStats_Menu(void);
 void MM_SpecialNightsStats_MenuProc(struct RectMenu *menu);
+void MM_SpecialReplays_Init(void);
+void MM_SpecialReplays_Return(void);
+struct RectMenu *MM_SpecialReplays_Menu(void);
 // Title menu exit routes to the stats and settings screens (retail routes are 0-5).
 #define MM_EXIT_ROUTE_SPECIAL_NIGHTS_STATS    0x40
 #define MM_EXIT_ROUTE_SPECIAL_NIGHTS_SETTINGS 0x41
@@ -913,6 +943,9 @@ void VehPhysProc_SpinStop_PhysAngular(struct Thread *t, struct Driver *d);
 void VehPhysProc_SpinStop_Init(struct Thread *t, struct Driver *d);
 
 void PlayLevel_UpdateLapStats(void);
+#if defined(CTR_NATIVE)
+void PlayLevel_CrownWinner(struct GameTracker *gGT, struct Driver *currDriver);
+#endif
 void MainGameEnd_SoloRaceGetReward(int subtractTimeCrateBonus);
 void MainGameEnd_SoloRaceSaveHighScore(void);
 void MainGameEnd_Initialize(void);

@@ -15,6 +15,9 @@ void MainRaceTrack_StartLoad(s16 levelID)
 
 	ElimBG_Deactivate(sdata->gGT);
 
+#if defined(CTR_NATIVE)
+	SpecialNights_SessionLoad(sdata->gGT);
+#endif
 	LOAD_LevelFile(levelID);
 	return;
 }
@@ -86,6 +89,8 @@ void MainRaceTrack_RequestLoad(s16 levelID)
 
 #if defined(CTR_NATIVE)
 	levelID = MainRaceTrack_ApplyQuickStart(gt, levelID);
+	// Special Nights: after a cup, its best moments come before the main menu.
+	levelID = SpecialNights_SessionLevel(levelID);
 #endif
 
 	// Turn off HUD

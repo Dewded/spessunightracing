@@ -1,0 +1,508 @@
+#include <common.h>
+
+// Special Nights replays, part 4: the good parts of a race (native builds only).
+//
+// Six kinds of them: a close finish, a chain of mishaps, a row of overtakes, a hit
+// that cost somebody dearly, taking the lead, a long flight. Each gets a score; a
+// show takes the best, but not the same person or the same kind all the time, and
+// everybody who sat on the sofa should be in it at least once.
+
+#if defined(CTR_NATIVE)
+
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define SN_SECOND          30 // frames
+#define SN_MOMENT_LINKS    8
+#define SN_MOMENT_MOST     96
+#define SN_MOMENT_GRID     (6 * SN_SECOND) // the scramble off the grid is no overtaking
+#define SN_CHAIN_PAUSE     (4 * SN_SECOND)
+#define SN_PASSES_WINDOW   (5 * SN_SECOND)
+#define SN_CLOSE_TICKS     288.0f // 0.3 s: worth a second look
+#define SN_UNITS_PER_METER 50
+#define SN_LINK_FALL       SN_HIT_WEAPON_COUNT
+#define SN_LINK_CRASH      (SN_HIT_WEAPON_COUNT + 1)
+
+enum SpecialNightsMomentKind
+{
+	SN_MOMENT_CLOSE,
+	SN_MOMENT_CHAIN,
+	SN_MOMENT_PASSES,
+	SN_MOMENT_STRIKE,
+	SN_MOMENT_LEAD,
+	SN_MOMENT_FLIGHT,
+	SN_MOMENT_KINDS,
+};
+
+struct SpecialNightsMoment
+{
+	u8 kind;
+	u8 who;  // whose moment
+	u8 whom; // the other one, SN_HIT_TRACK: nobody
+	u8 links;
+	s16 places; // lost in a chain or by the victim, gained in overtakes
+	s16 onto;   // place at the end, from 0
+	s32 depth;  // of the deepest fall
+	s32 from, to;
+	u8 link[SN_MOMENT_LINKS]; // SN_HIT_*, SN_LINK_*
+	u8 linkBy[SN_MOMENT_LINKS];
+	s32 linkAt[SN_MOMENT_LINKS];
+	float gap; // seconds, of a close finish
+	float score;
+};
+
+internal void SpecialNights_AddMoment(struct SpecialNightsTape *t, const struct SpecialNightsMoment *m)
+{
+	if (t->moments < SN_MOMENT_MOST)
+	{
+		t->moment[t->moments++] = *m;
+	}
+}
+
+internal s32 SpecialNights_PlaceAt(const struct SpecialNightsTape *t, s32 frame, s32 kart)
+{
+	return SpecialNights_PathAt(t, frame, kart)->place;
+}
+
+// The most places lost in the time after something happened.
+internal s32 SpecialNights_PlacesLost(const struct SpecialNightsTape *t, s32 kart, s32 before, s32 from, s32 to)
+{
+	const s32 start = SpecialNights_PlaceAt(t, before, kart);
+	s32 worst = start;
+	for (s32 f = from; f <= to; f += 3)
+	{
+		const s32 place = SpecialNights_PlaceAt(t, f, kart);
+		worst = (place > worst) ? place : worst;
+	}
+	return worst - start;
+}
+
+internal b32 SpecialNights_IsMishap(const struct SpecialNightsTapeEvent *e, s32 who)
+{
+	return (e->who == who) && ((e->kind == SN_EVENT_HIT) || (e->kind == SN_EVENT_FALL) || (e->kind == SN_EVENT_CRASH));
+}
+
+internal void SpecialNights_FindChains(struct SpecialNightsTape *t, s32 who)
+{
+	struct SpecialNightsMoment m = {0};
+	b32 byHuman = false;
+	for (s32 i = 0; i <= t->events; i++)
+	{
+		const struct SpecialNightsTapeEvent *e = (i < t->events) ? &t->event[i] : NULL;
+		if ((e != NULL) && !SpecialNights_IsMishap(e, who))
+		{
+			continue;
+		}
+		if ((m.links > 0) && ((e == NULL) || (e->frame - m.to > SN_CHAIN_PAUSE)))
+		{
+			const s32 deep = m.depth / SN_UNITS_PER_METER;
+			m.places = (s16)SpecialNights_PlacesLost(t, who, m.from - 5, m.from, m.to + (5 * SN_SECOND) / 2);
+			m.onto = (s16)SpecialNights_PlaceAt(t, m.to + 2 * SN_SECOND, who);
+			m.score = 7.0f * (powf((float)m.links, 1.4f) - 1.0f) + 5.0f * (float)m.places + ((deep > 5) ? fminf(0.35f * (float)deep, 16.0f) : 0.0f);
+			m.score += (SpecialNights_PlaceAt(t, m.from - 5, who) == 0) ? 5.0f : 0.0f;
+			if (who >= t->info.humans)
+			{
+				m.score *= byHuman ? 0.7f : 0.0f;
+			}
+			if (m.score >= 9.0f)
+			{
+				SpecialNights_AddMoment(t, &m);
+			}
+			m.links = 0;
+		}
+		if (e == NULL)
+		{
+			break;
+		}
+		if (m.links == 0)
+		{
+			memset(&m, 0, sizeof(m));
+			byHuman = false;
+			m.kind = SN_MOMENT_CHAIN;
+			m.who = (u8)who;
+			m.whom = SN_HIT_TRACK;
+			m.from = e->frame;
+		}
+		const s32 link = (e->kind == SN_EVENT_HIT) ? e->with : ((e->kind == SN_EVENT_FALL) ? SN_LINK_FALL : SN_LINK_CRASH);
+		// Hitting the wall after being hit is the same mishap still.
+		const b32 aftermath = (link == SN_LINK_CRASH) && (m.links > 0) && (e->frame - m.to < SN_SECOND / 2);
+		m.to = e->frame;
+		if (e->kind == SN_EVENT_FALL)
+		{
+			m.depth = (e->value > m.depth) ? e->value : m.depth;
+		}
+		if ((e->kind == SN_EVENT_HIT) && (e->by < SN_WORLD_KARTS) && (e->by != who))
+		{
+			m.whom = e->by;
+			byHuman |= e->by < t->info.humans;
+		}
+		if (!aftermath && (m.links < SN_MOMENT_LINKS))
+		{
+			m.link[m.links] = (u8)link;
+			m.linkBy[m.links] = (e->kind == SN_EVENT_HIT) ? e->by : SN_HIT_TRACK;
+			m.linkAt[m.links++] = e->frame;
+		}
+	}
+}
+
+internal void SpecialNights_FindStrikes(struct SpecialNightsTape *t)
+{
+	static const u8 s_worth[SN_HIT_WEAPON_COUNT] = {
+	    [SN_HIT_BOMB] = 4, [SN_HIT_ROCKET] = 3, [SN_HIT_BEAKER] = 2, [SN_HIT_TNT] = 3,   [SN_HIT_NITRO] = 3,
+	    [SN_HIT_ORB] = 4,  [SN_HIT_MASK] = 2,   [SN_HIT_SHIELD] = 3, [SN_HIT_TURBO] = 1, [SN_HIT_CLOCK] = 1,
+	};
+	for (s32 i = 0; i < t->events; i++)
+	{
+		const struct SpecialNightsTapeEvent *e = &t->event[i];
+		if ((e->kind != SN_EVENT_HIT) || (e->by >= t->info.humans) || (e->by == e->who) || (e->with >= SN_HIT_WEAPON_COUNT))
+		{
+			continue;
+		}
+		struct SpecialNightsMoment m = {0};
+		const s32 stood = SpecialNights_PlaceAt(t, e->frame - 5, e->who);
+		m.kind = SN_MOMENT_STRIKE;
+		m.who = e->by;
+		m.whom = e->who;
+		m.links = 1;
+		m.link[0] = e->with;
+		m.linkBy[0] = e->by;
+		m.linkAt[0] = m.from = m.to = e->frame;
+		m.places = (s16)SpecialNights_PlacesLost(t, e->who, e->frame - 5, e->frame, e->frame + 3 * SN_SECOND);
+		m.onto = (s16)SpecialNights_PlaceAt(t, e->frame + 2 * SN_SECOND, e->by);
+		m.score = 5.0f + (float)s_worth[e->with] + 4.0f * (float)m.places + ((e->who < t->info.humans) ? 6.0f : 0.0f) + ((stood == 0) ? 5.0f : 0.0f);
+		// The one who threw it is past them soon after: that is what it was for.
+		m.score +=
+		    ((SpecialNights_PlaceAt(t, e->frame - 5, e->by) > stood) && (m.onto < SpecialNights_PlaceAt(t, e->frame + 2 * SN_SECOND, e->who))) ? 5.0f : 0.0f;
+		SpecialNights_AddMoment(t, &m);
+	}
+}
+
+internal s32 SpecialNights_FinishFrame(const struct SpecialNightsTape *t, s32 who)
+{
+	for (s32 i = 0; i < t->events; i++)
+	{
+		if ((t->event[i].kind == SN_EVENT_FINISH) && (t->event[i].who == who))
+		{
+			return t->event[i].frame;
+		}
+	}
+	return -1;
+}
+
+internal void SpecialNights_FindPasses(struct SpecialNightsTape *t, s32 who)
+{
+	const s32 finish = SpecialNights_FinishFrame(t, who);
+	const s32 end = (finish >= 0) ? finish : (t->frames - 1);
+	s32 lights = 0; // the frame in which the race got going
+	for (; (lights < end) && (SpecialNights_PathAt(t, lights, who)->state == KS_ENGINE_REVVING); lights++)
+	{
+	}
+	for (s32 f = lights + SN_MOMENT_GRID; f < end;)
+	{
+		s32 to = f + SN_PASSES_WINDOW;
+		to = (to < end) ? to : end;
+		const s32 gain = SpecialNights_PlaceAt(t, f, who) - SpecialNights_PlaceAt(t, to, who);
+		const b32 sprint = (finish >= 0) && (to == end);
+		const s32 onto = SpecialNights_PlaceAt(t, to, who);
+		if ((gain < 2) && !(sprint && (gain == 1) && (onto == 0)))
+		{
+			f += 2;
+			continue;
+		}
+		// Only as long as it took.
+		s32 from = f;
+		while ((from < to) && (SpecialNights_PlaceAt(t, from + 1, who) == SpecialNights_PlaceAt(t, f, who)))
+		{
+			from++;
+		}
+		s32 last = to;
+		while ((last > from) && (SpecialNights_PlaceAt(t, last - 1, who) == onto))
+		{
+			last--;
+		}
+		struct SpecialNightsMoment m = {0};
+		m.kind = SN_MOMENT_PASSES;
+		m.who = (u8)who;
+		m.whom = SN_HIT_TRACK;
+		m.from = from + 1;
+		m.to = last;
+		m.places = (s16)gain;
+		m.onto = (s16)onto;
+		s32 best = SpecialNights_PlaceAt(t, from, who);
+		for (s32 k = from; k <= last; k++)
+		{
+			const s32 place = SpecialNights_PlaceAt(t, k, who);
+			if (place < best)
+			{
+				best = place;
+				if (m.links < SN_MOMENT_LINKS)
+				{
+					m.linkAt[m.links++] = k;
+				}
+				// Who was passed: whoever has the place now.
+				for (s32 i = 0; i < SN_WORLD_KARTS; i++)
+				{
+					if ((i != who) && ((SpecialNights_PathAt(t, k, i)->flags & SN_PATH_THERE) != 0) && (SpecialNights_PlaceAt(t, k, i) == place + 1) &&
+					    ((i < t->info.humans) || (m.whom == SN_HIT_TRACK)))
+					{
+						m.whom = (u8)i;
+					}
+				}
+			}
+		}
+		m.score =
+		    6.0f * (float)gain + (float)(SN_PASSES_WINDOW - (last - from)) / 20.0f + ((onto == 0) ? 6.0f : 0.0f) + ((m.whom < t->info.humans) ? 3.0f : 0.0f);
+		m.score += sprint ? 9.0f : 0.0f;
+		SpecialNights_AddMoment(t, &m);
+		f = to + 1;
+	}
+}
+
+// Ticks since the lights at which somebody crossed the line, in fractions of a frame.
+internal float SpecialNights_CrossedAt(const struct SpecialNightsTapeEvent *e)
+{
+	return ((float)e->frame - 1.0f + (float)e->value / 1000.0f) * 32.0f;
+}
+
+internal void SpecialNights_FindCloseFinishes(struct SpecialNightsTape *t)
+{
+	const struct SpecialNightsTapeEvent *last = NULL;
+	struct SpecialNightsMoment m = {0};
+	b32 human = false;
+	for (s32 i = 0; i <= t->events; i++)
+	{
+		const struct SpecialNightsTapeEvent *e = (i < t->events) ? &t->event[i] : NULL;
+		if ((e != NULL) && (e->kind != SN_EVENT_FINISH))
+		{
+			continue;
+		}
+		const float gap = ((e != NULL) && (last != NULL)) ? (SpecialNights_CrossedAt(e) - SpecialNights_CrossedAt(last)) : 1e9f;
+		if ((gap > SN_CLOSE_TICKS) && (m.links > 1) && human)
+		{
+			m.score = 24.0f + 3.0f * (float)(m.links - 2) - 40.0f * m.gap + ((m.onto == 0) ? 6.0f : 0.0f);
+			SpecialNights_AddMoment(t, &m);
+		}
+		if (e == NULL)
+		{
+			break;
+		}
+		if (gap > SN_CLOSE_TICKS)
+		{
+			memset(&m, 0, sizeof(m));
+			human = false;
+			m.kind = SN_MOMENT_CLOSE;
+			m.who = e->who;
+			m.whom = SN_HIT_TRACK;
+			m.from = e->frame;
+			m.onto = (s16)SpecialNights_PlaceAt(t, e->frame + 1, e->who);
+			m.gap = 1.0f;
+		}
+		else
+		{
+			m.gap = fminf(m.gap, gap / 960.0f);
+			m.whom = (m.whom == SN_HIT_TRACK) ? e->who : m.whom;
+		}
+		human |= e->who < t->info.humans;
+		m.to = e->frame;
+		if (m.links < SN_MOMENT_LINKS)
+		{
+			m.link[m.links] = e->who;
+			m.linkAt[m.links++] = e->frame;
+		}
+		last = e;
+	}
+}
+
+internal void SpecialNights_FindLeads(struct SpecialNightsTape *t, s32 who)
+{
+	const s32 finish = SpecialNights_FinishFrame(t, who);
+	const s32 end = (finish >= 0) ? finish : (t->frames - 1);
+	s32 taken = -1;
+	for (s32 f = SN_MOMENT_GRID + 3 * SN_SECOND; f < end; f++)
+	{
+		if ((SpecialNights_PlaceAt(t, f, who) == 0) && (SpecialNights_PlaceAt(t, f - 1, who) == 1))
+		{
+			taken = f;
+		}
+		else if (SpecialNights_PlaceAt(t, f, who) != 0)
+		{
+			taken = -1;
+		}
+	}
+	if (taken < 0)
+	{
+		return;
+	}
+	struct SpecialNightsMoment m = {0};
+	m.kind = SN_MOMENT_LEAD;
+	m.who = (u8)who;
+	m.whom = SN_HIT_TRACK;
+	for (s32 i = 0; i < SN_WORLD_KARTS; i++)
+	{
+		if ((SpecialNights_PathAt(t, taken, i)->flags & SN_PATH_THERE) && (SpecialNights_PlaceAt(t, taken, i) == 1))
+		{
+			m.whom = (u8)i;
+		}
+	}
+	m.from = m.to = m.linkAt[0] = taken;
+	m.links = 1;
+	m.places = 1;
+	// The lead that won the race, taken late: that counts.
+	m.score = 6.0f + ((finish >= 0) ? 4.0f : 0.0f) + 8.0f * (float)taken / (float)end;
+	SpecialNights_AddMoment(t, &m);
+}
+
+internal void SpecialNights_FindFlights(struct SpecialNightsTape *t, s32 who)
+{
+	struct SpecialNightsMoment best = {0};
+	s32 start = -1;
+	s32 top = 0;
+	for (s32 f = 1; f < t->frames; f++)
+	{
+		const struct SpecialNightsPathPoint *p = SpecialNights_PathAt(t, f, who);
+		const b32 flying = ((p->flags & (SN_PATH_ON_ROAD | SN_PATH_FINISHED)) == 0) && ((p->state == KS_NORMAL) || (p->state == KS_DRIFTING));
+		if (flying && (start < 0))
+		{
+			start = f;
+			top = p->pos[1];
+		}
+		top = (flying && (p->pos[1] > top)) ? p->pos[1] : top;
+		if (!flying && (start >= 0))
+		{
+			const s32 frames = f - start;
+			if (((p->flags & SN_PATH_ON_ROAD) != 0) && (frames > best.to - best.from))
+			{
+				best.from = start;
+				best.to = f;
+				best.depth = top - p->pos[1];
+			}
+			start = -1;
+		}
+	}
+	if (best.to - best.from < SN_SECOND)
+	{
+		return;
+	}
+	best.kind = SN_MOMENT_FLIGHT;
+	best.who = (u8)who;
+	best.whom = SN_HIT_TRACK;
+	best.links = 1;
+	best.linkAt[0] = (best.from + best.to) / 2;
+	best.onto = (s16)SpecialNights_PlaceAt(t, best.to, who);
+	best.score = 1.0f + fminf(6.0f, (float)(best.to - best.from) / 12.0f);
+	SpecialNights_AddMoment(t, &best);
+}
+
+internal b32 SpecialNights_FindMoments(struct SpecialNightsTape *t)
+{
+	if (t->moment != NULL)
+	{
+		return true;
+	}
+	if (!SpecialNights_TapePaths(t))
+	{
+		return false;
+	}
+	t->moment = (struct SpecialNightsMoment *)calloc(SN_MOMENT_MOST, sizeof(*t->moment));
+	t->moments = 0;
+	if (t->moment == NULL)
+	{
+		return false;
+	}
+	SpecialNights_FindCloseFinishes(t);
+	for (s32 i = 0; i < SN_WORLD_KARTS; i++)
+	{
+		if ((SpecialNights_PathAt(t, 0, i)->flags & SN_PATH_THERE) == 0)
+		{
+			continue;
+		}
+		SpecialNights_FindChains(t, i);
+		if (i < t->info.humans)
+		{
+			SpecialNights_FindPasses(t, i);
+			SpecialNights_FindLeads(t, i);
+			SpecialNights_FindFlights(t, i);
+		}
+	}
+	SpecialNights_FindStrikes(t);
+	return true;
+}
+
+// ------------------------------------------------------------------- choosing
+
+struct SpecialNightsPick
+{
+	struct SpecialNightsTape *tape;
+	s32 race;
+	struct SpecialNightsMoment moment;
+};
+
+internal b32 SpecialNights_MomentHas(const struct SpecialNightsMoment *m, s32 who)
+{
+	return (m->who == who) || (m->whom == who);
+}
+
+// The best of several races, at most `most` of them, in the order they happened.
+internal s32 SpecialNights_PickMoments(struct SpecialNightsTape *const *tape, s32 tapes, struct SpecialNightsPick *out, s32 most)
+{
+	s32 picked = 0;
+	while (picked < most)
+	{
+		struct SpecialNightsPick best = {0};
+		float bestWorth = 0.0f;
+		for (s32 r = 0; r < tapes; r++)
+		{
+			if ((tape[r] == NULL) || !SpecialNights_FindMoments(tape[r]))
+			{
+				continue;
+			}
+			for (s32 i = 0; i < tape[r]->moments; i++)
+			{
+				const struct SpecialNightsMoment *m = &tape[r]->moment[i];
+				const s32 star = (m->who < tape[r]->info.humans) ? m->who : m->whom;
+				float worth = m->score;
+				b32 starSeen = false;
+				for (s32 p = 0; p < picked; p++)
+				{
+					const struct SpecialNightsMoment *o = &out[p].moment;
+					const b32 together = (out[p].race == r) && (m->from < o->to + 2 * SN_SECOND) && (o->from < m->to + 2 * SN_SECOND);
+					if (together && (SpecialNights_MomentHas(o, m->who) || SpecialNights_MomentHas(o, m->whom)))
+					{
+						worth = 0.0f; // it has been shown
+					}
+					starSeen |= o->who == star;
+					worth *= (o->who == m->who) ? 0.6f : 1.0f;
+					worth *= (o->kind == m->kind) ? 0.8f : 1.0f;
+				}
+				// The best come first; after that, those who were not in it yet.
+				worth *= (!starSeen && (picked >= 2)) ? 2.5f : 1.0f;
+				if (worth > bestWorth)
+				{
+					bestWorth = worth;
+					best.tape = tape[r];
+					best.race = r;
+					best.moment = *m;
+				}
+			}
+		}
+		if (bestWorth < 5.0f)
+		{
+			break;
+		}
+		out[picked++] = best;
+	}
+	for (s32 i = 1; i < picked; i++)
+	{
+		const struct SpecialNightsPick p = out[i];
+		s32 k = i;
+		for (; (k > 0) && ((out[k - 1].race > p.race) || ((out[k - 1].race == p.race) && (out[k - 1].moment.from > p.moment.from))); k--)
+		{
+			out[k] = out[k - 1];
+		}
+		out[k] = p;
+	}
+	return picked;
+}
+
+#endif

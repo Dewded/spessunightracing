@@ -9,6 +9,13 @@
 #define MAINFRAME_USE_KART_SPRITES(gGT) ((((gGT)->renderFlags & RENDER_FLAG_MULTIPLAYER_DECALS) != 0) && ((gGT)->numPlyrCurrGame > 1))
 #endif
 
+// Special Nights: a replay is drawn in the race's place, which stands still.
+#if defined(CTR_NATIVE)
+#define MAINFRAME_ON_STAGE() SpecialNights_OnStage()
+#else
+#define MAINFRAME_ON_STAGE() 0
+#endif
+
 #if defined(CTR_NATIVE) && defined(CTR_INTERNAL)
 #include <platform/native_perf.h>
 #define MAINFRAME_PERF_BEGIN(bucket) NativePerf_BeginScope(bucket)
@@ -529,7 +536,7 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 		ptr_mesh_info = lev->ptr_mesh_info;
 	}
 
-	if ((gGT->renderFlags & RENDER_FLAG_VISMEM_REFRESH_MASK) != 0)
+	if (((gGT->renderFlags & RENDER_FLAG_VISMEM_REFRESH_MASK) != 0) && !MAINFRAME_ON_STAGE())
 	{
 		MainFrame_VisMemFullFrame(gGT, gGT->level1);
 	}
@@ -657,7 +664,7 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 		    // if not cutscene
 		    // if not in adventure arena
 		    // if not in main menu
-		    ((gGT->gameMode1 & (GAME_CUTSCENE | ADVENTURE_ARENA | MAIN_MENU)) == 0) && dotLightsLoadReady)
+		    ((gGT->gameMode1 & (GAME_CUTSCENE | ADVENTURE_ARENA | MAIN_MENU)) == 0) && dotLightsLoadReady && !MAINFRAME_ON_STAGE())
 		{
 			DotLights_AudioAndVideo(gGT);
 		}
@@ -670,7 +677,7 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 		}
 
 		// if game is not loading
-		if (sdata->Loading.stage == LOAD_IDLE)
+		if ((sdata->Loading.stage == LOAD_IDLE) && !MAINFRAME_ON_STAGE())
 		{
 			// If game is not paused
 			if ((gGT->gameMode1 & PAUSE_ALL) == 0)
@@ -1001,6 +1008,8 @@ void RenderAllHUD(struct GameTracker *gGT)
 #if defined(CTR_NATIVE)
 	SpecialNights_DrawDriverNames(gGT);
 	SpecialNights_DrawPodiumNames(gGT);
+	SpecialNights_DrawFinishSecret(gGT);
+	SpecialNights_DrawShow(gGT);
 #endif
 
 	// if drawing intro-race title bars

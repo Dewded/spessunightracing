@@ -1542,12 +1542,13 @@ void MM_SpecialNight_InitWhoDrove(void)
 // show first, and a night goes on. False: nothing of the kind, the title it is.
 b32 MM_SpecialNight_Returning(void)
 {
-	const b32 cup = s_snCupToShow;
-	const b32 night = s_snEveningCup;
+	const b32 replays = SpecialNights_SessionFromPage();
+	const b32 cup = s_snCupToShow && !replays;
+	const b32 night = s_snEveningCup && !replays;
 
 	s_snCupToShow = false;
 	s_snEveningCup = false;
-	if (!cup && !night)
+	if (!cup && !night && !replays)
 	{
 		return false;
 	}
@@ -1560,6 +1561,13 @@ b32 MM_SpecialNight_Returning(void)
 	GAME_TRACKER->pushBuffer[0].distanceToScreen_PREV = TITLE_DEFAULT_DISTANCE_TO_SCREEN;
 	GAME_TRACKER->pushBuffer[0].distanceToScreen_CURR = TITLE_DEFAULT_DISTANCE_TO_SCREEN;
 	MM_TITLE_INTRO_FRAME = TITLE_INTRO_SKIP_FRAME;
+
+	if (replays)
+	{
+		MM_SpecialReplays_Return();
+		MM_ACTIVE_MENU = MM_SpecialReplays_Menu();
+		return true;
+	}
 
 	SpecialNights_EveningRefresh();
 	memset(&s_snNight, 0, sizeof(s_snNight));

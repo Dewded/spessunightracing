@@ -89,11 +89,12 @@ global_variable struct SlopActor s_slopCast[] = {
 global_variable struct
 {
 	struct Model *model[SLOP_ROLES];
-	float clock;    // milliseconds since the race loaded
-	float doorOpen; // milliseconds the back door stays open
-	u32 luck;       // counts who slips through
-	float door;     // how far up it is
-	b32 quiet;      // nobody gets hurt and nothing is heard (see SlopCupShow.c)
+	float clock;     // milliseconds since the race loaded
+	float doorOpen;  // milliseconds the back door stays open
+	u32 luck;        // counts who slips through
+	float door;      // how far up it is
+	float shownDoor; // the same, but for replays
+	b32 quiet;       // nobody gets hurt and nothing is heard (see SlopCupShow.c)
 } s_slopStage;
 
 struct SlopSitter
@@ -715,7 +716,71 @@ internal void Slop_StageTick(struct Thread *t)
 	if (door != s_slopStage.door)
 	{
 		s_slopStage.door = door;
+		s_slopStage.shownDoor = door;
 		SlopCup_MoveShutter(door);
+	}
+}
+
+// For replays: the cast's models by number, how far the back door is open, and the
+// door and the grass as a replay has them (open < 0: as in the race again).
+s32 SlopCup_CastModelNumber(const struct Model *model)
+{
+	for (s32 i = 0; i < SLOP_ROLES; i++)
+	{
+		if ((model != NULL) && (s_slopStage.model[i] == model))
+		{
+			return i;
+		}
+	}
+	return -1;
+}
+
+struct Model *SlopCup_CastModel(s32 number)
+{
+	return ((number >= 0) && (number < SLOP_ROLES)) ? s_slopStage.model[number] : NULL;
+}
+
+// Would one of the big ones stand in the picture, between a camera at `eye` and `seen`?
+b32 SlopCup_CastBlocks(const float *eye, const float *seen)
+{
+	const struct SlopV3 a = Slop_V3(eye[0], eye[1], eye[2]);
+	const struct SlopV3 way = Slop_Sub(Slop_V3(seen[0], seen[1], seen[2]), a);
+	const float size = Slop_Dot(way, way);
+	for (s32 i = 0; i < (s32)len(s_slopCast); i++)
+	{
+		const struct SlopActor *who = &s_slopCast[i];
+		const float wide = (who->role == SLOP_ROLE_GORP) ? 430.0f : ((who->role == SLOP_ROLE_KLONK) ? 300.0f : ((who->role == SLOP_ROLE_BIN) ? 190.0f : 0.0f));
+		if ((who->inst == NULL) || (wide == 0.0f) || (size < 1.0f))
+		{
+			continue;
+		}
+		// Whoever is right behind what is looked at may be seen with it.
+		const struct SlopV3 to = Slop_Sub(Slop_Add(who->pos, Slop_V3(0.0f, wide * 0.4f, 0.0f)), a);
+		const struct SlopV3 off = Slop_Sub(to, Slop_Mul(way, Slop_Clamp(Slop_Dot(to, way) / size, 0.0f, 0.7f)));
+		if (Slop_Dot(off, off) < wide * wide)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+float SlopCup_ShutterAt(void)
+{
+	return s_slopStage.door;
+}
+
+void SlopCup_StageScenery(float open, float ms)
+{
+	const float want = (open < 0.0f) ? s_slopStage.door : open;
+	if (want != s_slopStage.shownDoor)
+	{
+		s_slopStage.shownDoor = want;
+		SlopCup_MoveShutter(want);
+	}
+	if (ms > 0.0f)
+	{
+		Slop_PlayGrass(Slop_Clamp(ms, 0.0f, 100.0f));
 	}
 }
 
@@ -726,6 +791,7 @@ internal struct Thread *Slop_SetTheStage(void (*tick)(struct Thread *t))
 	s_slopStage.clock = 0.0f;
 	s_slopStage.doorOpen = 0.0f;
 	s_slopStage.door = 0.0f;
+	s_slopStage.shownDoor = 0.0f;
 	s_slopStage.luck = 0;
 	SlopCup_MoveShutter(0.0f);
 	for (s32 i = 0; i < (s32)len(s_slopCast); i++)

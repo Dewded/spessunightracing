@@ -25,6 +25,37 @@ enum PlayLevelConstants
 	PLAYLEVEL_BLASTED_DAMAGE = 2,
 };
 
+// Special Nights: a really close finish is a secret until its replay.
+#if defined(CTR_NATIVE)
+#define PLAYLEVEL_PLACE_IS_SECRET(driver) SpecialNights_PlaceHidden(driver)
+#else
+#define PLAYLEVEL_PLACE_IS_SECRET(driver) 0
+#endif
+
+
+#if defined(CTR_NATIVE)
+// The confetti for whoever came first.
+void PlayLevel_CrownWinner(struct GameTracker *gGT, struct Driver *currDriver)
+{
+	// amount of confetti particles
+	gGT->confetti.numParticles_max = PLAYLEVEL_CONFETTI_PARTICLES;
+	gGT->confetti.vanishRate = PLAYLEVEL_CONFETTI_PARTICLES;
+
+	// one person won,
+	// one person gets confetti
+	gGT->numWinners = PLAYLEVEL_SINGLE_WINNER_COUNT;
+
+	u8 driverID = currDriver->driverID;
+
+	// add driver ID to array of confetti winners
+	gGT->winnerIndex[PLAYLEVEL_FIRST_WINNER_INDEX] = driverID;
+
+	// edit window variables for confetti
+	gGT->pushBuffer[driverID].fadeFromBlack_currentValue = PLAYLEVEL_WINNER_FADE_CURRENT;
+	gGT->pushBuffer[driverID].fadeFromBlack_desiredResult = PLAYLEVEL_WINNER_FADE_DESIRED;
+	gGT->pushBuffer[driverID].fade_step = PLAYLEVEL_WINNER_FADE_STEP;
+}
+#endif
 
 void PlayLevel_UpdateLapStats(void)
 {
@@ -61,8 +92,18 @@ void PlayLevel_UpdateLapStats(void)
 		}
 	}
 
+#if defined(CTR_NATIVE)
+	// Special Nights: whoever crosses the line first within a frame is looked at first.
+	s32 distances[PLAYLEVEL_DRIVER_COUNT];
+	s32 lookOrder[PLAYLEVEL_DRIVER_COUNT];
+	SpecialNights_FinishOrder(gGT, distances, lookOrder);
+	for (int look = 0; look < PLAYLEVEL_DRIVER_COUNT; look++)
+	{
+		driverIndex = lookOrder[look];
+#else
 	for (driverIndex = 0; driverIndex < PLAYLEVEL_DRIVER_COUNT; driverIndex++)
 	{
+#endif
 		gGT->driversInRaceOrder[driverIndex] = NULL;
 
 		currDriver = gGT->drivers[driverIndex];
@@ -73,8 +114,12 @@ void PlayLevel_UpdateLapStats(void)
 		}
 
 		// before and after
+#if defined(CTR_NATIVE)
+		distToFinish_prev = distances[driverIndex];
+#else
 		distToFinish_prev = currDriver->distanceToFinish_curr;
 		VehLap_UpdateProgress(currDriver);
+#endif
 		distToFinish_curr = currDriver->distanceToFinish_curr;
 
 		int drivenBackwards = currDriver->distanceDrivenBackwards + (distToFinish_curr - distToFinish_prev);
@@ -188,6 +233,9 @@ void PlayLevel_UpdateLapStats(void)
 					// how many drivers have finished the race
 					currDriver->driverRank = sdata->numPlayersFinishedRace;
 					sdata->numPlayersFinishedRace++;
+#if defined(CTR_NATIVE)
+					SpecialNights_DriverFinished(gGT, driverIndex);
+#endif
 				}
 
 				// you have no weapon
@@ -196,6 +244,13 @@ void PlayLevel_UpdateLapStats(void)
 				if ((currDriver->actionsFlagSet & ACTION_BOT) == 0)
 				{
 					// If this racer is in first place
+#if defined(CTR_NATIVE)
+					// Special Nights: not while it is a secret.
+					if ((currDriver->driverRank == PLAYLEVEL_FIRST_PLACE_RANK) && SpecialNights_CrownNow(currDriver))
+					{
+						PlayLevel_CrownWinner(gGT, currDriver);
+					}
+#else
 					if (currDriver->driverRank == PLAYLEVEL_FIRST_PLACE_RANK)
 					{
 						// amount of confetti particles
@@ -216,6 +271,7 @@ void PlayLevel_UpdateLapStats(void)
 						gGT->pushBuffer[driverID].fadeFromBlack_desiredResult = PLAYLEVEL_WINNER_FADE_DESIRED;
 						gGT->pushBuffer[driverID].fade_step = PLAYLEVEL_WINNER_FADE_STEP;
 					}
+#endif
 					if (currDriver->noItemTimer != 0)
 					{
 						currDriver->noItemTimer = 0;
@@ -390,6 +446,11 @@ void PlayLevel_UpdateLapStats(void)
 		}
 	}
 
+#if defined(CTR_NATIVE)
+	// Special Nights: is this going to be a close finish?
+	SpecialNights_FinishWatch(gGT);
+#endif
+
 	for (driverIndex = 0; driverIndex < gGT->numPlyrCurrGame; driverIndex++)
 	{
 		// pointer to each player structure
@@ -403,7 +464,7 @@ void PlayLevel_UpdateLapStats(void)
 		int currRank = currDriver->driverRank;
 
 		if ((PLAYLEVEL_UNSORTED_RANK < currRank) && (PLAYLEVEL_PASS_VOICELINE_DELAY < gGT->elapsedEventTime) &&
-		    ((s8)gGT->humanPlayerPositions[driverIndex] < currRank))
+		    ((s8)gGT->humanPlayerPositions[driverIndex] < currRank) && !PLAYLEVEL_PLACE_IS_SECRET(currDriver))
 		{
 			int characterID = data.characterIDs[gGT->driversInRaceOrder[currRank - 1]->driverID];
 
@@ -436,6 +497,13 @@ void PlayLevel_UpdateLapStats(void)
 	        // Arcade mode, all humans finished
 	        ((gGT->gameMode1 & ARCADE_MODE) != 0) && (humanPlayerCount <= finishedHumanCount)))
 	{
+#if defined(CTR_NATIVE)
+		// Special Nights: a close finish is shown again before anybody is told who won.
+		if (SpecialNights_HoldRaceEnd(gGT))
+		{
+			return;
+		}
+#endif
 		// End race for all drivers
 		for (currRank = 0; currRank < PLAYLEVEL_DRIVER_COUNT; currRank++)
 		{

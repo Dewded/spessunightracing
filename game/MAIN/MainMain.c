@@ -336,6 +336,12 @@ u32 main(void)
 			GAMEPAD_ProcessAnyoneVars(gGS);
 
 			// Start new frame (ClearOTagR)
+#if defined(CTR_NATIVE)
+			// Special Nights: while a replay is shown, the race stands still.
+			const b32 replayShown = SpecialNights_ReplayFrame(gGT);
+#else
+			const b32 replayShown = false;
+#endif
 			MainFrame_ResetDB(gGT);
 
 			if (
@@ -395,7 +401,7 @@ u32 main(void)
 				DecalFont_DrawMultiLine(sdata->lngStrings[LNG_DEMO_MODE_PRESS_ANY_BUTTON_TO_EXIT], 0x100, uVar12, 0x200, FONT_SMALL, JUSTIFY_CENTER | ORANGE);
 			}
 
-			if ((gGT->gameMode1 & LOADING) == 0)
+			if (((gGT->gameMode1 & LOADING) == 0) && !replayShown)
 			{
 #if defined(CTR_NATIVE) && defined(CTR_INTERNAL)
 				NativePerf_BeginScope(NATIVE_PERF_BUCKET_GAME_LOGIC);
@@ -418,6 +424,7 @@ u32 main(void)
 
 
 #ifdef CTR_NATIVE
+			SpecialNights_ReplayRecord(gGT);
 			Platform_BeginFrame();
 #endif
 #if defined(CTR_NATIVE) && defined(CTR_INTERNAL)
@@ -429,6 +436,7 @@ u32 main(void)
 #endif
 #ifdef CTR_NATIVE
 			Platform_EndFrame();
+			SpecialNights_ReplayFrameEnd(gGT);
 #endif
 
 

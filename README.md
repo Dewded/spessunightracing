@@ -352,6 +352,36 @@ Arcade and VS cups are recorded for the stats tables when every human player has
   `track_records` hold the same tables. The schema is `tools/special_nights/schema.sql`. The game holds the file open only
   while saving, so it can be read while the game runs. Back it up: it is your group's history.
 
+## Race Replays
+
+Every Arcade and VS race is recorded while you drive. What you get out of it:
+
+- **Photo finish.** When two or more karts reach the line within about a third of a second, the game keeps quiet: places,
+  FINISHED and the winner's confetti stay hidden until everybody in that bunch is across. Then the finish is shown again in
+  slow motion from a camera right on the line, with the gaps in thousandths, and only then comes the result. **Cross** skips.
+- **Best of the cup.** After the podium comes a reel of up to seven clips from all four races: disaster chains (hit by a
+  rocket, blown up, and down the hole), good shots, several overtakes in a row, taking the lead, long flights and close
+  finishes. Long chains, places lost and deep falls count most, and everybody who played should be in it once. **Cross**
+  goes to the next clip, **Start** to the main menu.
+- **Watch it yourself.** Press **Select** on the results of a race, or open SPESSU STATS and press **Circle** for the saved
+  ones. There, **Cross** plays the whole race and **Circle** only its best bits. While watching:
+
+| Button | What it does |
+| --- | --- |
+| Cross | Pause |
+| Left / Right | Wind back and forth |
+| Up / Down | Speed, from an eighth to double |
+| Square | Camera: TV, chase, front, around |
+| Circle | Next driver |
+| L1 / R1 | The good part before / after this one (marked on the timeline) |
+| Select | Keep this replay |
+| Triangle | Back |
+
+The files are in `replays/` next to the game, two to three megabytes for each minute. The newest 16 stay, older ones are
+deleted unless you chose to keep them. They hold numbers only, no game data, and need the same version of the game; the page
+says so when a file is from another one. Copy them to another PC with the same build and they play there too. Git ignores
+the folder.
+
 ## Quick Launcher (Windows)
 
 Double-click `play.bat` in the repository root, or run `.\play.bat` from PowerShell. It opens a menu: **Up/Down**

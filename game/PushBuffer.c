@@ -262,6 +262,10 @@ void PushBuffer_SetMatrixVP(struct PushBuffer *pb)
 
 	scratch->rot = pb->rot;
 	ConvertRotToMatrix(matrixDST, &scratch->rot);
+#if defined(CTR_NATIVE)
+	// Special Nights: the slow cameras of replays turn in finer steps.
+	SpecialNights_StageCameraMatrix(pb, matrixDST);
+#endif
 
 	pb->matrix_Camera.t[0] = pb->pos.x;
 	pb->matrix_Camera.t[1] = pb->pos.y;

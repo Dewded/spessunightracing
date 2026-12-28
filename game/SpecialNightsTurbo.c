@@ -105,6 +105,25 @@ internal struct Model *SpecialNights_BlueFlame(s32 frame, struct Model *source)
 	return &blue->model;
 }
 
+// Which of the blue flames a model is, or -1; and the other way round.
+s32 SpecialNights_BlueFlameNumber(const struct Model *model)
+{
+	for (s32 frame = 0; frame < SN_FLAME_FRAMES; frame++)
+	{
+		if (s_snBlueFlames[frame].valid && (model == &s_snBlueFlames[frame].model))
+		{
+			return frame;
+		}
+	}
+	return -1;
+}
+
+struct Model *SpecialNights_BlueFlameModel(s32 number)
+{
+	struct Model *source = ((number >= 0) && (number < SN_FLAME_FRAMES)) ? GAME_TRACKER->modelPtr[STATIC_TURBO_EFFECT + number] : NULL;
+	return (source != NULL) ? SpecialNights_BlueFlame(number, source) : NULL;
+}
+
 // VehTurbo_ThTick, after picking this frame's flame model.
 struct Model *SpecialNights_TurboFlameModel(struct Driver *driver, struct Model *model)
 {

@@ -112,7 +112,12 @@ void AA_EndEvent_DrawMenu(void)
 	}
 	CTR_PSX_RELOAD(GAME_FRAMES_SINCE_RACE_ENDED);
 
+#if defined(CTR_NATIVE)
+	// Special Nights: Arcade with 3 or 4 players has no big numbers.
+	if ((driver->instBigNum != NULL) && (driver->instFruitDisp != NULL) && (driver->instBigNum->scale.x != AA_BIG_NUM_TARGET_SCALE))
+#else
 	if (driver->instBigNum->scale.x != AA_BIG_NUM_TARGET_SCALE)
+#endif
 	{
 		driver->instFruitDisp->scale.x = 0;
 		driver->instFruitDisp->scale.y = 0;
@@ -657,6 +662,29 @@ race_lost:
 		}
 	}
 }
+#if defined(CTR_NATIVE)
+// Special Nights: Arcade with 3 or 4 players, which the original doesn't have. Its big
+// numbers, clocks and boxes are made for one or two views; a quarter of the screen gets
+// a line and the time. The place stays where it was during the race.
+internal b32 AA_EndEvent_DisplayTimeSmall(s16 driverId)
+{
+	struct GameTracker *gGT = GAME_TRACKER;
+	struct Driver *driver = gGT->drivers[driverId];
+	const RECT *view = &gGT->pushBuffer[driverId].rect;
+
+	if (gGT->numPlyrCurrGame < 3)
+	{
+		return (driver == NULL) || (driver->instBigNum == NULL);
+	}
+	driver->framesSinceRaceEnded_forThisDriver++;
+	DecalFont_DrawLine(GAME_LANGUAGE_STRINGS[LNG_FINISHED], (s16)(view->x + view->w / 2), (s16)(view->y + view->h / 2 - 30), FONT_BIG,
+	                   (JUSTIFY_CENTER | ORANGE));
+	DecalFont_DrawLine(RECTMENU_DrawTime(driver->timeElapsedInRace), (s16)(view->x + view->w / 2), (s16)(view->y + view->h / 2 - 12), FONT_SMALL,
+	                   (JUSTIFY_CENTER | WHITE));
+	return true;
+}
+#endif
+
 void AA_EndEvent_DisplayTime(s16 driverId, s16 timeOffsetFrames)
 {
 	struct Driver *driver;
@@ -673,6 +701,13 @@ void AA_EndEvent_DisplayTime(s16 driverId, s16 timeOffsetFrames)
 	s32 suffixY;
 	s32 clockY;
 	s32 hudArrayIndex;
+
+#if defined(CTR_NATIVE)
+	if (AA_EndEvent_DisplayTimeSmall(driverId))
+	{
+		return;
+	}
+#endif
 
 	// NOTE(aalhendi): Retail materializes both absolute pages before either
 	// lookup. Keeping that order preserves the entry register allocation.

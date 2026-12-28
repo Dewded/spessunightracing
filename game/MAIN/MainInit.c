@@ -661,6 +661,7 @@ void MainInit_FinalizeInit(struct GameTracker *gGT)
 	INSTANCE_LevInitAll(lev1->ptrInstDefs, lev1->numInstances);
 #if defined(CTR_NATIVE)
 	SlopCup_RaceStart();
+	SpecialNights_ReplayNewRace(gGT);
 #endif
 
 	// Debug_ToggleNormalSpawn == normal spawn

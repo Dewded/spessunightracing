@@ -742,6 +742,15 @@ void MM_SpecialNightsStats_MenuProc(struct RectMenu *menu)
 		return;
 	}
 
+	if ((taps & BTN_CIRCLE) != 0)
+	{
+		OtherFX_Play(1, 1);
+		RECTMENU_ClearInput();
+		MM_SpecialReplays_Init();
+		MM_DESIRED_MENU = MM_SpecialReplays_Menu();
+		return;
+	}
+
 	if ((page != NULL) && page->cups && (page->numRows > 0) && ((taps & BTN_CROSS_one) != 0))
 	{
 		OtherFX_Play(1, 1);
@@ -773,6 +782,7 @@ void MM_SpecialNightsStats_MenuProc(struct RectMenu *menu)
 	}
 
 	DecalFont_DrawLine("SPESSU STATS", 256, 11, FONT_BIG, JUSTIFY_CENTER | ORANGE);
+	DecalFont_DrawLine("@ REPLAYS", 496, 14, FONT_SMALL, JUSTIFY_RIGHT | PERIWINKLE);
 
 	if ((page == NULL) || (s_snMessage[0] != 0))
 	{

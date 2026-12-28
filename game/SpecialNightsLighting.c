@@ -134,6 +134,17 @@ struct SpecialNightsLooks
 	struct NativeRtLook look[2];
 };
 
+struct SpecialNightsSeen
+{
+	struct Instance **instances;
+	s32 leafWords;
+	s32 faceWords;
+	s32 waterWords;
+	s32 leaves[SN_LIGHT_VIS_WORDS];
+	s32 faces[SN_LIGHT_VIS_WORDS];
+	s32 water[SN_LIGHT_VIS_WORDS];
+};
+
 struct SpecialNightsLighting
 {
 	b32 loaded;
@@ -166,11 +177,7 @@ struct SpecialNightsLighting
 	float pitch;
 	SVec3 gamePos;
 	SVec3 gameRot;
-	struct Instance **gameInstances;
-	s32 leafWords;
-	s32 faceWords;
-	s32 leafBackup[SN_LIGHT_VIS_WORDS];
-	s32 faceBackup[SN_LIGHT_VIS_WORDS];
+	struct SpecialNightsSeen gameSeen;
 };
 
 global_variable struct SpecialNightsLighting s_snLight = {.level = -1, .track = -1};
@@ -390,20 +397,63 @@ internal void SpecialNights_ChangeLook(const struct NativeRtLook *look)
 // ---------------------------------------------------------------------------
 // Free camera
 
-// Everything counts as visible while flying: the track's own lists only cover
-// what can be seen from the road.
-internal void SpecialNights_FlyShowAll(struct GameTracker *gGT)
+// What the game thinks the first camera can see of the level: kept, replaced by all
+// of it, put back. Everything counts as visible while flying (and in replays): the
+// track's own lists only cover what can be seen from the road.
+internal s32 *SpecialNights_SeenWater(struct GameTracker *gGT)
+{
+	return ((gGT->level1->configFlags & 4) == 0) ? (s32 *)gGT->visMem1->visOVertList[0] : (s32 *)gGT->visMem1->visSCVertList[0];
+}
+
+internal b32 SpecialNights_KeepSeen(struct GameTracker *gGT, struct SpecialNightsSeen *seen)
+{
+	struct VisMem *visMem = gGT->visMem1;
+	const struct mesh_info *mesh = (gGT->level1 != NULL) ? gGT->level1->ptr_mesh_info : NULL;
+
+	if ((visMem == NULL) || (mesh == NULL))
+	{
+		return false;
+	}
+	seen->instances = gGT->cameraDC[0].visInstSrc;
+	seen->leafWords = (mesh->numBspNodes + 0x1f) >> 5;
+	seen->faceWords = (mesh->numQuadBlock + 0x1f) >> 5;
+	if ((visMem->visLeafList[0] == NULL) || (seen->leafWords > SN_LIGHT_VIS_WORDS))
+	{
+		seen->leafWords = 0;
+	}
+	if ((visMem->visFaceList[0] == NULL) || (seen->faceWords > SN_LIGHT_VIS_WORDS))
+	{
+		seen->faceWords = 0;
+	}
+	// Water that is seen moves.
+	const s32 *water = SpecialNights_SeenWater(gGT);
+	seen->waterWords = ((((gGT->level1->configFlags & 4) == 0) ? gGT->level1->numWaterVertices : gGT->level1->numSCVert) + 0x1f) >> 5;
+	if ((water == NULL) || (seen->waterWords > SN_LIGHT_VIS_WORDS))
+	{
+		seen->waterWords = 0;
+	}
+	memcpy(seen->water, water, (size_t)seen->waterWords * sizeof(s32));
+	memcpy(seen->leaves, visMem->visLeafList[0], (size_t)seen->leafWords * sizeof(s32));
+	memcpy(seen->faces, visMem->visFaceList[0], (size_t)seen->faceWords * sizeof(s32));
+	return true;
+}
+
+internal void SpecialNights_SeeAll(struct GameTracker *gGT, const struct SpecialNightsSeen *seen)
 {
 	struct Level *level = gGT->level1;
 	struct VisMem *visMem = gGT->visMem1;
 
-	for (s32 i = 0; i < s_snLight.leafWords; i++)
+	for (s32 i = 0; i < seen->leafWords; i++)
 	{
 		visMem->visLeafList[0][i] = -1;
 	}
-	for (s32 i = 0; i < s_snLight.faceWords; i++)
+	for (s32 i = 0; i < seen->faceWords; i++)
 	{
 		visMem->visFaceList[0][i] = -1;
+	}
+	for (s32 i = 0; i < seen->waterWords; i++)
+	{
+		SpecialNights_SeenWater(gGT)[i] = -1;
 	}
 
 	if (SlopCup_Active())
@@ -418,14 +468,26 @@ internal void SpecialNights_FlyShowAll(struct GameTracker *gGT)
 	}
 }
 
+// again: the game shall fetch its lists anew, in case they changed meanwhile.
+internal void SpecialNights_PutSeenBack(struct GameTracker *gGT, const struct SpecialNightsSeen *seen, b32 again)
+{
+	gGT->cameraDC[0].visInstSrc = seen->instances;
+	memcpy(gGT->visMem1->visLeafList[0], seen->leaves, (size_t)seen->leafWords * sizeof(s32));
+	memcpy(gGT->visMem1->visFaceList[0], seen->faces, (size_t)seen->faceWords * sizeof(s32));
+	memcpy(SpecialNights_SeenWater(gGT), seen->water, (size_t)seen->waterWords * sizeof(s32));
+	if (again)
+	{
+		gGT->visMem1->visLeafSrc[0] = NULL;
+		gGT->visMem1->visFaceSrc[0] = NULL;
+	}
+}
+
 internal void SpecialNights_FlyStart(struct GameTracker *gGT)
 {
 	struct PushBuffer *pb = &gGT->pushBuffer[0];
-	struct VisMem *visMem = gGT->visMem1;
-	struct mesh_info *mesh = (gGT->level1 != NULL) ? gGT->level1->ptr_mesh_info : NULL;
 	const float angle = 4096.0f / (2.0f * 3.14159265f);
 
-	if ((visMem == NULL) || (mesh == NULL))
+	if (!SpecialNights_KeepSeen(gGT, &s_snLight.gameSeen))
 	{
 		return;
 	}
@@ -443,20 +505,6 @@ internal void SpecialNights_FlyStart(struct GameTracker *gGT)
 	s_snLight.yaw = atan2f(-x, -z) * angle;
 	s_snLight.pitch = atan2f(y, sqrtf(x * x + z * z)) * angle;
 
-	s_snLight.gameInstances = gGT->cameraDC[0].visInstSrc;
-	s_snLight.leafWords = (mesh->numBspNodes + 0x1f) >> 5;
-	s_snLight.faceWords = (mesh->numQuadBlock + 0x1f) >> 5;
-	if ((visMem->visLeafList[0] == NULL) || (s_snLight.leafWords > SN_LIGHT_VIS_WORDS))
-	{
-		s_snLight.leafWords = 0;
-	}
-	if ((visMem->visFaceList[0] == NULL) || (s_snLight.faceWords > SN_LIGHT_VIS_WORDS))
-	{
-		s_snLight.faceWords = 0;
-	}
-	memcpy(s_snLight.leafBackup, visMem->visLeafList[0], (size_t)s_snLight.leafWords * sizeof(s32));
-	memcpy(s_snLight.faceBackup, visMem->visFaceList[0], (size_t)s_snLight.faceWords * sizeof(s32));
-
 	s_snLight.flying = true;
 }
 
@@ -472,12 +520,7 @@ internal void SpecialNights_FlyStop(struct GameTracker *gGT)
 
 	pb->pos = s_snLight.gamePos;
 	pb->rot = s_snLight.gameRot;
-	gGT->cameraDC[0].visInstSrc = s_snLight.gameInstances;
-	memcpy(gGT->visMem1->visLeafList[0], s_snLight.leafBackup, (size_t)s_snLight.leafWords * sizeof(s32));
-	memcpy(gGT->visMem1->visFaceList[0], s_snLight.faceBackup, (size_t)s_snLight.faceWords * sizeof(s32));
-	// The game fetches its lists again, in case they changed meanwhile.
-	gGT->visMem1->visLeafSrc[0] = NULL;
-	gGT->visMem1->visFaceSrc[0] = NULL;
+	SpecialNights_PutSeenBack(gGT, &s_snLight.gameSeen, true);
 }
 
 // A stick axis, -1 to 1, easing in from a dead zone.
@@ -558,7 +601,7 @@ internal void SpecialNights_Fly(struct GameTracker *gGT, struct PlatformFlyInput
 	pb->rot.x = (s16)(0x800 + SpecialNights_LightRound(s_snLight.pitch));
 	pb->rot.y = (s16)SpecialNights_LightRound(s_snLight.yaw);
 	pb->rot.z = 0;
-	SpecialNights_FlyShowAll(gGT);
+	SpecialNights_SeeAll(gGT, &s_snLight.gameSeen);
 }
 
 // ---------------------------------------------------------------------------
@@ -1153,7 +1196,7 @@ b32 SpecialNights_LightingFrame(struct GameTracker *gGT)
 	{
 	case SN_LIGHT_CLOSED:
 	{
-		if ((sdata->Loading.stage == LOAD_IDLE) && (gGT->level1 != NULL))
+		if ((sdata->Loading.stage == LOAD_IDLE) && (gGT->level1 != NULL) && !SpecialNights_OnStage())
 		{
 			if (requested)
 			{

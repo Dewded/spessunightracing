@@ -441,7 +441,12 @@ void Audio_Update1(void)
 
 		Level_AmbientSound();
 
+#if defined(CTR_NATIVE)
+		// Special Nights: the jingle would tell who won.
+		if (((d->actionsFlagSet & ACTION_RACE_FINISHED) != 0) && !SpecialNights_OrderHidden())
+#else
 		if ((d->actionsFlagSet & ACTION_RACE_FINISHED) != 0)
+#endif
 		{
 			struct GameTracker *endGT = GAME_TRACKER;
 

@@ -39,6 +39,8 @@ global_variable u32 s_snHitFrame;
 global_variable s32 s_snHitWeapon;
 global_variable struct Driver *s_snHitOwner;
 
+internal void SpecialNights_ReplayHit(s32 to, s32 from, s32 weapon); // SpecialNightsReplay.c
+
 internal void SpecialNights_ResetHits(void)
 {
 	memset(s_snHits, 0, sizeof(s_snHits));
@@ -143,6 +145,7 @@ void SpecialNights_CountHit(b32 landed, struct Driver *victim, struct Driver *at
 		weapon = (from == SN_HIT_TRACK) ? SN_HIT_BY_TRACK : SpecialNights_WeaponOfReason(damageType, reason, crash);
 	}
 
+	SpecialNights_ReplayHit(to, from, weapon);
 	struct SpecialNightsLastHit *last = &s_snLastHit[to];
 	const b32 same = (last->attacker == from) && (last->weapon == weapon) && (s_snHitFrame - last->frame <= SN_HIT_SAME_FRAMES);
 	last->attacker = from;

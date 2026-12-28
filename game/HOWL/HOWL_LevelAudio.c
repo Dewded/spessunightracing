@@ -423,6 +423,9 @@ void PlaySound3D(u32 soundID, struct Instance *inst)
 	int lr;
 	u32 volume;
 
+#if defined(CTR_NATIVE)
+	SpecialNights_ReplaySound(soundID, inst);
+#endif
 	for (i = 0; i < GAME_LEVEL_AUDIO_TRACKER->numPlyrCurrGame; i++)
 	{
 		s32 *direction = dir[i];

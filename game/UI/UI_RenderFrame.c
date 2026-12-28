@@ -113,7 +113,12 @@ void UI_RenderFrame_Racing()
 
 	// If you are not in Relic Race, and not in battle mode,
 	// and not in time trial
+#if defined(CTR_NATIVE)
+	// Special Nights: a close finish keeps everybody's place a secret until its replay.
+	if (((gameMode1 & (RELIC_RACE | TIME_TRIAL | BATTLE_MODE)) == 0) && !SpecialNights_OrderHidden())
+#else
 	if ((gameMode1 & (RELIC_RACE | TIME_TRIAL | BATTLE_MODE)) == 0)
+#endif
 	{
 		UI_DrawRankedDrivers();
 	}
@@ -427,7 +432,12 @@ void UI_RenderFrame_Racing()
 				UI_DrawBattleScores((int)hudStructPtr[UI_HUD_SLOT_BATTLE_SCORE].x, (int)hudStructPtr[UI_HUD_SLOT_BATTLE_SCORE].y, playerStruct);
 			}
 
+#if defined(CTR_NATIVE)
+			if (((gameMode1 & (ARCADE_MODE | ADVENTURE_MODE)) != 0) && ((playerStruct->actionsFlagSet & ACTION_RACE_FINISHED) != 0) &&
+			    !SpecialNights_PlaceHidden(playerStruct))
+#else
 			if (((gameMode1 & (ARCADE_MODE | ADVENTURE_MODE)) != 0) && ((playerStruct->actionsFlagSet & ACTION_RACE_FINISHED) != 0))
+#endif
 			{
 				AA_EndEvent_DisplayTime((u32)playerStruct->driverID, 0);
 			}
@@ -435,7 +445,15 @@ void UI_RenderFrame_Racing()
 			partTimeVariable5 = gameMode1;
 
 			// If you are in Relic Race, and not in battle mode, and not in time trial
-			if ((partTimeVariable5 & 0x4020020) == 0)
+#if defined(CTR_NATIVE)
+			if (((partTimeVariable5 & 0x4020020) == 0) && SpecialNights_PlaceHidden(playerStruct))
+			{
+				DecalFont_DrawLine("?", hudStructPtr[UI_HUD_SLOT_RANK].x, hudStructPtr[UI_HUD_SLOT_RANK].y, FONT_BIG,
+				                   (s16)(((gGT->timer & 4) != 0) ? WHITE : ORANGE));
+			}
+			else
+#endif
+			    if ((partTimeVariable5 & 0x4020020) == 0)
 			{
 				if (((playerStruct->actionsFlagSet & ACTION_RACE_FINISHED) == 0) || ((
 				                                                                        // if numPlyrCurrGame is 2
@@ -818,14 +836,21 @@ void UI_RenderFrame_Racing()
 			playerStruct = gGT->drivers[i];
 			pb = &gGT->pushBuffer[playerStruct->driverID];
 
-			if ((((playerStruct->actionsFlagSet & ACTION_RACE_FINISHED) != 0) && ((gameMode1 & (ARCADE_MODE | TIME_TRIAL)) == 0)) &&
-			    ((
-			        // cooldown is finished
-			        gGT->timerEndOfRaceVS == 0 ||
+#if defined(CTR_NATIVE)
+			if (SpecialNights_PlaceHidden(playerStruct))
+			{
+				// Neither FINISHED nor LOSER yet.
+			}
+			else
+#endif
+			    if ((((playerStruct->actionsFlagSet & ACTION_RACE_FINISHED) != 0) && ((gameMode1 & (ARCADE_MODE | TIME_TRIAL)) == 0)) &&
+			        ((
+			            // cooldown is finished
+			            gGT->timerEndOfRaceVS == 0 ||
 
-			        // cooldown has not progressed far,
-			        // so you still need to draw "Finished" and "Loser"
-			        (0x96 < gGT->timerEndOfRaceVS))))
+			            // cooldown has not progressed far,
+			            // so you still need to draw "Finished" and "Loser"
+			            (0x96 < gGT->timerEndOfRaceVS))))
 			{
 				if (
 				    // player structure + 0x482 is your rank in the race

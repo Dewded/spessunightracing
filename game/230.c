@@ -328,5 +328,6 @@
 #include "230/MM_Video.c"
 #if defined(CTR_NATIVE)
 #include "230/MM_SpecialNightsStats.c"
+#include "230/MM_SpecialReplays.c"
 #include "230/MM_SpecialNight.c"
 #endif
