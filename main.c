@@ -19,6 +19,7 @@
 #define ExitCriticalSection()
 
 #include "platform/native_assets.h"
+#include "platform/native_crash.h"
 #include "platform/native_display.h"
 #include "platform/native_quickstart.h"
 #include "platform/native_log.h"
@@ -39,6 +40,14 @@
 
 #undef RECT
 
+#ifndef CTR_NATIVE_VERSION
+#define CTR_NATIVE_VERSION "0.0.0-dev"
+#endif
+
+#ifndef CTR_NATIVE_BUILD_ID
+#define CTR_NATIVE_BUILD_ID "unknown"
+#endif
+
 #include "platform/native_disc_image.c"
 #include "platform/native_folder.c"
 #include "platform/native_assets.c"
@@ -48,6 +57,7 @@
 #include "platform/native_checkpoint.c"
 #include "platform/native_checkpoint_file.c"
 #include "platform/native_cd.c"
+#include "platform/native_crash.c"
 #include "platform/native_display.c"
 #include "platform/native_quickstart.c"
 #include "platform/native_rt.c"
@@ -102,14 +112,6 @@
 #endif
 #endif
 
-#ifndef CTR_NATIVE_VERSION
-#define CTR_NATIVE_VERSION "0.0.0-dev"
-#endif
-
-#ifndef CTR_NATIVE_BUILD_ID
-#define CTR_NATIVE_BUILD_ID "unknown"
-#endif
-
 static int NativeConsole_ShouldPauseOnError(void)
 {
 #if defined(_WIN32)
@@ -152,12 +154,17 @@ static int NativeArg_IsVersion(const char *arg)
 
 int main(int argc, char *argv[])
 {
+	NativeCrash_Install();
 	for (int argIndex = 1; argIndex < argc; argIndex++)
 	{
 		if (NativeArg_IsVersion(argv[argIndex]))
 		{
 			printf("CTR Native %s (%s)\n", CTR_NATIVE_VERSION, CTR_NATIVE_BUILD_ID);
 			return 0;
+		}
+		if (strcmp(argv[argIndex], "--crash-test") == 0)
+		{
+			NativeCrash_Test();
 		}
 	}
 

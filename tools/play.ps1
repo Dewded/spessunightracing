@@ -229,10 +229,20 @@ function Start-Game([string[]]$Extra = @()) {
 
     Clear-Host
     Write-Host "  Starting the game $($Extra -join ' ')" -ForegroundColor Cyan
+    $report = Join-Path $Root 'crash-report.txt'
+    $started = Get-Date
     & $Game @Extra | Out-Host
-    if ($LASTEXITCODE -ne 0) {
+    $code = $LASTEXITCODE
+    if ($code -ne 0) {
         Write-Host ''
-        Write-Host '  The game exited with an error. The log is "Crash Team Racing.log".' -ForegroundColor Red
+        Write-Host ('  The game exited with an error (0x{0:X8}). The log is "Crash Team Racing.log".' -f $code) -ForegroundColor Red
+        if ((Test-Path $report) -and ((Get-Item $report).LastWriteTime -ge $started)) {
+            Write-Host '  It crashed. What it says about where:' -ForegroundColor Red
+            Write-Host ''
+            Get-Content $report -TotalCount 40 | Out-Host
+            Write-Host ''
+            Write-Host "  The whole report: $report" -ForegroundColor Yellow
+        }
         Wait-Key
     }
 }

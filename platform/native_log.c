@@ -13,6 +13,38 @@
 global_variable FILE *s_logStream = NULL;
 global_variable char s_logPath[512]; // TODO(aalhendi): yeah this is an issue waiting to happen. w/e
 
+// The last of what was logged, for a crash report.
+#define PLATFORM_LOG_TAIL 6144
+global_variable char s_logTail[PLATFORM_LOG_TAIL];
+global_variable unsigned s_logTailAt;
+global_variable int s_logTailClosed;
+
+internal void Platform_LogKeep(const char *text)
+{
+	if (s_logTailClosed)
+	{
+		return;
+	}
+	for (; *text != '\0'; text++)
+	{
+		s_logTail[s_logTailAt++ % PLATFORM_LOG_TAIL] = *text;
+	}
+}
+
+void Platform_LogTailTo(FILE *out)
+{
+	if (out == NULL)
+	{
+		s_logTailClosed = 1;
+		return;
+	}
+	const unsigned count = (s_logTailAt < PLATFORM_LOG_TAIL) ? s_logTailAt : PLATFORM_LOG_TAIL;
+	for (unsigned i = s_logTailAt - count; i != s_logTailAt; i++)
+	{
+		fputc(s_logTail[i % PLATFORM_LOG_TAIL], out);
+	}
+}
+
 internal void Platform_LogWrite(FILE *consoleStream, const char *text)
 {
 	FILE *stream = (consoleStream != NULL) ? consoleStream : stdout;
@@ -22,6 +54,7 @@ internal void Platform_LogWrite(FILE *consoleStream, const char *text)
 #endif
 
 	fputs(text, stream);
+	Platform_LogKeep(text);
 
 	if (s_logStream != NULL)
 	{

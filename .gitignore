@@ -16,6 +16,7 @@
 # Runtime state.
 /memcards/
 *.log
+/crash-report.txt
 
 # Special Nights stats (keep your own backups; never commit the group's data).
 /special_nights.db

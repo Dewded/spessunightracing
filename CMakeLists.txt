@@ -135,7 +135,10 @@ if(CTR_NATIVE_MSVC_FRONTEND)
         /wd4245
         /wd4310
         /wd5287
+        # Names and lines for crash-report.txt; the code itself stays the same.
+        $<$<CONFIG:Release>:/Zi>
     )
+    target_link_options(ctr_native PRIVATE $<$<CONFIG:Release>:/DEBUG> $<$<CONFIG:Release>:/OPT:REF> $<$<CONFIG:Release>:/OPT:ICF>)
 else()
     target_compile_options(ctr_native PRIVATE
         -msse
