@@ -8,7 +8,7 @@
 // on. The PS1 raster output (snapped vertices, affine textures, dithering) is
 // untouched; RT relights it with a warm sun and its shadows, cool sky light,
 // coloured light bouncing between surfaces, and the light of flames, rockets,
-// explosions, portals, nitro crates and boost pads. Spessu Night mode swaps the
+// explosions, portals, nitro crates and boost pads. Night mode swaps the
 // sun for the moon and adds kart headlights and glowing pickups. The HUD,
 // smoke and flames are never shaded.
 //
@@ -62,11 +62,16 @@ enum NativeRtView
 void NativeRt_ConfigureFromArgs(int argc, char **argv);
 int NativeRt_IsEnabled(void);
 void NativeRt_Toggle(void);
+void NativeRt_SetEnabled(int on);
+// On only because it is night: it goes off with it.
+int NativeRt_IsEnabledByNight(void);
+// Whether this graphics card can do it.
+int NativeRt_IsAvailable(void);
 void NativeRt_CycleView(void);
 int NativeRt_GetView(void);
 void NativeRt_SetView(int view);
 
-// Spessu Night: moonlight, headlights and glowing pickups. Turning it on also
+// Night mode: moonlight, headlights and glowing pickups. Turning it on also
 // turns RT on (when the GPU can run it).
 void NativeRt_SetNightMode(int on);
 int NativeRt_GetNightMode(void);

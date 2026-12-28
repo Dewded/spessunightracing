@@ -5094,7 +5094,7 @@ static const struct Driver *RenderBucket_RtDriver(const void *object)
 }
 
 // Things that give off light: weapons, flames, explosions and portals always,
-// pickups in Spessu Night. Adds the light and returns the RT owner flags for the
+// pickups at night. Adds the light and returns the RT owner flags for the
 // instance's draws.
 static u32 RenderBucket_RtGlow(struct Instance *inst)
 {

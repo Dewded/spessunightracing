@@ -2,17 +2,18 @@
 
 // Special Nights: the "NIGHT ON" / "NIGHT OFF" toggle (native builds only).
 //
-// One menu row, in the main menu under SPESSU STATS and near the bottom of every
-// race and battle pause menu, above LIGHTING (see SpecialNightsLighting.c). Selecting it flips Spessu Night: the ray-traced
-// renderer at night, with a moon, kart headlights and glowing pickups. The RT
-// renderer turns on with it (and off again with it, if it was off before).
-// The row's label shows the current state; the menu stays open.
+// One menu row, near the bottom of every race and battle pause menu, above
+// LIGHTING (see SpecialNightsLighting.c). Selecting it flips night mode: the
+// ray-traced renderer at night, with a moon, kart headlights and glowing
+// pickups. The RT renderer turns on with it (and off again with it, if it was
+// off before). The row's label shows the current state; the menu stays open.
+// The main menu has the same in SETTINGS (see SpecialNightsSettings.c).
 
 #if defined(CTR_NATIVE)
 #include <platform/native_rt.h>
+#include <platform/native_settings.h>
 
-// Unused "na" slot in every language file; it becomes the row label. Keep the
-// label short: the main menu box grows with its widest row and covers the logo.
+// Unused "na" slot in every language file; it becomes the row label.
 #define SN_NIGHT_LNG_ROW   LNG_NA_242
 #define SN_NIGHT_MAX_PAUSE 11
 
@@ -26,11 +27,6 @@ void SpecialNights_RefreshNightLabel(void)
 	}
 }
 
-s32 SpecialNights_NightRowString(void)
-{
-	return SN_NIGHT_LNG_ROW;
-}
-
 b32 SpecialNights_IsNightRow(s32 stringIndex)
 {
 	return stringIndex == SN_NIGHT_LNG_ROW;
@@ -38,7 +34,8 @@ b32 SpecialNights_IsNightRow(s32 stringIndex)
 
 void SpecialNights_ToggleNight(void)
 {
-	NativeRt_SetNightMode(!NativeRt_GetNightMode());
+	NativeSettings_Set(NATIVE_SETTING_NIGHT, !NativeRt_GetNightMode());
+	NativeSettings_Save();
 	SpecialNights_RefreshNightLabel();
 }
 

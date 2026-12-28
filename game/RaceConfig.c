@@ -28,6 +28,10 @@ void RaceConfig_LoadGameOptions(void)
 
 	GAME_TRACKER->gameMode1 |= GAME_SAVE.options.gameMode1_vibrationFlags & GAME_MODE_VIBRATION_MASK;
 	howl_ModeSet((u8)GAME_SAVE.options.audioMode & 1);
+#if defined(CTR_NATIVE)
+	// Special Nights: the volumes set on this PC win over the memory card's.
+	SpecialNights_ApplyVolumes();
+#endif
 }
 
 void RaceConfig_SaveGameOptions(void)

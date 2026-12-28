@@ -115,11 +115,16 @@ internal void Platform_UpdateCursorVisibility(void)
 	}
 }
 
+// What the window was last told to be, or became by itself.
+global_variable b32 s_fullscreenShown = false;
+
 internal void Platform_HandleFullscreenToggle(void)
 {
 	int fullscreen = (SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN) != 0;
 
 	SDL_SetWindowFullscreen(g_window, fullscreen == 0);
+	NativeDisplay_SetFullscreen(fullscreen == 0);
+	s_fullscreenShown = fullscreen == 0;
 	SDL_GetWindowSize(g_window, &g_windowWidth, &g_windowHeight);
 	Platform_UpdateCursorVisibility();
 	NativeRenderer_ResetDevice();
@@ -282,6 +287,7 @@ void Platform_Init(const char *title, int width, int height)
 	}
 
 	atexit(Platform_Shutdown);
+	s_fullscreenShown = NativeDisplay_IsFullscreen();
 	Platform_UpdateCursorVisibility();
 	Platform_InputInit();
 }
@@ -455,6 +461,17 @@ void Platform_PollHostEvents(void)
 {
 	SDL_Event event;
 
+	// The settings screen asks for a change by changing the setting.
+	if ((g_window != NULL) && (s_fullscreenShown != NativeDisplay_IsFullscreen()))
+	{
+		const b32 wanted = NativeDisplay_IsFullscreen();
+		if (((SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN) != 0) != wanted)
+		{
+			Platform_HandleFullscreenToggle();
+		}
+		s_fullscreenShown = wanted;
+	}
+
 	while (SDL_PollEvent(&event))
 	{
 		switch (event.type)
@@ -473,6 +490,8 @@ void Platform_PollHostEvents(void)
 			break;
 		case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
 		case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
+			s_fullscreenShown = event.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN;
+			NativeDisplay_SetFullscreen(s_fullscreenShown);
 			Platform_UpdateCursorVisibility();
 			break;
 		case SDL_EVENT_WINDOW_CLOSE_REQUESTED:

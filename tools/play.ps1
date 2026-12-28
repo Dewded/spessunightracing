@@ -6,6 +6,7 @@ $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 $Game = Join-Path $Root 'build-msvc-x86\Release\ctr_native.exe'
 $SettingsFile = Join-Path $Root 'play-settings.json'
+$GameSettingsFile = Join-Path $Root 'graphics-settings.txt'
 
 # Names as the game's --track / --character options know them.
 $Tracks = @(
@@ -26,7 +27,8 @@ $Tracks = @(
     @{ Name = 'N. Gin Labs';     Arg = 'nginlabs' },
     @{ Name = 'Oxide Station';   Arg = 'oxidestation' },
     @{ Name = 'Slide Coliseum';  Arg = 'slidecoliseum' },
-    @{ Name = 'Turbo Track';     Arg = 'turbotrack' }
+    @{ Name = 'Turbo Track';     Arg = 'turbotrack' },
+    @{ Name = 'Derek''s Gullet (Slop Cup)'; Arg = 'dereksgullet' }
 )
 
 $Characters = @(
@@ -48,26 +50,54 @@ $Characters = @(
     @{ Name = 'Oxide';      Arg = 'oxide' }
 )
 
+# The same settings as in the game (main menu, SETTINGS), in the file the game
+# keeps them in. Arg: what older launchers kept in play-settings.json instead.
 $Options = @(
-    @{ Name = 'Fullscreen';                         Arg = '--fullscreen' },
-    @{ Name = 'Classic 4:3 picture';                Arg = '--4x3' },
-    @{ Name = 'Retail kart models in multiplayer';  Arg = '--retail-karts' },
-    @{ Name = 'Retail tracks in multiplayer';       Arg = '--retail-tracks' },
-    @{ Name = 'Ray-traced lighting (PageUp toggles)'; Arg = '--rt' },
-    @{ Name = 'Spessu Night (also in the game menus)'; Arg = '--night' }
+    @{ Name = 'Fullscreen';                        Word = 'fullscreen';    On = 'on';  Off = 'off'; Arg = '--fullscreen' },
+    @{ Name = 'Classic 4:3 picture';               Word = 'widescreen';    On = 'off'; Off = 'on';  Arg = '--4x3' },
+    @{ Name = 'Retail kart models in multiplayer'; Word = 'retail-karts';  On = 'on';  Off = 'off'; Arg = '--retail-karts' },
+    @{ Name = 'Retail tracks in multiplayer';      Word = 'retail-tracks'; On = 'on';  Off = 'off'; Arg = '--retail-tracks' },
+    @{ Name = 'Ray-traced lighting';               Word = 'ray-tracing';   On = 'on';  Off = 'off'; Arg = '--rt' },
+    @{ Name = 'Night';                             Word = 'night';         On = 'on';  Off = 'off'; Arg = '--night' }
 )
 
 # ---------------------------------------------------------------------------
-# Settings (last race and game options), kept in play-settings.json
+# The game's settings: lines of a word and its value
+
+function Get-GameLines {
+    if (Test-Path $GameSettingsFile) { return @(Get-Content $GameSettingsFile) }
+    return @()
+}
+
+function Test-Option($Option) {
+    $line = "$($Option.Word) $($Option.On)"
+    return @(Get-GameLines | Where-Object { $_.Trim() -eq $line }).Count -gt 0
+}
+
+function Set-Option($Option, [bool]$On) {
+    $value = if ($On) { $Option.On } else { $Option.Off }
+    $lines = @(Get-GameLines | Where-Object { ($_.Trim() -split '\s+')[0] -ne $Option.Word })
+    $lines += "$($Option.Word) $value"
+    Set-Content -Path $GameSettingsFile -Value $lines -Encoding ASCII
+}
+
+# ---------------------------------------------------------------------------
+# Settings (the last race), kept in play-settings.json
 
 function Read-Settings {
-    $s = [pscustomobject]@{ Track = 'crashcove'; Character = 'crash'; Options = @() }
+    $s = [pscustomobject]@{ Track = 'crashcove'; Character = 'crash' }
     if (Test-Path $SettingsFile) {
         try {
             $j = Get-Content $SettingsFile -Raw | ConvertFrom-Json
             if ($j.Track) { $s.Track = [string]$j.Track }
             if ($j.Character) { $s.Character = [string]$j.Character }
-            if ($null -ne $j.Options) { $s.Options = @($j.Options | ForEach-Object { [string]$_ }) }
+            if ($null -ne $j.Options) {
+                # From an older launcher: hand them over to the game, once.
+                foreach ($o in $Options) {
+                    if (@($j.Options) -contains $o.Arg) { Set-Option $o $true }
+                }
+                $s | ConvertTo-Json | Set-Content -Path $SettingsFile -Encoding ASCII
+            }
         } catch { }
     }
     return $s
@@ -197,12 +227,9 @@ function Start-Game([string[]]$Extra = @()) {
         return
     }
 
-    $gameArgs = @($Settings.Options)
-    if ($Extra) { $gameArgs += $Extra }
-
     Clear-Host
-    Write-Host "  Starting the game $($gameArgs -join ' ')" -ForegroundColor Cyan
-    & $Game @gameArgs | Out-Host
+    Write-Host "  Starting the game $($Extra -join ' ')" -ForegroundColor Cyan
+    & $Game @Extra | Out-Host
     if ($LASTEXITCODE -ne 0) {
         Write-Host ''
         Write-Host '  The game exited with an error. The log is "Crash Team Racing.log".' -ForegroundColor Red
@@ -227,23 +254,15 @@ function Edit-Options {
     while ($true) {
         $items = @()
         foreach ($o in $Options) {
-            $mark = if ($Settings.Options -contains $o.Arg) { '[x]' } else { '[ ]' }
+            $mark = if (Test-Option $o) { '[x]' } else { '[ ]' }
             $items += "$mark $($o.Name)"
         }
         $items += 'Done'
 
-        $index = Select-Item 'Game options (Space or Enter toggles)' $items $index
-        if (($index -lt 0) -or ($index -eq $Options.Count)) {
-            Save-Settings
-            return
-        }
+        $index = Select-Item 'Game options (Space or Enter toggles)' $items $index @('There are more in the game: main menu, SETTINGS')
+        if (($index -lt 0) -or ($index -eq $Options.Count)) { return }
 
-        $arg = $Options[$index].Arg
-        if ($Settings.Options -contains $arg) {
-            $Settings.Options = @($Settings.Options | Where-Object { $_ -ne $arg })
-        } else {
-            $Settings.Options = @($Settings.Options) + $arg
-        }
+        Set-Option $Options[$index] (-not (Test-Option $Options[$index]))
     }
 }
 
@@ -266,7 +285,7 @@ try {
     $index = 0
     $running = $true
     while ($running) {
-        $optionNames = @($Options | Where-Object { $Settings.Options -contains $_.Arg } | ForEach-Object { $_.Name })
+        $optionNames = @($Options | Where-Object { Test-Option $_ } | ForEach-Object { $_.Name })
         $subtitle = @(
             "Last race: $(Get-Name $Tracks $Settings.Track) as $(Get-Name $Characters $Settings.Character)",
             "Options:   $(if ($optionNames.Count -gt 0) { $optionNames -join ', ' } else { 'none' })"

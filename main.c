@@ -27,6 +27,7 @@
 #include "platform/native_replay_scheduler.h"
 #include "platform/native_savestate.h"
 #include "platform/native_rt.h"
+#include "platform/native_settings.h"
 
 #include <platform.h>
 
@@ -73,6 +74,7 @@
 #include "platform/native_renderer.c"
 #include "platform/native_rt_gl.c"
 #include "platform/native_savestate.c"
+#include "platform/native_settings.c"
 #include "platform/native_state.c"
 #include "platform/native_str.c"
 
@@ -194,11 +196,13 @@ int main(int argc, char *argv[])
 	}
 #endif
 
+	NativeSettings_Load();
 	if ((NativeDisplay_ConfigureFromArgs(argc, argv) != 0) || (NativeQuickStart_ConfigureFromArgs(argc, argv) != 0))
 	{
 		return NativeConsole_Return(1);
 	}
 	NativeRt_ConfigureFromArgs(argc, argv);
+	NativeSettings_Started();
 
 	if (NativeDisplay_IsWidescreen())
 	{

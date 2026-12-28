@@ -149,6 +149,15 @@ HANDLE_EXITING:
 		MM_SpecialNightsStats_Init();
 		MM_DESIRED_MENU = MM_SpecialNightsStats_Menu();
 		break;
+
+	// Special Nights settings, over a picture of their own
+	case MM_EXIT_ROUTE_SPECIAL_NIGHTS_SETTINGS:
+
+		MM_Title_CameraReset();
+		MM_Title_KillThread();
+		SpecialNights_SettingsInit();
+		MM_DESIRED_MENU = SpecialNights_SettingsMenu();
+		break;
 #endif
 
 	// demo mode

@@ -1332,6 +1332,10 @@ void MainFreeze_MenuPtrOptions(struct RectMenu *menu)
 		{
 			OtherFX_Play(1, 1);
 			OptionsMenu_TestSound(0, 0);
+#if defined(CTR_NATIVE)
+			// Special Nights: the volumes are kept with this PC's settings.
+			SpecialNights_KeepVolumes();
+#endif
 			RECTMENU_ClearInput();
 			sdata->ptrDesiredMenu = MainFreeze_GetMenuPtr();
 		}
@@ -1526,7 +1530,7 @@ void MainFreeze_MenuPtrDefault(struct RectMenu *menu)
 	}
 
 #if defined(CTR_NATIVE)
-	// Special Nights: "SPESSU NIGHT" flips in place; the pause menu stays open.
+	// Special Nights: NIGHT flips in place; the pause menu stays open.
 	if (SpecialNights_IsNightRow((s16)stringID))
 	{
 		SpecialNights_ToggleNight();
@@ -1793,7 +1797,7 @@ struct RectMenu *MainFreeze_GetMenuPtr(void)
 	}
 
 #if defined(CTR_NATIVE)
-	// Special Nights: every race and battle pause menu gets the "SPESSU NIGHT" row.
+	// Special Nights: every race and battle pause menu gets the NIGHT row.
 	if ((gameMode & ADVENTURE_MODE) != 0)
 	{
 		return SpecialNights_PauseMenu(((gameMode & ADVENTURE_CUP) != 0) ? &data.menuAdvCup : &data.menuAdvRace);

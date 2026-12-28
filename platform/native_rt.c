@@ -42,7 +42,7 @@
 #define NATIVE_RT_VIEW_Y_UNSCALE        (1536.0f / 864.0f)
 
 // Default sun: 35 degrees azimuth, 55 degrees above the horizon. The moon
-// (Spessu Night) sits lower, from another side.
+// (night mode) sits lower, from another side.
 #define NATIVE_RT_SUN_AZIMUTH_DEG       35.0f
 #define NATIVE_RT_SUN_ELEVATION_DEG     70.0f
 #define NATIVE_RT_DAY_SKY               2.0f
@@ -271,7 +271,7 @@ struct NativeRtState
 	float worst[2]; // this second and the last
 	u8 lateBySecond[NATIVE_RT_LATE_SECONDS];
 
-	// Spessu Night.
+	// Night mode.
 	b32 night;
 	b32 enabledByNight;
 	b32 enableWhenReady;
@@ -424,6 +424,28 @@ int NativeRt_IsEnabled(void)
 	return s_nativeRt.enabled;
 }
 
+int NativeRt_IsEnabledByNight(void)
+{
+	return s_nativeRt.enabled && s_nativeRt.enabledByNight;
+}
+
+int NativeRt_IsAvailable(void)
+{
+	return s_nativeRt.rendererReady;
+}
+
+void NativeRt_SetEnabled(int on)
+{
+	const b32 enabled = on && NativeRt_Allocate();
+	if (enabled != s_nativeRt.enabled)
+	{
+		g_nativeRtCaptureActive = 0;
+		s_nativeRt.windowOpen = false;
+	}
+	s_nativeRt.enabled = enabled;
+	s_nativeRt.enabledByNight = false;
+}
+
 void NativeRt_Toggle(void)
 {
 	if (!s_nativeRt.enabled)
@@ -469,7 +491,7 @@ void NativeRt_SetNightMode(int on)
 		g_nativeRtCaptureActive = 0;
 		s_nativeRt.windowOpen = false;
 	}
-	Platform_LogWarn("[Special Nights] Spessu Night: %s%s\n", on ? "on" : "off",
+	Platform_LogWarn("[Special Nights] Night: %s%s\n", on ? "on" : "off",
 	                 (on && !s_nativeRt.enabled && !s_nativeRt.enableWhenReady) ? " (RT unavailable)" : "");
 }
 

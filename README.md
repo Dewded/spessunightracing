@@ -173,15 +173,34 @@ The full extracted asset list is:
 By default the game renders in 16:9 widescreen at a resolution matched to the window. Race and menu 3D views gain extra
 picture at the left and right edges, while the HUD, menus and videos keep their original 4:3 layout in the middle.
 
+**SETTINGS** in the main menu changes all of this, and more, while the game runs (see
+[SETTINGS](#settings-in-the-main-menu)). The options below set it from the command line instead. They win over the
+saved settings, for that start only.
+
 | Option | Effect |
 |---|---|
-| `--fullscreen` | Start in fullscreen (`F11` or `Alt+Enter` toggles at any time) |
+| `--fullscreen`, `--windowed` | Start in fullscreen or in a window (`F11` or `Alt+Enter` toggles at any time) |
 | `--4x3` | Original 4:3 picture |
 | `--scale N` | Render at N× PS1 resolution (`1`–`8`); `0` (default) picks the smallest scale that fills the window height |
 | `--retail-karts` | Retail's per-player-count kart models in 2P-4P instead of high detail for all |
 | `--retail-tracks` | Retail's reduced multiplayer track versions in 2P-4P instead of the 1P track |
 
 `--scale 1 --4x3` reproduces the original presentation.
+
+## SETTINGS in the main menu
+
+A panel over a live picture: a kart lapping Derek's Gullet, drawn the way a race draws it. A change shows, and costs
+frame rate, there at once.
+
+| Page (**L1/R1**) | What is on it |
+|---|---|
+| GRAPHICS | Ray tracing (off, or how finely), night, light bounces, sharpness, 16:9 or 4:3, fullscreen, frame times on the screen, kart models and track detail in split screen |
+| SOUND | Volume of effects, music and voices |
+| TRACKS | How each track is lit, by day and by night. Pick any track on the top row; the scene behind the panel takes on its light. These are the settings of [LIGHTING](#ray-traced-lighting-and-the-lighting-editor) in the pause menu, where you see them on the track itself |
+
+**L2/R2** goes to another place of the scene, **Square** stops and starts the kart, **Triangle** saves and goes back.
+The first two pages belong to this PC and go to `graphics-settings.txt` in the game's base folder. The volumes in it win
+over the memory card's. The third page goes to `track-lighting.txt`, which is meant to be shared.
 
 ## Special Nights Mods
 
@@ -228,10 +247,10 @@ factory, over the lake, in at his beak, down his throat, through his stomach and
 
 ### Ray-traced lighting and the LIGHTING editor
 
-**PageUp** or the launcher's ray-traced lighting option turns on ray-traced light: a sun with real shadows, light that
+**RAY TRACING** in SETTINGS, the launcher's option or **PageUp** turns on ray-traced light: a sun with real shadows, light that
 bounces between surfaces, and flames, rockets, explosions, portals, shields, masks, beakers, nitro crates and boost pads
-that light up what is around them, and so do the lamps on the track. **NIGHT ON/OFF** in the main menu and pause menus
-switches to Spessu Night: moonlight and headlights.
+that light up what is around them, and so do the lamps on the track. **NIGHT ON/OFF** in the pause menus, or **NIGHT** in
+SETTINGS, switches to night: moonlight and headlights. The last choice is remembered.
 
 **LIGHTING** in the race and battle pause menus opens an editor over the paused race. On the title screen it opens with
 **SELECT** (Space on the keyboard), and the **Home** key opens it from anywhere.
@@ -262,8 +281,8 @@ switches to Spessu Night: moonlight and headlights.
 - **RAY TRACING** is off, or how finely the light is traced: **AUTO**, **LOW**, **MEDIUM**, **HIGH** or **MAX**. AUTO, the
   one it starts with, times the graphics card and goes up and down by itself between a step below LOW and HIGH, to keep
   a steady 30 frames a second. **LIGHT BOUNCES** (1 to 12) costs frame rate too; the lowest steps stop at 1 or 2. Both are
-  kept per PC, in `graphics-settings.txt`.
-- **TIMINGS** puts milliseconds on the screen, also while racing. A frame has 33.3 of them. FRAME is the time from one to
+  kept per PC and are in SETTINGS too.
+- **TIMINGS** (FRAME TIMES in SETTINGS) puts milliseconds on the screen, also while racing. A frame has 33.3 of them. FRAME is the time from one to
   the next, WORST the longest lately, LATE how many came late in the last ten seconds. GAME is what the game needs for a
   frame, CARD what the graphics card needs, DETAIL the step in use. Below that is the card's part by pass: shadows and
   lights, bounced light, the picture itself, and mixing it all.
@@ -309,9 +328,9 @@ move, **Space** or **Enter** picks, **Esc** goes back.
 | Update + build + play | `git pull`, build, start the game |
 | Update + build + race | `git pull`, build, then pick a track and a character and go straight into a race |
 | Play / Race | The same without pulling or building |
-| Game options | Tick options for every launch: fullscreen, classic 4:3, retail multiplayer karts or tracks |
+| Game options | Tick fullscreen, classic 4:3, retail multiplayer karts or tracks, ray tracing, night: the same settings as in the game's SETTINGS menu |
 
-The last race and the options are remembered in `play-settings.json`. When `git pull` fails (for example because of
+The last race is remembered in `play-settings.json`. When `git pull` fails (for example because of
 local changes), it lets you build what you have or go back. The menu itself is `tools/play.ps1` and needs no
 installation.
 

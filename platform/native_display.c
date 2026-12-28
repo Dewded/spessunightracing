@@ -77,6 +77,11 @@ int NativeDisplay_ConfigureFromArgs(int argc, char **argv)
 		s_displayFullscreen = true;
 	}
 
+	if (NativeDisplay_ArgPresent(argc, argv, "--windowed"))
+	{
+		s_displayFullscreen = false;
+	}
+
 	if (scaleArg != NULL)
 	{
 		char *end = NULL;
@@ -117,6 +122,31 @@ b32 NativeDisplay_IsFullscreen(void)
 s32 NativeDisplay_GetRenderScaleOverride(void)
 {
 	return s_displayRenderScale;
+}
+
+void NativeDisplay_SetWidescreen(b32 on)
+{
+	s_displayWidescreen = on != 0;
+}
+
+void NativeDisplay_SetFullscreen(b32 on)
+{
+	s_displayFullscreen = on != 0;
+}
+
+void NativeDisplay_SetRetailKarts(b32 on)
+{
+	s_displayRetailKarts = on != 0;
+}
+
+void NativeDisplay_SetRetailTracks(b32 on)
+{
+	s_displayRetailTracks = on != 0;
+}
+
+void NativeDisplay_SetRenderScale(s32 scale)
+{
+	s_displayRenderScale = (scale < 0) ? 0 : ((scale > NATIVE_DISPLAY_MAX_RENDER_SCALE) ? NATIVE_DISPLAY_MAX_RENDER_SCALE : scale);
 }
 
 s32 NativeDisplay_GetSideExtension(s32 screenWidth)

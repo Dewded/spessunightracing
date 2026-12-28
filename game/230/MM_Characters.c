@@ -845,6 +845,10 @@ void MM_Characters_HideDrivers(void)
 	for (playerIndex = 0; playerIndex < MM_CHARACTER_SELECT_MAX_PLAYERS; playerIndex++)
 	{
 		PushBuffer_Init(&GAME_TRACKER->pushBuffer[playerIndex], 0, 1);
+#if defined(CTR_NATIVE)
+		// Special Nights widescreen: the title's view is as wide again as it was before.
+		NativeDisplay_WidenViewport(&GAME_TRACKER->pushBuffer[playerIndex].rect.x, &GAME_TRACKER->pushBuffer[playerIndex].rect.w, SCREEN_WIDTH);
+#endif
 
 		GAME_TRACKER->drivers[playerIndex]->instSelf->flags |= HIDE_MODEL;
 	}

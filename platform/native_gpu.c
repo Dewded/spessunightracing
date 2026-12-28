@@ -2204,7 +2204,7 @@ internal bool NativeGpu_IsAdditive(const P_TAG *polyTag)
 	return ((tpage >> 5) & 1) != 0;
 }
 
-// Spessu Night: scale the colours of a primitive in place before it is
+// Night mode: scale the colours of a primitive in place before it is
 // parsed (polygons, tiles, sprites and fills keep r g b at these offsets).
 internal void NativeGpu_TintPrimitive(P_TAG *polyTag, const float *scale)
 {

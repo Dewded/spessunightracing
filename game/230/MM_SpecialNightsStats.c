@@ -92,9 +92,10 @@ void SpecialNights_PatchLanguageStrings(void)
 		GAME_LANGUAGE_STRINGS[SN_SCREEN_LNG_ROW] = "SPESSU STATS";
 	}
 	SpecialNights_RefreshNightLabel();
+	SpecialNights_NameSettingsRow();
 }
 
-// Retail rows with "SPESSU STATS" and "SPESSU NIGHT" inserted after HIGH SCORE.
+// Retail rows with "SPESSU STATS" and "SETTINGS" inserted after HIGH SCORE.
 #define SN_MAIN_EXTRA_ROWS 2
 
 internal void SpecialNights_BuildMainRows(struct MenuRow *out, const struct MenuRow *retail, s32 retailRows)
@@ -117,27 +118,26 @@ internal void SpecialNights_BuildMainRows(struct MenuRow *out, const struct Menu
 		if (i == SN_MAIN_ROW_HIGH)
 		{
 			const s32 statsRow = outIndex;
-			const s32 nightRow = outIndex + 1;
-			const s32 belowRow = (i + 1 < retailRows) ? nightRow + 1 : nightRow;
+			const s32 settingsRow = outIndex + 1;
+			const s32 belowRow = (i + 1 < retailRows) ? settingsRow + 1 : settingsRow;
 
 			out[i].rowOnPressDown = (char)statsRow;
 			out[statsRow].stringIndex = SN_SCREEN_LNG_ROW;
 			out[statsRow].rowOnPressUp = (char)i;
-			out[statsRow].rowOnPressDown = (char)nightRow;
+			out[statsRow].rowOnPressDown = (char)settingsRow;
 			out[statsRow].rowOnPressLeft = (char)statsRow;
 			out[statsRow].rowOnPressRight = (char)statsRow;
 
-			out[nightRow].stringIndex = (s16)SpecialNights_NightRowString();
-			out[nightRow].rowOnPressUp = (char)statsRow;
-			out[nightRow].rowOnPressDown = (char)belowRow;
-			out[nightRow].rowOnPressLeft = (char)nightRow;
-			out[nightRow].rowOnPressRight = (char)nightRow;
+			out[settingsRow].stringIndex = (s16)SpecialNights_SettingsRowString();
+			out[settingsRow].rowOnPressUp = (char)statsRow;
+			out[settingsRow].rowOnPressDown = (char)belowRow;
+			out[settingsRow].rowOnPressLeft = (char)settingsRow;
+			out[settingsRow].rowOnPressRight = (char)settingsRow;
 			outIndex += SN_MAIN_EXTRA_ROWS;
 		}
 	}
 
 	out[outIndex].stringIndex = RECTMENU_STRING_NONE;
-	SpecialNights_RefreshNightLabel();
 }
 
 struct MenuRow *SpecialNights_MainMenuRows(b32 withScrapbook)

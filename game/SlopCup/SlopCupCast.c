@@ -93,6 +93,7 @@ global_variable struct
 	float doorOpen; // milliseconds the back door stays open
 	u32 luck;       // counts who slips through
 	float door;     // how far up it is
+	b32 quiet;      // nobody gets hurt and nothing is heard (see SlopCupShow.c)
 } s_slopStage;
 
 struct SlopSitter
@@ -192,6 +193,10 @@ internal b32 Slop_KartTouches(s32 i, struct SlopV3 middle, float radius, float b
 // Hurts a driver once for each time they touch it. True when it was the first contact.
 internal b32 Slop_Bump(struct SlopActor *a, s32 driver, b32 touching, s32 damage)
 {
+	if (s_slopStage.quiet)
+	{
+		return false;
+	}
 	const u32 bit = 1u << driver;
 	const b32 fresh = touching && ((a->hitNow & bit) == 0);
 	a->hitNow = touching ? (a->hitNow | bit) : (a->hitNow & ~bit);
@@ -206,6 +211,14 @@ internal b32 Slop_Bump(struct SlopActor *a, s32 driver, b32 touching, s32 damage
 		}
 	}
 	return fresh;
+}
+
+internal void Slop_Sound(s32 sound, struct Instance *inst)
+{
+	if (!s_slopStage.quiet)
+	{
+		PlaySound3D((u32)sound, inst);
+	}
 }
 
 internal float Slop_Ease(float f)
@@ -269,7 +282,7 @@ internal void Slop_PlayGosling(struct SlopActor *a, float ms)
 					a->aloft = true;
 					a->clock = 0.0f;
 					a->speed = Slop_V3(away.x * 0.9f + home.forward.x * 0.5f, 2.3f, away.z * 0.9f + home.forward.z * 0.5f);
-					PlaySound3D(SLOP_SOUND_BONK, a->inst);
+					Slop_Sound(SLOP_SOUND_BONK, a->inst);
 				}
 			}
 		}
@@ -342,7 +355,7 @@ internal void Slop_PlayBin(struct SlopActor *a, float ms)
 			a->state = SLOP_BIN_LUNGE;
 			a->clock = 0.0f;
 			a->yaw = atan2f(meal.x - home.x, meal.z - home.z);
-			PlaySound3D(SLOP_SOUND_SNAP, a->inst);
+			Slop_Sound(SLOP_SOUND_SNAP, a->inst);
 		}
 	}
 	else if (a->state == SLOP_BIN_LUNGE)
@@ -400,7 +413,7 @@ internal void Slop_PlayGorp(struct SlopActor *a)
 		{
 			if (Slop_Bump(a, i, Slop_KartTouches(i, belly, 85.0f, 80.0f, 260.0f), 1))
 			{
-				PlaySound3D(SLOP_SOUND_BONK, a->inst);
+				Slop_Sound(SLOP_SOUND_BONK, a->inst);
 			}
 		}
 	}
@@ -471,7 +484,7 @@ internal void Slop_PlayKlonk(struct SlopActor *a)
 	const b32 down = (at >= SLOP_KLONK_DOWN) && (at < SLOP_KLONK_HOLD);
 	if (down && (a->state == 0))
 	{
-		PlaySound3D(SLOP_SOUND_SLAM, a->inst);
+		Slop_Sound(SLOP_SOUND_SLAM, a->inst);
 		s_slopStage.doorOpen = SLOP_DOOR_TIME;
 	}
 	a->state = down ? 1 : 0;
@@ -511,7 +524,7 @@ internal void Slop_PlayDangle(struct SlopActor *a)
 			const struct SlopV3 d = Slop_Sub(Slop_Add(p, Slop_V3(0.0f, 40.0f, 0.0f)), bulb);
 			if (Slop_Bump(a, i, (d.x * d.x + d.z * d.z < 195.0f * 195.0f) && (d.y > -290.0f) && (d.y < 260.0f), 1))
 			{
-				PlaySound3D(SLOP_SOUND_BONK, a->inst);
+				Slop_Sound(SLOP_SOUND_BONK, a->inst);
 			}
 		}
 	}
@@ -549,7 +562,7 @@ internal void Slop_PlayBeak(struct SlopActor *a)
 	const b32 closed = (at > 5560.0f) && (at < 6000.0f);
 	if (closed && (a->state == 0))
 	{
-		PlaySound3D(SLOP_SOUND_SNAP, a->inst);
+		Slop_Sound(SLOP_SOUND_SNAP, a->inst);
 	}
 	a->state = closed ? 1 : 0;
 	a->pos = Slop_Add(home.pos, Slop_V3(0.0f, 420.0f, 0.0f));
@@ -706,14 +719,10 @@ internal void Slop_StageTick(struct Thread *t)
 	}
 }
 
-// Once the race's karts are about to be placed: everyone to their marks.
-void SlopCup_RaceStart(void)
+// Everyone to their marks. tick: what their thread does each frame.
+internal struct Thread *Slop_SetTheStage(void (*tick)(struct Thread *t))
 {
-	if (!SlopCup_Active())
-	{
-		return;
-	}
-	struct Thread *t = PROC_BirthWithObject(SIZE_RELATIVE_POOL_BUCKET(4, NONE, SMALL, STATIC), Slop_StageTick, "slopcup", 0);
+	struct Thread *t = PROC_BirthWithObject(SIZE_RELATIVE_POOL_BUCKET(4, NONE, SMALL, STATIC), tick, "slopcup", 0);
 	s_slopStage.clock = 0.0f;
 	s_slopStage.doorOpen = 0.0f;
 	s_slopStage.door = 0.0f;
@@ -766,6 +775,17 @@ void SlopCup_RaceStart(void)
 	if (t != NULL)
 	{
 		t->inst = NULL;
+	}
+	return t;
+}
+
+// Once the race's karts are about to be placed.
+void SlopCup_RaceStart(void)
+{
+	if (SlopCup_Active())
+	{
+		s_slopStage.quiet = false;
+		Slop_SetTheStage(Slop_StageTick);
 	}
 }
 

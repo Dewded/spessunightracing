@@ -9,45 +9,47 @@
 //
 // It opens from the LIGHTING row of the race and battle pause menus, with
 // SELECT on the title screen, or anywhere with the Home key. It is no RectMenu
-// of its own: the menu below it simply waits until the editor closes.
+// of its own: the menu below it simply waits until the editor closes. The same
+// settings of every track are also in the main menu: SETTINGS, TRACKS (see
+// SpecialNightsSettings.c).
 //
 // Leaving the editor saves. The looks go to track-lighting.txt in the game's
 // base folder, a text file meant to be shared; how finely light is traced and how
-// often it bounces depend on the PC and go to graphics-settings.txt, which git
-// ignores.
+// often it bounces depend on the PC and go with its settings (see
+// platform/native_settings.h).
 
 #if defined(CTR_NATIVE)
 #include <math.h>
 #include <platform/native_display.h>
 #include <platform/native_input.h>
 #include <platform/native_rt.h>
+#include <platform/native_settings.h>
 
-#define SN_LIGHT_FILE          "track-lighting.txt"
-#define SN_LIGHT_FILE_TEMP     "track-lighting.tmp"
-#define SN_LIGHT_GRAPHICS_FILE "graphics-settings.txt"
+#define SN_LIGHT_FILE         "track-lighting.txt"
+#define SN_LIGHT_FILE_TEMP    "track-lighting.tmp"
 
-#define SN_LIGHT_MAX_LEVELS    (SLOP_LEVEL_ID + 1)
-#define SN_LIGHT_VIS_WORDS     1024 // one bit per track quad or BSP node
-#define SN_LIGHT_MAX_HIDDEN    64
+#define SN_LIGHT_MAX_LEVELS   (SLOP_LEVEL_ID + 1)
+#define SN_LIGHT_VIS_WORDS    1024 // one bit per track quad or BSP node
+#define SN_LIGHT_MAX_HIDDEN   64
 
 // Unused "na" slot in every language file; it becomes the pause row's label.
-#define SN_LIGHT_LNG_ROW       LNG_NA_243
+#define SN_LIGHT_LNG_ROW      LNG_NA_243
 
-#define SN_LIGHT_PANEL_W       250
-#define SN_LIGHT_PANEL_Y       4
-#define SN_LIGHT_ROW_Y0        24
-#define SN_LIGHT_ROW_STEP      9
-#define SN_LIGHT_ROWS_SHOWN    19 // the list scrolls
-#define SN_LIGHT_TIMINGS_Y     76
+#define SN_LIGHT_PANEL_W      250
+#define SN_LIGHT_PANEL_Y      4
+#define SN_LIGHT_ROW_Y0       24
+#define SN_LIGHT_ROW_STEP     9
+#define SN_LIGHT_ROWS_SHOWN   19 // the list scrolls
+#define SN_LIGHT_TIMINGS_Y    76
 
-#define SN_LIGHT_REPEAT_FIRST  0.35f // seconds a direction is held before it repeats
-#define SN_LIGHT_REPEAT_NEXT   0.06f
+#define SN_LIGHT_REPEAT_FIRST 0.35f // seconds a direction is held before it repeats
+#define SN_LIGHT_REPEAT_NEXT  0.06f
 
-#define SN_LIGHT_FLY_SPEED     2600.0f // world units per second; a kart is about 60 long
-#define SN_LIGHT_FLY_FAST      4.0f
-#define SN_LIGHT_TURN_SPEED    1500.0f // per second, 4096 is a full turn
-#define SN_LIGHT_PITCH_MAX     1000.0f // just short of straight up or down (1024)
-#define SN_LIGHT_WORLD_MAX     32000.0f
+#define SN_LIGHT_FLY_SPEED    2600.0f // world units per second; a kart is about 60 long
+#define SN_LIGHT_FLY_FAST     4.0f
+#define SN_LIGHT_TURN_SPEED   1500.0f // per second, 4096 is a full turn
+#define SN_LIGHT_PITCH_MAX    1000.0f // just short of straight up or down (1024)
+#define SN_LIGHT_WORLD_MAX    32000.0f
 
 enum SpecialNightsLightState
 {
@@ -135,7 +137,8 @@ struct SpecialNightsLooks
 struct SpecialNightsLighting
 {
 	b32 loaded;
-	s32 level; // the level whose looks the renderer has
+	s32 level; // the level the renderer has looks for
+	s32 track; // whose looks they are: the level's own, but in SETTINGS any track's
 	struct SpecialNightsLooks looks[SN_LIGHT_MAX_LEVELS];
 	b32 dirty;
 	b32 graphicsDirty;
@@ -170,9 +173,7 @@ struct SpecialNightsLighting
 	s32 faceBackup[SN_LIGHT_VIS_WORDS];
 };
 
-global_variable struct SpecialNightsLighting s_snLight = {.level = -1};
-
-global_variable const char *const s_snLightQualities[NATIVE_RT_QUALITY_COUNT] = {"AUTO", "LOW", "MEDIUM", "HIGH", "MAX"};
+global_variable struct SpecialNightsLighting s_snLight = {.level = -1, .track = -1};
 
 // ---------------------------------------------------------------------------
 // Files
@@ -272,38 +273,6 @@ internal void SpecialNights_LoadLighting(void)
 		}
 		fclose(file);
 	}
-
-	file = fopen(SN_LIGHT_GRAPHICS_FILE, "rb");
-	if (file != NULL)
-	{
-		while (fgets(line, sizeof(line), file) != NULL)
-		{
-			char word[16];
-			s32 bounces;
-
-			if (sscanf(line, "bounces %d", &bounces) == 1)
-			{
-				s32 level = 0;
-
-				while ((level + 1 < NATIVE_RT_BOUNCE_LEVELS) && (NativeRt_BounceCount(level + 1) <= bounces))
-				{
-					level++;
-				}
-				NativeRt_SetBounceLevel(level);
-			}
-			else if (sscanf(line, "quality %15s", word) == 1)
-			{
-				for (s32 i = 0; i < NATIVE_RT_QUALITY_COUNT; i++)
-				{
-					if (strcmp(word, s_snLightQualities[i]) == 0)
-					{
-						NativeRt_SetQuality(i);
-					}
-				}
-			}
-		}
-		fclose(file);
-	}
 }
 
 internal b32 SpecialNights_WriteLooks(void)
@@ -316,7 +285,7 @@ internal b32 SpecialNights_WriteLooks(void)
 		return false;
 	}
 
-	fprintf(file, "# How each track is lit. Written by the game: pause menu, LIGHTING.\n"
+	fprintf(file, "# How each track is lit. Written by the game: pause menu, LIGHTING, or main menu, SETTINGS.\n"
 	              "# Angle and height are degrees, shadows is 0 or 1, the rest is percent.\n");
 
 	for (s32 level = 0; level < SN_LIGHT_MAX_LEVELS; level++)
@@ -360,55 +329,57 @@ internal b32 SpecialNights_WriteLooks(void)
 	return rename(SN_LIGHT_FILE_TEMP, SN_LIGHT_FILE) == 0;
 }
 
-internal b32 SpecialNights_WriteGraphics(void)
-{
-	FILE *file = fopen(SN_LIGHT_GRAPHICS_FILE, "wb");
-
-	if (file == NULL)
-	{
-		return false;
-	}
-	fprintf(file, "quality %s\n", s_snLightQualities[NativeRt_GetQuality()]);
-	fprintf(file, "bounces %d\n", NativeRt_BounceCount(NativeRt_GetBounceLevel()));
-	return fclose(file) == 0;
-}
-
 internal b32 SpecialNights_SaveLighting(void)
 {
 	if (s_snLight.dirty && SpecialNights_WriteLooks())
 	{
 		s_snLight.dirty = false;
 	}
-	if (s_snLight.graphicsDirty && SpecialNights_WriteGraphics())
+	if (s_snLight.graphicsDirty && NativeSettings_Save())
 	{
 		s_snLight.graphicsDirty = false;
 	}
 	return !s_snLight.dirty && !s_snLight.graphicsDirty;
 }
 
-// Hands the renderer the looks of a level, or its defaults where none are set.
-internal void SpecialNights_ApplyLooks(s32 level)
+// Hands the renderer the looks of the track, or its defaults where none are set.
+internal void SpecialNights_ApplyLooks(void)
 {
+	const s32 track = s_snLight.track;
+
 	for (s32 night = 0; night < 2; night++)
 	{
 		struct NativeRtLook look;
 
-		if ((level >= 0) && (level < SN_LIGHT_MAX_LEVELS) && s_snLight.looks[level].has[night])
+		if ((track >= 0) && (track < SN_LIGHT_MAX_LEVELS) && s_snLight.looks[track].has[night])
 		{
-			look = s_snLight.looks[level].look[night];
+			look = s_snLight.looks[track].look[night];
 		}
 		else
 		{
-			NativeRt_DefaultLook(level, night, &look);
+			NativeRt_DefaultLook(track, night, &look);
 		}
-		NativeRt_SetLook(level, night, &look);
+		NativeRt_SetLook(s_snLight.level, night, &look);
 	}
+}
+
+// The level on the screen gets the light of this track, which is the one that
+// is edited from now on.
+internal void SpecialNights_LightAsTrack(s32 track)
+{
+	if ((track == s_snLight.track) || (track < 0) || (track >= SN_LIGHT_MAX_LEVELS))
+	{
+		return;
+	}
+	s_snLight.track = track;
+	s_snLight.before = s_snLight.looks[track];
+	SpecialNights_ApplyLooks();
 }
 
 internal void SpecialNights_ChangeLook(const struct NativeRtLook *look)
 {
 	const s32 night = NativeRt_GetNightMode() ? 1 : 0;
-	struct SpecialNightsLooks *looks = &s_snLight.looks[s_snLight.level];
+	struct SpecialNightsLooks *looks = &s_snLight.looks[s_snLight.track];
 
 	looks->look[night] = *look;
 	looks->has[night] = true;
@@ -643,7 +614,7 @@ internal void SpecialNights_OpenLighting(struct GameTracker *gGT)
 	}
 
 	s_snLight.state = SN_LIGHT_OPEN;
-	s_snLight.before = s_snLight.looks[s_snLight.level];
+	s_snLight.before = s_snLight.looks[s_snLight.track];
 	s_snLight.panelHidden = false;
 	s_snLight.saveFailed = false;
 	s_snLight.held = ~0u; // buttons still down from the menu do nothing
@@ -716,11 +687,10 @@ internal b32 SpecialNights_IsLightAction(s32 row)
 
 internal void SpecialNights_LightAction(struct GameTracker *gGT, s32 row)
 {
-	const s32 level = s_snLight.level;
 	const s32 night = NativeRt_GetNightMode() ? 1 : 0;
 	struct NativeRtLook look;
 
-	NativeRt_GetLook(level, night, &look);
+	NativeRt_GetLook(s_snLight.level, night, &look);
 	switch (row)
 	{
 	case SN_LIGHT_ROW_AIM:
@@ -744,11 +714,11 @@ internal void SpecialNights_LightAction(struct GameTracker *gGT, s32 row)
 	case SN_LIGHT_ROW_UNDO:
 	case SN_LIGHT_ROW_RESET:
 	{
-		struct SpecialNightsLooks *looks = &s_snLight.looks[level];
+		struct SpecialNightsLooks *looks = &s_snLight.looks[s_snLight.track];
 
 		looks->has[night] = (row == SN_LIGHT_ROW_UNDO) && s_snLight.before.has[night];
 		looks->look[night] = s_snLight.before.look[night];
-		SpecialNights_ApplyLooks(level);
+		SpecialNights_ApplyLooks();
 		s_snLight.dirty = true;
 		break;
 	}
@@ -773,28 +743,19 @@ internal void SpecialNights_StepLightRow(s32 row, s32 direction)
 	}
 	case SN_LIGHT_ROW_RT:
 	{
-		// OFF, then the qualities.
-		const s32 count = NATIVE_RT_QUALITY_COUNT + 1;
-		const s32 now = NativeRt_IsEnabled() ? NativeRt_GetQuality() + 1 : 0;
-		const s32 next = (now + direction + count) % count;
-
-		if ((now == 0) || (next == 0))
-		{
-			NativeRt_Toggle();
-		}
-		if ((next != 0) && (next - 1 != NativeRt_GetQuality()))
-		{
-			NativeRt_SetQuality(next - 1);
-			s_snLight.graphicsDirty = true;
-		}
+		SpecialNights_StepRayTracing(direction);
+		s_snLight.graphicsDirty = true;
 		return;
 	}
 	case SN_LIGHT_ROW_BOUNCES:
 	{
-		const s32 level = NativeRt_GetBounceLevel();
+		const s32 level = NativeRt_GetBounceLevel() + direction;
 
-		NativeRt_SetBounceLevel(level + direction);
-		s_snLight.graphicsDirty = s_snLight.graphicsDirty || (NativeRt_GetBounceLevel() != level);
+		if ((level >= 0) && (level < NATIVE_RT_BOUNCE_LEVELS))
+		{
+			NativeSettings_Set(NATIVE_SETTING_BOUNCES, NativeRt_BounceCount(level));
+			s_snLight.graphicsDirty = true;
+		}
 		return;
 	}
 	case SN_LIGHT_ROW_VIEW:
@@ -862,7 +823,7 @@ internal void SpecialNights_LightRowValue(s32 row, const struct NativeRtLook *lo
 	}
 	case SN_LIGHT_ROW_RT:
 	{
-		snprintf(out, (size_t)outBytes, "%s", NativeRt_IsEnabled() ? s_snLightQualities[NativeRt_GetQuality()] : "OFF");
+		snprintf(out, (size_t)outBytes, "%s", SpecialNights_RayTracingName());
 		return;
 	}
 	case SN_LIGHT_ROW_BOUNCES:
@@ -904,7 +865,7 @@ internal void SpecialNights_LightRowValue(s32 row, const struct NativeRtLook *lo
 		snprintf(out, (size_t)outBytes, "%s", (value == NATIVE_RT_HEADLIGHTS_OFF) ? "OFF" : ((value == NATIVE_RT_HEADLIGHTS_ON) ? "ON" : "AUTO"));
 		return;
 	}
-	if ((row == SN_LIGHT_ROW_LAMPS) && NativeRt_IsEnabled())
+	if ((row == SN_LIGHT_ROW_LAMPS) && NativeRt_IsEnabled() && (s_snLight.track == s_snLight.level))
 	{
 		// How many the finder below has found on this track.
 		snprintf(out, (size_t)outBytes, "%d AT %d%%", NativeRt_LampCount(), value);
@@ -1022,6 +983,16 @@ internal void SpecialNights_DrawTimings(void)
 	{
 		DecalFont_DrawLine(lines[i], x, (s16)(SN_LIGHT_TIMINGS_Y + i * SN_LIGHT_ROW_STEP), FONT_SMALL, JUSTIFY_RIGHT | ((i < 3) ? WHITE : ORANGE));
 	}
+}
+
+b32 SpecialNights_TimingsShown(void)
+{
+	return s_snLight.timings;
+}
+
+void SpecialNights_ShowTimings(b32 on)
+{
+	s_snLight.timings = on;
 }
 
 // The buttons as they are. The game's own state turns the left stick into
@@ -1169,7 +1140,8 @@ b32 SpecialNights_LightingFrame(struct GameTracker *gGT)
 	if (s_snLight.level != SlopCup_LevelID(gGT->levelID))
 	{
 		s_snLight.level = SlopCup_LevelID(gGT->levelID);
-		SpecialNights_ApplyLooks(s_snLight.level);
+		s_snLight.track = s_snLight.level;
+		SpecialNights_ApplyLooks();
 	}
 	// Not over a pause menu: its backdrop has them already.
 	if (s_snLight.timings && (sdata->Loading.stage == LOAD_IDLE) && ((s_snLight.state == SN_LIGHT_OPEN) || ((gGT->gameMode1 & PAUSE_ALL) == 0)))

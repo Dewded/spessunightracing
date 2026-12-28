@@ -174,6 +174,7 @@ int g_windowHeight = 0;
 
 global_variable int s_presentAspectW = 4;
 global_variable int s_presentAspectH = 3;
+global_variable b32 s_presentWidescreen = false;
 global_variable SDL_Rect s_presentViewport = {0, 0, 0, 0};
 
 int g_dbg_wireframeMode = 0;
@@ -316,6 +317,7 @@ int NativeRenderer_InitialiseRender(char *windowName, int width, int height, int
 	g_windowWidth = width;
 	g_windowHeight = height;
 	NativeRenderer_SetPresentationAspect(width, height);
+	s_presentWidescreen = NativeDisplay_IsWidescreen();
 
 	// Due to debugging in fullscreen
 	SDL_SetHint(SDL_HINT_WINDOW_ALLOW_TOPMOST, "0");
@@ -531,6 +533,13 @@ internal void NativeRenderer_SetPresentationAspect(int width, int height)
 
 internal void NativeRenderer_UpdatePresentationViewport(void)
 {
+	// The picture's shape can be changed while the game runs.
+	if (s_presentWidescreen != NativeDisplay_IsWidescreen())
+	{
+		s_presentWidescreen = NativeDisplay_IsWidescreen();
+		NativeRenderer_SetPresentationAspect(s_presentWidescreen ? 16 : 4, s_presentWidescreen ? 9 : 3);
+	}
+
 	if ((g_windowWidth <= 0) || (g_windowHeight <= 0) || (s_presentAspectW <= 0) || (s_presentAspectH <= 0))
 	{
 		s_presentViewport.x = 0;
@@ -695,6 +704,11 @@ internal void NativeRenderer_MainTargetScissorBox(s32 left, s32 top, s32 right, 
 	box[1] = (s_mainLayout.displayH - bottom) * scale;
 	box[2] = (right - left) * scale;
 	box[3] = (bottom - top) * scale;
+}
+
+s32 NativeDisplay_GetRenderScale(void)
+{
+	return s_mainLayout.scale;
 }
 
 internal void NativeRenderer_DrawVRAMRegion(int x, int y, int width, int height)

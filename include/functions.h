@@ -483,7 +483,6 @@ struct Model *SpecialNights_TurboFlameModel(struct Driver *driver, struct Model 
 struct MenuRow *SpecialNights_MainMenuRows(b32 withScrapbook);
 b32 SpecialNights_IsStatsRow(s32 stringIndex);
 void SpecialNights_RefreshNightLabel(void);
-s32 SpecialNights_NightRowString(void);
 b32 SpecialNights_IsNightRow(s32 stringIndex);
 void SpecialNights_ToggleNight(void);
 struct RectMenu *SpecialNights_PauseMenu(struct RectMenu *menu);
@@ -494,6 +493,20 @@ b32 SpecialNights_LightingFrame(struct GameTracker *gGT);
 s32 SpecialNights_LightingRowString(void);
 b32 SpecialNights_IsLightingRow(s32 stringIndex);
 void SpecialNights_OpenLightingFromMenu(void);
+b32 SpecialNights_TimingsShown(void);
+void SpecialNights_ShowTimings(b32 on);
+void SpecialNights_NameSettingsRow(void);
+s32 SpecialNights_SettingsRowString(void);
+b32 SpecialNights_IsSettingsRow(s32 stringIndex);
+struct RectMenu *SpecialNights_SettingsMenu(void);
+void SpecialNights_SettingsMenuProc(struct RectMenu *menu);
+void SpecialNights_SettingsInit(void);
+void SpecialNights_SettingsBeginFrame(struct GameTracker *gGT);
+void SpecialNights_SettingsEndFrame(struct GameTracker *gGT);
+void SpecialNights_ApplyVolumes(void);
+void SpecialNights_KeepVolumes(void);
+void SpecialNights_StepRayTracing(s32 direction);
+const char *SpecialNights_RayTracingName(void);
 // Slop Cup: our own tracks.
 #define SLOP_DONOR_LEVEL CRASH_COVE // the stock level it is loaded over
 #define SLOP_LEVEL_ID    70         // past the stock levels, for what is kept per level
@@ -514,12 +527,19 @@ void SlopCup_LevelLoaded(struct GameTracker *gGT);
 void SlopCup_SwapInstanceLists(void);
 void SlopCup_DropHidden(s32 *leaves);
 void SlopCup_RaceStart(void);
+b32 SlopCup_ShowIsOpen(void);
+b32 SlopCup_ShowOpen(struct GameTracker *gGT, struct Model *kart, b32 wheels);
+void SlopCup_ShowClose(struct GameTracker *gGT);
+void SlopCup_ShowBegin(struct GameTracker *gGT, s32 middle, float ms);
+void SlopCup_ShowEnd(struct GameTracker *gGT);
+void SlopCup_ShowJump(s32 direction);
 u32 SlopCup_RespawnNodeFor(u32 checkpoint);
 void MM_SpecialNightsStats_Init(void);
 struct RectMenu *MM_SpecialNightsStats_Menu(void);
 void MM_SpecialNightsStats_MenuProc(struct RectMenu *menu);
-// Title menu exit route to the stats screen (retail routes are 0-5).
-#define MM_EXIT_ROUTE_SPECIAL_NIGHTS_STATS 0x40
+// Title menu exit routes to the stats and settings screens (retail routes are 0-5).
+#define MM_EXIT_ROUTE_SPECIAL_NIGHTS_STATS    0x40
+#define MM_EXIT_ROUTE_SPECIAL_NIGHTS_SETTINGS 0x41
 struct Model *SpecialNights_GetOxidePreviewModel(void);
 #endif
 #if defined(CTR_NATIVE)

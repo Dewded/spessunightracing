@@ -414,7 +414,8 @@ static void MainFrame_RtHeadlights(struct GameTracker *gGT)
 	for (int i = 0; (i < 8) && (mode != NATIVE_RT_HEADLIGHTS_OFF); i++)
 	{
 		struct Driver *driver = gGT->drivers[i];
-		if ((driver == NULL) || (driver->instSelf == NULL))
+		// (The main menu keeps karts it does not show.)
+		if ((driver == NULL) || (driver->instSelf == NULL) || (((gGT->gameMode1 & MAIN_MENU) != 0) && ((driver->instSelf->flags & HIDE_MODEL) != 0)))
 		{
 			s_lights[i].version = 0;
 			continue;
@@ -510,6 +511,10 @@ static void MainFrame_RtBeginCapture(struct GameTracker *gGT, int kind)
 
 void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamepads)
 {
+#if defined(CTR_NATIVE)
+	// Special Nights: the settings screen draws a track of its own in the menu level's place.
+	SpecialNights_SettingsBeginFrame(gGT);
+#endif
 	struct Level *lev = gGT->level1;
 	struct mesh_info *ptr_mesh_info = 0;
 
@@ -729,6 +734,9 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 #endif
 
 	RenderSubmit(gGT);
+#if defined(CTR_NATIVE)
+	SpecialNights_SettingsEndFrame(gGT);
+#endif
 }
 
 void DrawUnpluggedMsg(struct GameTracker *gGT, struct GamepadSystem *gGamepads)
