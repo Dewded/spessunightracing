@@ -466,6 +466,8 @@ internal void SpecialNights_StageKeepDrawing(struct GameTracker *race, const str
 	{
 		memcpy((u8 *)race + s_kept[i].from, (const u8 *)now + s_kept[i].from, s_kept[i].size);
 	}
+	// The flag may have come or gone. If it went and this put it back, it would come down again, for good.
+	race->renderFlags = (race->renderFlags & ~RENDER_FLAG_CHECKERED_FLAG) | (now->renderFlags & RENDER_FLAG_CHECKERED_FLAG);
 }
 
 internal void SpecialNights_StageClear(struct GameTracker *gGT)

@@ -529,7 +529,8 @@ internal void SpecialNights_DbFinish(sqlite3 *db, b32 ok, const char *what)
 {
 	if (ok && SpecialNights_DbExec(db, "COMMIT", "commit"))
 	{
-		Platform_Log("[Special Nights] %s saved to %s (cup %s)\n", what, SPECIAL_NIGHTS_DB_FILE, s_specialNightsCupRun);
+		Platform_Log("[Special Nights] %s saved to %s (cup %s)\n", what, s_snBotNight ? SPECIAL_NIGHTS_BOTS_DB_FILE : SPECIAL_NIGHTS_DB_FILE,
+		             s_specialNightsCupRun);
 	}
 	else
 	{

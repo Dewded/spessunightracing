@@ -64,7 +64,21 @@ void SpecialNights_ReelCupOver(void)
 // Where the game wants to go next. On the way from the podium to the main menu there is something to see.
 s16 SpecialNights_SessionLevel(s16 levelID)
 {
-	if (!s_snSession.due || (levelID != MAIN_MENU_LEVEL))
+	if (levelID != MAIN_MENU_LEVEL)
+	{
+		return levelID;
+	}
+	if (s_snSession.on && !s_snSession.leaving)
+	{
+		if (!s_snSession.saved)
+		{
+			// The podium asks again in every frame, until the flag is down.
+			return SpecialNights_SessionTrack();
+		}
+		// Somebody else has had enough of it.
+		s_snSession.leaving = true;
+	}
+	if (!s_snSession.due)
 	{
 		return levelID;
 	}
@@ -137,7 +151,8 @@ void SpecialNights_SessionLoad(struct GameTracker *gGT)
 		SpecialNights_SessionSave(gGT);
 	}
 	const struct SpecialNightsTape *t = s_snSession.pick[s_snSession.next].tape;
-	gGT->gameMode1 &= GAME_MODE_VIBRATION_MASK;
+	// It is loading already, and has to stay so: what is behind the flag would go on, and ask for its level again.
+	gGT->gameMode1 &= GAME_MODE_VIBRATION_MASK | LOADING;
 	gGT->gameMode1 |= ARCADE_MODE;
 	gGT->gameMode2 &= ~(CUP_ANY_KIND | TOKEN_RACE | CREDITS | VEH_FREEZE_PODIUM);
 	gGT->numPlyrNextGame = 1;
