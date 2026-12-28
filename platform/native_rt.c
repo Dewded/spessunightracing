@@ -21,7 +21,8 @@
 #define NATIVE_RT_BIN_COUNT             12
 #define NATIVE_RT_STATS_INTERVAL        600
 #define NATIVE_RT_OWNER_SLOTS           2048
-#define NATIVE_RT_TEXAVG_SLOTS          4096
+#define NATIVE_RT_TEXAVG_SLOTS          16384 // four views see thousands of textures at once
+#define NATIVE_RT_LOG_WINDOWS           64
 #define NATIVE_RT_CASTER_RECTS          2048
 #define NATIVE_RT_LATE_SECONDS          10
 #define NATIVE_RT_TEXAVG_REFRESH        600 // frames
@@ -83,6 +84,10 @@ struct NativeRtLog
 	u32 frame;
 	uintptr_t primStart;
 	uintptr_t primEnd;
+	// Where each capture window's polygons begin. Split screen uses the same screen
+	// positions once per view: an entry is only looked for in its own window.
+	uintptr_t windowStart[NATIVE_RT_LOG_WINDOWS];
+	s32 windowCount;
 	s32 heads[NATIVE_RT_HASH_SIZE];
 };
 
@@ -1065,6 +1070,7 @@ internal void NativeRt_ResetLog(struct NativeRtLog *log, const void *primStart, 
 	log->frame = s_nativeRt.frame + 1;
 	log->primStart = (uintptr_t)primStart;
 	log->primEnd = (uintptr_t)primEnd;
+	log->windowCount = 0;
 	memset(log->heads, 0xff, sizeof(log->heads));
 }
 
@@ -1392,6 +1398,10 @@ void NativeRt_BeginCapture(void *primMemCursorPtr, const void *primStart, const 
 	}
 
 	s_nativeRt.cursorPtr = (void *const *)primMemCursorPtr;
+	if (s_nativeRt.captureLog->windowCount < NATIVE_RT_LOG_WINDOWS)
+	{
+		s_nativeRt.captureLog->windowStart[s_nativeRt.captureLog->windowCount++] = (uintptr_t)*s_nativeRt.cursorPtr;
+	}
 	s_nativeRt.windowOpen = true;
 	s_nativeRt.captureKind = kind;
 	s_nativeRt.captureViewport = -1;
@@ -1443,9 +1453,16 @@ void NativeRt_SetVertexScale(float v0, float v1, float v2)
 	s_nativeRt.vertexScale[2] = v2;
 }
 
-internal u32 NativeRt_Hash(u32 key)
+internal u32 NativeRt_Hash(u32 key, s32 window)
 {
-	return (key * 2654435761u) >> (32 - NATIVE_RT_HASH_BITS);
+	return ((key ^ ((u32)window << 11)) * 2654435761u) >> (32 - NATIVE_RT_HASH_BITS);
+}
+
+// For numbers that fit an s32. floorf is a slow call on 32-bit builds.
+internal s32 NativeRt_Floor(float v)
+{
+	const s32 whole = (s32)v;
+	return whole - (((float)whole > v) ? 1 : 0);
 }
 
 void NativeRt_RecordProjection(int vertex, u32 sxy, float x, float y, float z)
@@ -1494,7 +1511,7 @@ void NativeRt_RecordProjection(int vertex, u32 sxy, float x, float y, float z)
 	const float ofx = (float)C2_OFX / 65536.0f;
 	const float ofy = (float)C2_OFY / 65536.0f;
 	const float dist = (float)C2_H;
-	const float whole = floorf(z); // the GTE divides by the whole number
+	const float whole = (z < 1e6f) ? (float)(s32)z : z; // the GTE divides by the whole number
 	const float trueX = ofx + x * dist / whole;
 	const float trueY = ofy + y * dist / whole;
 	if ((fabsf(trueX - (float)(s16)(sxy & 0xffffu)) > 1.5f) || (fabsf(trueY - (float)(s16)(sxy >> 16)) > 1.5f))
@@ -1533,7 +1550,7 @@ void NativeRt_RecordProjection(int vertex, u32 sxy, float x, float y, float z)
 		}
 	}
 
-	const u32 hash = NativeRt_Hash(sxy);
+	const u32 hash = NativeRt_Hash(sxy, log->windowCount - 1);
 	entry->next = log->heads[hash];
 	log->heads[hash] = index;
 }
@@ -1567,7 +1584,12 @@ int NativeRt_LookupVertex(const void *xyAddr, float *outPos, u32 *outInfo)
 
 	const s16 *xy = (const s16 *)xyAddr;
 	const u32 key = (u32)(u16)xy[0] | ((u32)(u16)xy[1] << 16);
-	s32 index = log->heads[NativeRt_Hash(key)];
+	s32 window = log->windowCount - 1;
+	while ((window > 0) && (addr < log->windowStart[window]))
+	{
+		window--;
+	}
+	s32 index = log->heads[NativeRt_Hash(key, window)];
 	for (int walk = 0; (index >= 0) && (walk < NATIVE_RT_CHAIN_WALK_MAX); walk++)
 	{
 		const struct NativeRtLogEntry *entry = &log->entries[index];
@@ -1693,7 +1715,7 @@ internal u32 NativeRt_CachedTexture(u32 tpageClut, const u8 *uv)
 		v1 = SDL_max(v1, (u32)uv[i * 2 + 1]);
 	}
 	const u64 key = (((u64)tpageClut << 32) | u0 | (v0 << 8) | (u1 << 16) | (v1 << 24)) + 1u;
-	const u32 slot = (u32)((key * 0x9E3779B97F4A7C15ull) >> 52) & (NATIVE_RT_TEXAVG_SLOTS - 1);
+	const u32 slot = (u32)((key * 0x9E3779B97F4A7C15ull) >> 50) & (NATIVE_RT_TEXAVG_SLOTS - 1);
 	if (s_nativeRt.texAvgKeys[slot] != key)
 	{
 		const u8 corners[8] = {(u8)u0, (u8)v0, (u8)u1, (u8)v0, (u8)u0, (u8)v1, (u8)u1, (u8)v1};

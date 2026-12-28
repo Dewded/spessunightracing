@@ -257,8 +257,8 @@ internal void NativeRt_IndexGlow(void)
 			s32 hi[3];
 			for (int i = 0; i < 3; i++)
 			{
-				lo[i] = (s32)floorf(glow->bmin[i] / NATIVE_RT_GLOW_CELL);
-				hi[i] = SDL_min((s32)floorf(glow->bmax[i] / NATIVE_RT_GLOW_CELL), lo[i] + 7);
+				lo[i] = NativeRt_Floor(glow->bmin[i] / NATIVE_RT_GLOW_CELL);
+				hi[i] = SDL_min(NativeRt_Floor(glow->bmax[i] / NATIVE_RT_GLOW_CELL), lo[i] + 7);
 			}
 			for (s32 z = lo[2]; z <= hi[2]; z++)
 			{
@@ -344,7 +344,7 @@ internal const struct NativeRtGlowFace *NativeRt_FindGlowAt(const float *p)
 {
 	const struct NativeRtTrack *track = &s_nativeRtTrack;
 	const u32 cell =
-	    NativeRt_GlowCell((s32)floorf(p[0] / NATIVE_RT_GLOW_CELL), (s32)floorf(p[1] / NATIVE_RT_GLOW_CELL), (s32)floorf(p[2] / NATIVE_RT_GLOW_CELL));
+	    NativeRt_GlowCell(NativeRt_Floor(p[0] / NATIVE_RT_GLOW_CELL), NativeRt_Floor(p[1] / NATIVE_RT_GLOW_CELL), NativeRt_Floor(p[2] / NATIVE_RT_GLOW_CELL));
 	for (s32 i = track->cellFirst[cell]; i < track->cellFirst[cell + 1]; i++)
 	{
 		const struct NativeRtGlowFace *glow = &track->glow[track->cellFaces[i]];
@@ -409,8 +409,8 @@ internal void NativeRt_WalkStart(struct NativeRtFaceWalk *walk, const float *p, 
 {
 	for (int i = 0; i < 3; i++)
 	{
-		walk->lo[i] = (s32)floorf((p[i] - reach) / NATIVE_RT_FACE_CELL);
-		walk->hi[i] = (s32)floorf((p[i] + reach) / NATIVE_RT_FACE_CELL);
+		walk->lo[i] = NativeRt_Floor((p[i] - reach) / NATIVE_RT_FACE_CELL);
+		walk->hi[i] = NativeRt_Floor((p[i] + reach) / NATIVE_RT_FACE_CELL);
 		walk->cell[i] = walk->lo[i];
 	}
 	walk->cell[0]--;
@@ -426,8 +426,9 @@ internal struct NativeRtFaceInfo *NativeRt_WalkNext(struct NativeRtFaceWalk *wal
 			struct NativeRtFaceInfo *info = &grid->info[walk->at];
 			walk->at = info->next;
 			// Only from its own cell, not from another with the same list.
-			if (((s32)floorf(info->center[0] / NATIVE_RT_FACE_CELL) == walk->cell[0]) &&
-			    ((s32)floorf(info->center[1] / NATIVE_RT_FACE_CELL) == walk->cell[1]) && ((s32)floorf(info->center[2] / NATIVE_RT_FACE_CELL) == walk->cell[2]))
+			if ((NativeRt_Floor(info->center[0] / NATIVE_RT_FACE_CELL) == walk->cell[0]) &&
+			    (NativeRt_Floor(info->center[1] / NATIVE_RT_FACE_CELL) == walk->cell[1]) &&
+			    (NativeRt_Floor(info->center[2] / NATIVE_RT_FACE_CELL) == walk->cell[2]))
 			{
 				return info;
 			}
@@ -505,8 +506,8 @@ internal void NativeRt_StudyFaces(struct NativeRtFaceGrid *grid, struct NativeRt
 		{
 			info->normal[i] = -info->normal[i];
 		}
-		const u32 cell = NativeRt_GlowCell((s32)floorf(info->center[0] / NATIVE_RT_FACE_CELL), (s32)floorf(info->center[1] / NATIVE_RT_FACE_CELL),
-		                                   (s32)floorf(info->center[2] / NATIVE_RT_FACE_CELL));
+		const u32 cell = NativeRt_GlowCell(NativeRt_Floor(info->center[0] / NATIVE_RT_FACE_CELL), NativeRt_Floor(info->center[1] / NATIVE_RT_FACE_CELL),
+		                                   NativeRt_Floor(info->center[2] / NATIVE_RT_FACE_CELL));
 		info->next = grid->first[cell];
 		grid->first[cell] = f;
 	}
