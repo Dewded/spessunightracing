@@ -2,10 +2,10 @@
 
 // Special Nights replays, part 5: the good parts of a race (native builds only).
 //
-// Seven kinds of them: a close finish, a chain of mishaps, a row of overtakes, a hit
-// that cost somebody dearly, taking the lead, a long flight, and a rocket that somebody
-// stopped with a crate, a beaker or a shield. Each gets a score; a
-// show takes the best, but not the same person or the same kind all the time, and
+// Eight kinds of them: a close finish, a chain of mishaps, a row of overtakes, a hit
+// that cost somebody dearly, taking the lead, a long flight, a rocket that somebody
+// stopped with a crate, a beaker or a shield, and a mask that ran over one driver after
+// the other. Each gets a score; a show takes the best, but not the same person or the same kind all the time, and
 // everybody who sat on the sofa should be in it at least once.
 
 #if defined(CTR_NATIVE)
@@ -20,7 +20,10 @@
 #define SN_MOMENT_GRID     (6 * SN_SECOND) // the scramble off the grid is no overtaking
 #define SN_CHAIN_PAUSE     (4 * SN_SECOND)
 #define SN_PASSES_WINDOW   (5 * SN_SECOND)
-#define SN_CLOSE_TICKS     288.0f // 0.3 s: worth a second look
+#define SN_STREAK_LEAST    3               // drivers run over with one mask
+#define SN_STREAK_WINDOW   (5 * SN_SECOND) // in this time
+#define SN_STREAK_MANY     4               // or this many, however long it took
+#define SN_CLOSE_TICKS     288.0f          // 0.3 s: worth a second look
 #define SN_UNITS_PER_METER 50
 #define SN_LINK_FALL       SN_HIT_WEAPON_COUNT
 #define SN_LINK_CRASH      (SN_HIT_WEAPON_COUNT + 1)
@@ -34,6 +37,7 @@ enum SpecialNightsMomentKind
 	SN_MOMENT_LEAD,
 	SN_MOMENT_FLIGHT,
 	SN_MOMENT_BLOCK,
+	SN_MOMENT_STREAK,
 	SN_MOMENT_KINDS,
 };
 
@@ -47,7 +51,7 @@ struct SpecialNightsMoment
 	s16 onto;   // place at the end, from 0
 	s32 depth;  // of the deepest fall
 	s32 from, to;
-	u8 link[SN_MOMENT_LINKS]; // SN_HIT_*, SN_LINK_*
+	u8 link[SN_MOMENT_LINKS]; // SN_HIT_*, SN_LINK_*; the karts of a close finish or a streak
 	u8 linkBy[SN_MOMENT_LINKS];
 	s16 flight; // of what hit them first, +1; 0: nobody threw anything
 	s16 other;  // of what stopped it, +1
@@ -201,6 +205,87 @@ internal void SpecialNights_FindStrikes(struct SpecialNightsTape *t)
 		m.score +=
 		    ((SpecialNights_PlaceAt(t, e->frame - 5, e->by) > stood) && (m.onto < SpecialNights_PlaceAt(t, e->frame + 2 * SN_SECOND, e->who))) ? 5.0f : 0.0f;
 		SpecialNights_AddMoment(t, &m);
+	}
+}
+
+// Somebody the mask of `by` ran over.
+internal b32 SpecialNights_IsMaskHit(const struct SpecialNightsTapeEvent *e, s32 by)
+{
+	return (e->kind == SN_EVENT_HIT) && (e->with == SN_HIT_MASK) && (e->by == by) && (e->who != by);
+}
+
+// What somebody did with one mask, from the frame `on` until it left in the frame `off`.
+internal void SpecialNights_MaskStreak(struct SpecialNightsTape *t, s32 who, s32 on, s32 off)
+{
+	struct SpecialNightsMoment m = {0};
+	u32 victims = 0;
+	s32 people = 0;
+	b32 rapid = false;
+	m.kind = SN_MOMENT_STREAK;
+	m.who = (u8)who;
+	m.whom = SN_HIT_TRACK;
+	for (s32 i = 0; i < t->events; i++)
+	{
+		const struct SpecialNightsTapeEvent *e = &t->event[i];
+		// Everybody counts once.
+		if (!SpecialNights_IsMaskHit(e, who) || (e->frame < on) || (e->frame > off) || ((victims & (1u << e->who)) != 0) || (m.links >= SN_MOMENT_LINKS))
+		{
+			continue;
+		}
+		victims |= 1u << e->who;
+		m.link[m.links] = e->who;
+		m.linkBy[m.links] = (u8)who;
+		m.linkAt[m.links++] = e->frame;
+		rapid |= (m.links >= SN_STREAK_LEAST) && (e->frame - m.linkAt[m.links - SN_STREAK_LEAST] <= SN_STREAK_WINDOW);
+		if (e->who < t->info.humans)
+		{
+			people++;
+			m.whom = (m.whom == SN_HIT_TRACK) ? e->who : m.whom;
+		}
+	}
+	const b32 many = m.links >= SN_STREAK_MANY;
+	if (!rapid && !many)
+	{
+		return;
+	}
+	// That many: worth seeing from the moment the mask came until it went.
+	m.from = many ? on : m.linkAt[0];
+	m.to = many ? off : m.linkAt[m.links - 1];
+	m.onto = (s16)SpecialNights_PlaceAt(t, m.to, who);
+	m.score = 26.0f + 10.0f * (float)(m.links - SN_STREAK_LEAST) + 5.0f * (float)people - (rapid ? 0.0f : 4.0f);
+	// It stands for the single hits that it is made of.
+	s32 kept = 0;
+	for (s32 i = 0; i < t->moments; i++)
+	{
+		const struct SpecialNightsMoment *o = &t->moment[i];
+		const b32 strike = (o->kind == SN_MOMENT_STRIKE) && (o->who == who);
+		const b32 mishap = (o->kind == SN_MOMENT_CHAIN) && (o->links == 1) && (o->linkBy[0] == who);
+		if ((strike || mishap) && (o->link[0] == SN_HIT_MASK) && (o->from >= on) && (o->from <= off))
+		{
+			m.score = fmaxf(m.score, o->score + 1.0f);
+			continue;
+		}
+		t->moment[kept++] = *o;
+	}
+	t->moments = kept;
+	SpecialNights_AddMoment(t, &m);
+}
+
+internal void SpecialNights_FindStreaks(struct SpecialNightsTape *t, s32 who)
+{
+	s32 on = -1;
+	for (s32 f = 0; f <= t->frames; f++)
+	{
+		const b32 masked = (f < t->frames) && ((SpecialNights_PathAt(t, f, who)->flags & SN_PATH_MASK) != 0);
+		if (masked && (on < 0))
+		{
+			on = f;
+		}
+		else if (!masked && (on >= 0))
+		{
+			SpecialNights_MaskStreak(t, who, on, f);
+			on = -1;
+		}
 	}
 }
 
@@ -526,6 +611,10 @@ internal b32 SpecialNights_FindMoments(struct SpecialNightsTape *t)
 	}
 	SpecialNights_FindStrikes(t);
 	SpecialNights_FindBlocks(t);
+	for (s32 i = 0; i < t->info.humans; i++)
+	{
+		SpecialNights_FindStreaks(t, i);
+	}
 	return true;
 }
 

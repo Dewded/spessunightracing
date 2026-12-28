@@ -164,6 +164,7 @@ struct SpecialNightsPathPoint
 #define SN_PATH_FINISHED 4
 #define SN_PATH_SHIELD   8  // a bubble around the kart
 #define SN_PATH_HUNTED   16 // a rocket is after it
+#define SN_PATH_MASK     32 // Aku Aku or Uka Uka is with it
 
 struct SpecialNightsMoment; // SpecialNightsReplayMoments.c
 struct SpecialNightsFlight; // SpecialNightsReplayFlights.c
@@ -555,6 +556,7 @@ internal b32 SpecialNights_TapePaths(struct SpecialNightsTape *t)
 			p->flags |= ((k->actions & ACTION_TOUCH_GROUND) != 0) ? SN_PATH_ON_ROAD : 0;
 			p->flags |= ((k->actions & ACTION_RACE_FINISHED) != 0) ? SN_PATH_FINISHED : 0;
 			p->flags |= ((k->actions & ACTION_TRACKER_TARGETED) != 0) ? SN_PATH_HUNTED : 0;
+			p->flags |= ((k->actions & ACTION_MASK_WEAPON) != 0) ? SN_PATH_MASK : 0;
 		}
 		if (fine)
 		{

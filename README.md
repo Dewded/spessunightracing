@@ -188,7 +188,8 @@ saved settings, for that start only.
 `--scale 1 --4x3` reproduces the original presentation.
 
 **F12** takes a screenshot at any time. The pictures go to `screenshots/` in the game's base folder, named after the time, the
-track and the number of players. The log notes where each player's camera was, which helps when reporting a glitch.
+track and the number of players. The log notes where each player's camera was and which things were drawn where in each
+view, which helps when reporting a glitch.
 
 ## SETTINGS in the main menu
 
@@ -429,6 +430,8 @@ Every Arcade and VS race is recorded while you drive. What you get out of it:
     then waits behind it for whoever comes along.
   - Whoever stops a rocket or bomb with a crate, a beaker, a bomb of their own or a shield gets a clip for that: BLOCKED.
   - The places it costs are counted on the screen while they are lost, each one with a thump.
+  - A good mask gets a clip too: three or more drivers run over within five seconds, or four or more with one mask. With
+    four or more it shows the whole ride, from the moment Aku Aku or Uka Uka comes until they leave, and counts them up.
 - **Watch it yourself.** Press **Select** on the results of a race, or open SPESSU STATS and press **Circle** for the saved
   ones. There, **Cross** plays the whole race and **Circle** only its best bits. While watching:
 

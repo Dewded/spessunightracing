@@ -5,6 +5,8 @@
 
 #if defined(CTR_NATIVE)
 
+#define SN_SCREENSHOT_THINGS 60 // of one view, in the log
+
 // "crash-cove-4p": the track and the number of players, for the file's name.
 void SpecialNights_ScreenshotName(char *out, s32 outBytes)
 {
@@ -38,10 +40,40 @@ void SpecialNights_ScreenshotName(char *out, s32 outBytes)
 	snprintf(&out[n], (size_t)(outBytes - n), "%s%dp", (n > 0) ? "-" : "", (gGT->numPlyrCurrGame > 0) ? gGT->numPlyrCurrGame : 1);
 }
 
+// What is drawn in one view, and where in it: 0 0 is its top left corner, 100 100 its bottom
+// right one. That tells what a stray thing at the edge of the picture is.
+internal void SpecialNights_ScreenshotThings(struct GameTracker *gGT, s32 view, const struct PushBuffer *pb)
+{
+	struct Instance *inst = (struct Instance *)LIST_GetFirstItem(&gGT->JitPools.instance.taken);
+	s32 listed = 0;
+
+	for (; (inst != NULL) && (listed < SN_SCREENSHOT_THINGS); inst = (struct Instance *)LIST_GetNextItem((struct Item *)inst))
+	{
+		const struct InstDrawPerPlayer *idpp = &INST_GETIDPP(inst)[view];
+		const s32 *at = &idpp->mvp.t[0];
+
+		if ((inst->model == NULL) || (idpp->pushBuffer != pb) || ((idpp->instFlags & DRAW_SUCCESSFUL) == 0) || (at[2] <= 0) || (pb->rect.w <= 0) ||
+		    (pb->rect.h <= 0))
+		{
+			continue;
+		}
+		const float scale = (float)pb->distanceToScreen_PREV / (float)at[2];
+		const s32 x = (s32)(50.0f + 100.0f * (float)at[0] * scale / (float)pb->rect.w);
+		const s32 y = (s32)(50.0f + 100.0f * (float)at[1] * scale / (float)pb->rect.h);
+
+		if ((x < -40) || (x > 140) || (y < -60) || (y > 160))
+		{
+			continue;
+		}
+		Platform_LogWarn("[CTR Native]     %3d %3d, %5d away: %.15s (model %d, flags %x)\n", x, y, at[2], inst->model->name, inst->model->id, inst->flags);
+		listed++;
+	}
+}
+
 // Where every camera stands, for finding the same spot again.
 void SpecialNights_ScreenshotLog(void)
 {
-	const struct GameTracker *gGT = GAME_TRACKER;
+	struct GameTracker *gGT = GAME_TRACKER;
 
 	Platform_LogWarn("[CTR Native]   level %d, ray tracing %s\n", SlopCup_LevelID(gGT->levelID), NativeRt_IsEnabled() ? "on" : "off");
 	for (s32 i = 0; (i < gGT->numPlyrCurrGame) && (i < 4); i++)
@@ -50,7 +82,11 @@ void SpecialNights_ScreenshotLog(void)
 
 		Platform_LogWarn("[CTR Native]   camera %d at %d %d %d, turned %d %d %d, lens %d, view %d %d %d %d\n", i + 1, pb->pos.x, pb->pos.y, pb->pos.z,
 		                 pb->rot.x, pb->rot.y, pb->rot.z, pb->distanceToScreen_PREV, pb->rect.x, pb->rect.y, pb->rect.w, pb->rect.h);
+		SpecialNights_ScreenshotThings(gGT, i, pb);
 	}
+	Platform_LogWarn("[CTR Native]   HUD\n");
+	SpecialNights_ScreenshotThings(gGT, 0, &gGT->pushBuffer_UI);
+	SpecialNights_ScreenshotThings(gGT, 0, (const struct PushBuffer *)(u32)sdata->ptrPushBufferUI);
 }
 
 // Says so on the screen for a moment.
