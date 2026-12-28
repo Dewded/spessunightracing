@@ -48,6 +48,7 @@ struct SlopSculpt
 	float hard;
 	float lift;  // of this part
 	float above; // and of all parts, until changed
+	b32 coarse;  // for seeing it from afar: round things with half the sides and rows
 };
 
 internal struct SlopPose Slop_Ground(void)
@@ -231,16 +232,23 @@ internal void Slop_Stretch(struct SlopSkin *k, const struct SlopSlice *slice, s3
 	}
 }
 
+internal s32 Slop_SideStep(const struct SlopSculpt *s, s32 sides)
+{
+	return (s->coarse && (sides >= 6)) ? 2 : 1;
+}
+
 // Some of it, or all: rows and sides from and up to.
 internal void Slop_Cover(struct SlopSculpt *s, const struct SlopSkin *k, s32 row0, s32 row1, s32 side0, s32 side1)
 {
-	for (s32 r = row0; r < row1; r++)
+	const s32 rowStep = (s->coarse && (row1 - row0 > 1)) ? 2 : 1, sideStep = Slop_SideStep(s, k->sides);
+	for (s32 r = row0; r < row1; r += rowStep)
 	{
-		for (s32 i = side0; i < side1; i++)
+		const s32 low = SLOP_MIN(r + rowStep, row1);
+		for (s32 i = side0; i < side1; i += sideStep)
 		{
-			const s32 a = Slop_Mod(i, k->sides), b = a + 1;
-			const struct SlopCorner *tl = &k->k[r][a], *tr = &k->k[r][b], *bl = &k->k[r + 1][a], *br = &k->k[r + 1][b];
-			const struct SlopV3 mid = Slop_Mul(Slop_Add(k->mid[r], k->mid[r + 1]), 0.5f);
+			const s32 a = Slop_Mod(i, k->sides), b = SLOP_MIN(a + SLOP_MIN(sideStep, side1 - i), k->sides);
+			const struct SlopCorner *tl = &k->k[r][a], *tr = &k->k[r][b], *bl = &k->k[low][a], *br = &k->k[low][b];
+			const struct SlopV3 mid = Slop_Mul(Slop_Add(k->mid[r], k->mid[low]), 0.5f);
 			const struct SlopV3 face = Slop_Mul(Slop_Add(Slop_Add(tl->p, tr->p), Slop_Add(bl->p, br->p)), 0.25f);
 			// Folds mirror each other on both sides of the body.
 			Slop_Four(s, tl, tr, bl, br, Slop_Sub(face, mid), a >= k->sides / 2);
@@ -256,9 +264,10 @@ internal void Slop_Close(struct SlopSculpt *s, const struct SlopSkin *k, s32 row
 	m.p = Slop_Add(k->mid[row], Slop_Mul(out, bulge));
 	m.c = Slop_Mix(k->k[row][0].c, k->k[row][k->sides / 2].c, 0.5f);
 	m.u = 0.5f * (k->k[row][0].u + k->k[row][k->sides / 2].u);
-	for (s32 i = 0; i < k->sides; i++)
+	const s32 step = Slop_SideStep(s, k->sides);
+	for (s32 i = 0; i < k->sides; i += step)
 	{
-		Slop_Three(s, &m, &k->k[row][i], &k->k[row][i + 1], out);
+		Slop_Three(s, &m, &k->k[row][i], &k->k[row][SLOP_MIN(i + step, k->sides)], out);
 	}
 }
 
@@ -382,19 +391,27 @@ internal void Slop_Eye(struct SlopSculpt *s, struct SlopPose at, float size, flo
 		}
 	}
 	const struct SlopCorner front = Slop_Corner(Slop_V3(0.0f, 0.0f, size), white, 0.5f, 0.5f);
-	for (s32 i = 0; i < SIDES; i++)
+	const s32 step = Slop_SideStep(s, SIDES);
+	for (s32 i = 0; i < SIDES; i += step)
 	{
 		const struct SlopV3 out = ring[1][i].p;
-		Slop_Three(s, &front, &ring[0][i], &ring[0][i + 1], Slop_V3(0.0f, 0.0f, 1.0f));
-		Slop_Four(s, &ring[0][i], &ring[0][i + 1], &ring[1][i], &ring[1][i + 1], Slop_Add(out, Slop_V3(0.0f, 0.0f, 0.3f)), false);
+		if (step == 1)
+		{
+			Slop_Three(s, &front, &ring[0][i], &ring[0][i + 1], Slop_V3(0.0f, 0.0f, 1.0f));
+			Slop_Four(s, &ring[0][i], &ring[0][i + 1], &ring[1][i], &ring[1][i + 1], Slop_Add(out, Slop_V3(0.0f, 0.0f, 0.3f)), false);
+		}
+		else
+		{
+			Slop_Three(s, &front, &ring[1][i], &ring[1][i + step], Slop_Add(out, Slop_V3(0.0f, 0.0f, size)));
+		}
 	}
 	if (loose)
 	{
 		const struct SlopCorner behind = Slop_Corner(Slop_V3(0.0f, 0.0f, -size * 0.9f), Slop_Scale(skin, 0.7f), 0.0f, 0.0f);
 		Slop_Brush(s, SLOP_FLAT, 0.1f);
-		for (s32 i = 0; i < SIDES; i++)
+		for (s32 i = 0; i < SIDES; i += step)
 		{
-			struct SlopCorner a = ring[1][i], b = ring[1][i + 1];
+			struct SlopCorner a = ring[1][i], b = ring[1][i + step];
 			a.c = b.c = skin;
 			a.p = Slop_V3(a.p.x * 1.12f, a.p.y * 1.12f, a.p.z - size * 0.1f);
 			b.p = Slop_V3(b.p.x * 1.12f, b.p.y * 1.12f, b.p.z - size * 0.1f);
@@ -434,7 +451,7 @@ internal void Slop_Eye(struct SlopSculpt *s, struct SlopPose at, float size, flo
 			}
 		}
 		// The lid's thickness.
-		for (s32 i = 0; i < SLOP_LID_STEPS; i++)
+		for (s32 i = 0; (i < SLOP_LID_STEPS) && !s->coarse; i++)
 		{
 			struct SlopCorner in[2] = {shell[0][i], shell[0][i + 1]};
 			in[0].p = Slop_Mul(in[0].p, 0.85f);
@@ -809,7 +826,7 @@ struct SlopDraft
 };
 
 // The first frame decides colours and pictures; the others only move corners.
-internal void Slop_DraftModel(struct SlopDraft *d, SlopShape shape, s32 frames, b32 stands)
+internal void Slop_DraftModel(struct SlopDraft *d, SlopShape shape, s32 frames, b32 stands, b32 coarse)
 {
 	d->frames = frames;
 	d->s = calloc(1, sizeof(*d->s));
@@ -829,6 +846,7 @@ internal void Slop_DraftModel(struct SlopDraft *d, SlopShape shape, s32 frames, 
 		d->s->part = 0;
 		d->s->pose = Slop_Ground();
 		d->s->above = 0.0f;
+		d->s->coarse = coarse;
 		shape(d->s, f);
 		for (s32 i = 0; i < d->s->count * 3; i++)
 		{
@@ -955,14 +973,14 @@ internal s32 Slop_ModelCut(struct TextureLayout *cuts, struct TextureLayout **ta
 	return (*count)++;
 }
 
-internal struct Model *Slop_WriteModel(const char *name, struct SlopDraft *d, struct SlopRgb light)
+internal b32 Slop_WriteHeader(struct ModelHeader *mh, const char *name, struct SlopDraft *d, struct SlopRgb light)
 {
 	const struct SlopSculpt *s = d->s;
 	const struct SlopV3 *pos = d->pos;
 	const s32 frames = d->frames;
 	if (s == NULL)
 	{
-		return NULL;
+		return false;
 	}
 	const s32 facets = s->count;
 	struct SlopRgb *want = malloc((size_t)facets * 3 * sizeof(*want));
@@ -971,7 +989,7 @@ internal struct Model *Slop_WriteModel(const char *name, struct SlopDraft *d, st
 	{
 		free(want);
 		free(use);
-		return NULL;
+		return false;
 	}
 	struct SlopV3 lo = {1e9f, 1e9f, 1e9f}, hi = {-1e9f, -1e9f, -1e9f};
 	for (s32 f = 0; f < frames; f++)
@@ -1040,8 +1058,6 @@ internal struct Model *Slop_WriteModel(const char *name, struct SlopDraft *d, st
 	const float step[3] = {SLOP_MAX(size.x, 8.0f) / 254.0f, SLOP_MAX(size.y, 8.0f) / 254.0f, SLOP_MAX(size.z, 8.0f) / 254.0f};
 	const u32 frameBytes = (u32)((sizeof(struct ModelFrame) + (size_t)facets * 9 + 3) & ~(size_t)3);
 	struct ModelAnim *anim = SlopCup_Alloc((u32)sizeof(*anim) + frameBytes * (u32)frames);
-	struct Model *model = SlopCup_Alloc(sizeof(*model));
-	struct ModelHeader *mh = SlopCup_Alloc(sizeof(*mh));
 	struct ModelAnim **anims = SlopCup_Alloc(sizeof(*anims));
 	for (s32 f = 0; f < frames; f++)
 	{
@@ -1076,15 +1092,46 @@ internal struct Model *Slop_WriteModel(const char *name, struct SlopDraft *d, st
 	mh->ptrColors = colors;
 	mh->numAnimations = (frames > 1) ? 1 : 0;
 	mh->ptrAnimations = (frames > 1) ? anims : NULL;
-	strncpy(model->name, name, sizeof(model->name) - 1);
-	model->id = 0;
-	model->numHeaders = 1;
-	model->headers = mh;
 	free(use);
 	free(want);
-	free(d->pos);
-	free(d->s);
+	return true;
+}
+
+// near is what is seen from close by, far from where it takes up little of the picture.
+internal struct Model *Slop_WriteModel(const char *name, struct SlopDraft *near, struct SlopDraft *far, struct SlopRgb light)
+{
+	struct Model *model = NULL;
+	if (near->s != NULL)
+	{
+		struct ModelHeader *mh = SlopCup_Alloc(2 * sizeof(*mh));
+		if (Slop_WriteHeader(&mh[0], name, near, light))
+		{
+			const b32 both = (far->s != NULL) && (far->s->count < near->s->count) && Slop_WriteHeader(&mh[1], name, far, light);
+			model = SlopCup_Alloc(sizeof(*model));
+			strncpy(model->name, name, sizeof(model->name) - 1);
+			model->id = 0;
+			model->numHeaders = both ? 2 : 1;
+			model->headers = mh;
+		}
+	}
+	free(near->pos);
+	free(near->s);
+	free(far->pos);
+	free(far->s);
 	return model;
+}
+
+// Small on the screen means: this many times its own size away. A quarter of a
+// screen shows less than a whole one.
+internal void Slop_SetModelReach(struct Model *model, s32 players)
+{
+	if ((model != NULL) && (model->numHeaders == 2))
+	{
+		const struct ModelHeader *mh = model->headers;
+		// The scale is that of a 254th of its size.
+		const float wide = (float)SLOP_MAX(mh->scale.x, SLOP_MAX(mh->scale.y, mh->scale.z)) / 4096.0f * 127.0f;
+		model->headers[0].maxDistanceLOD = (s16)Slop_Clamp(wide * ((players > 2) ? 7.0f : ((players == 2) ? 10.0f : 14.0f)), 1.0f, 32000.0f);
+	}
 }
 
 #endif

@@ -31,20 +31,21 @@ global_variable struct
 
 internal void Slop_SitterJob(void *context, s32 index)
 {
-	const struct SlopSitter *who = &SlopCup_Course()->sitter[index];
-	Slop_DraftModel(&((struct SlopDraft *)context)[index], who->shape, who->frames, who->stands);
+	// Each twice: the second time for seeing it from afar.
+	const struct SlopSitter *who = &SlopCup_Course()->sitter[index / 2];
+	Slop_DraftModel(&((struct SlopDraft *)context)[index], who->shape, who->frames, who->stands, (index & 1) != 0);
 }
 
 internal void Slop_BuildCast(void)
 {
 	const struct SlopCourse *course = SlopCup_Course();
-	struct SlopDraft draft[SLOP_MAX_ROLES];
+	struct SlopDraft draft[SLOP_MAX_ROLES * 2];
 	memset(draft, 0, sizeof(draft));
 	memset(s_slopStage.model, 0, sizeof(s_slopStage.model));
-	Platform_RunJobs(Slop_SitterJob, draft, course->sitters);
+	Platform_RunJobs(Slop_SitterJob, draft, course->sitters * 2);
 	for (s32 i = 0; i < course->sitters; i++)
 	{
-		s_slopStage.model[course->sitter[i].role] = Slop_WriteModel(course->sitter[i].name, &draft[i], course->sitter[i].light);
+		s_slopStage.model[course->sitter[i].role] = Slop_WriteModel(course->sitter[i].name, &draft[i * 2], &draft[i * 2 + 1], course->sitter[i].light);
 	}
 	for (s32 i = 0; i < course->sitters; i++)
 	{
@@ -307,6 +308,10 @@ internal struct Thread *Slop_SetTheStage(void (*tick)(struct Thread *t))
 	s_slopStage.shownDoor = 0.0f;
 	s_slopStage.luck = 0;
 	SlopCup_MoveShutter(0.0f);
+	for (s32 i = 0; i < SLOP_MAX_ROLES; i++)
+	{
+		Slop_SetModelReach(s_slopStage.model[i], GAME_TRACKER->numPlyrCurrGame);
+	}
 	s_slopStage.actors = SLOP_MIN(course->actors, SLOP_MAX_ACTORS);
 	memcpy(s_slopActor, course->cast, sizeof(*s_slopActor) * (size_t)s_slopStage.actors);
 	for (s32 i = 0; i < s_slopStage.actors; i++)
