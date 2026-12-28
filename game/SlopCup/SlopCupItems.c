@@ -487,7 +487,7 @@ struct SlopGuestPad
 		struct SlopRgb light[9];
 		void *tex[4];
 		void *texLow;
-		u32 doubleSided;
+		u32 faces;
 	} pane[SLOP_PAD_PANES];
 };
 
@@ -523,6 +523,13 @@ internal struct SlopV3 Slop_GuestTravel(const struct Level *lev, struct SlopV3 p
 	}
 	const SVec3 *a = &lev->ptr_restart_points[best].pos, *b = &lev->ptr_restart_points[lev->ptr_restart_points[best].nextIndex_forward].pos;
 	return Slop_Flatten(Slop_V3((float)(b->x - a->x), 0.0f, (float)(b->z - a->z)));
+}
+
+// The donor's pads follow a bend here and there: back onto the grid they were made on.
+internal float Slop_Straight(float v)
+{
+	const float grid = floorf(v * 2.0f + 0.5f) * 0.5f;
+	return (fabsf(v - grid) < 0.2f) ? grid : v;
 }
 
 // Finds one of the donor's boost pads and takes down its shape and pictures.
@@ -614,7 +621,8 @@ internal b32 Slop_BorrowPad(const struct Level *lev, struct SlopGuestPad *pad)
 				pad->pane[k].tex[f] = found[k]->ptr_texture_mid[f];
 			}
 			pad->pane[k].texLow = found[k]->ptr_texture_low;
-			pad->pane[k].doubleSided = found[k]->draw_order_low & 0x80000000u;
+			// How each face's picture is turned and mirrored, and whether it has a back.
+			pad->pane[k].faces = found[k]->draw_order_low & 0xffffff00u;
 		}
 		pad->halfWidth = (hi[0] - lo[0]) * 0.5f;
 		pad->halfLength = (hi[1] - lo[1]) * 0.5f;
@@ -626,8 +634,8 @@ internal b32 Slop_BorrowPad(const struct Level *lev, struct SlopGuestPad *pad)
 		{
 			for (s32 c = 0; c < 9; c++)
 			{
-				pad->pane[k].u[c] = (pad->pane[k].u[c] - (lo[0] + hi[0]) * 0.5f) / pad->halfWidth;
-				pad->pane[k].v[c] = (pad->pane[k].v[c] - (lo[1] + hi[1]) * 0.5f) / pad->halfLength;
+				pad->pane[k].u[c] = Slop_Straight((pad->pane[k].u[c] - (lo[0] + hi[0]) * 0.5f) / pad->halfWidth);
+				pad->pane[k].v[c] = Slop_Straight((pad->pane[k].v[c] - (lo[1] + hi[1]) * 0.5f) / pad->halfLength);
 			}
 		}
 		return true;
@@ -684,7 +692,7 @@ internal void Slop_LayPads(struct SlopGuestPad *guest)
 				q->ptr_texture_mid[f] = (borrowed && used) ? guest->pane[k].tex[f] : b->tex[f];
 			}
 			q->ptr_texture_low = (borrowed && used) ? guest->pane[k].texLow : b->texLow;
-			q->draw_order_low = (q->draw_order_low & 0x7fffffffu) | ((borrowed && used) ? guest->pane[k].doubleSided : 0u);
+			q->draw_order_low = (q->draw_order_low & 0xffu) | ((borrowed && used) ? guest->pane[k].faces : 0u);
 			Slop_WriteBox(q);
 		}
 	}

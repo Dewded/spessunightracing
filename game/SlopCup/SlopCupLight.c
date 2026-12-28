@@ -35,16 +35,6 @@ global_variable struct
 	u8 kind[SLOP_MAX_VERTS];
 } s_slopRays;
 
-internal struct SlopV3 Slop_Min3(struct SlopV3 a, struct SlopV3 b)
-{
-	return Slop_V3(SLOP_MIN(a.x, b.x), SLOP_MIN(a.y, b.y), SLOP_MIN(a.z, b.z));
-}
-
-internal struct SlopV3 Slop_Max3(struct SlopV3 a, struct SlopV3 b)
-{
-	return Slop_V3(SLOP_MAX(a.x, b.x), SLOP_MAX(a.y, b.y), SLOP_MAX(a.z, b.z));
-}
-
 internal float Slop_Axis(struct SlopV3 v, s32 axis)
 {
 	return (axis == 0) ? v.x : ((axis == 1) ? v.y : v.z);

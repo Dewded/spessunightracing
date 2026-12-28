@@ -219,6 +219,8 @@ factory, over the lake, in at his beak, down his throat, through his stomach and
 - **Shortcuts:** the factory's back door (left, in the yard) opens for a moment each time Klonk hits the floor. The broken
   planks (right, before the bridge) need full speed or a hop. The tall grass (right, after the tail) is short but slow:
   bring a boost.
+- **The pool in his throat** is deep enough to swallow a kart: it slows you down and hides you while you are in it. The
+  dry ledge along its side has a boost pad on it. The slop in the holes and in the lake is deeper still and costs you a rescue.
 - **Look out for** Klonk, Binjamin the bin, Dangle, Gorp and the goslings. Each has a rhythm that can be learned.
 - It borrows from your own disc at load time: Crash Cove's item crates, fruit, start banner, boost pad picture and
   music. No game data is in this repository. Without them it uses pictures of its own.

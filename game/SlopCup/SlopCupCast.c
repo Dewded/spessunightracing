@@ -169,6 +169,26 @@ internal b32 Slop_DriverAt(s32 i, struct SlopV3 *pos)
 	return true;
 }
 
+#define SLOP_KART_WIDE   52.0f // half of it, a little less than what is seen: grazing is fine
+#define SLOP_KART_LONG   72.0f
+#define SLOP_GRASS_REACH 190.0f // from a kart's middle: grass that near gives way
+
+// Whether a kart touches something round: its outline, whichever way it is turned, not a ring around its middle.
+internal b32 Slop_KartTouches(s32 i, struct SlopV3 middle, float radius, float below, float above)
+{
+	struct SlopV3 p;
+	if (!Slop_DriverAt(i, &p) || (p.y - middle.y < -below) || (p.y - middle.y > above))
+	{
+		return false;
+	}
+	const MATRIX *m = &GAME_TRACKER->drivers[i]->instSelf->matrix;
+	const struct SlopV3 ahead = Slop_Unit(Slop_V3((float)m->m[0][2], 0.0f, (float)m->m[2][2]));
+	const struct SlopV3 d = Slop_Sub(middle, p);
+	const float along = SLOP_MAX(fabsf(d.x * ahead.x + d.z * ahead.z) - SLOP_KART_LONG, 0.0f);
+	const float across = SLOP_MAX(fabsf(d.x * ahead.z - d.z * ahead.x) - SLOP_KART_WIDE, 0.0f);
+	return along * along + across * across < radius * radius;
+}
+
 // Hurts a driver once for each time they touch it. True when it was the first contact.
 internal b32 Slop_Bump(struct SlopActor *a, s32 driver, b32 touching, s32 damage)
 {
@@ -242,7 +262,7 @@ internal void Slop_PlayGosling(struct SlopActor *a, float ms)
 			if (Slop_DriverAt(i, &p))
 			{
 				const struct SlopV3 d = Slop_Sub(p, a->pos);
-				if (Slop_Bump(a, i, (d.x * d.x + d.z * d.z < 92.0f * 92.0f) && (d.y > -60.0f) && (d.y < 150.0f), 1) && !a->aloft)
+				if (Slop_Bump(a, i, Slop_KartTouches(i, a->pos, 45.0f, 60.0f, 150.0f), 1) && !a->aloft)
 				{
 					// Off it goes. It will be fine.
 					const struct SlopV3 away = Slop_Flatten(Slop_Mul(d, -1.0f));
@@ -358,8 +378,7 @@ internal void Slop_PlayBin(struct SlopActor *a, float ms)
 			struct SlopV3 p;
 			if (Slop_DriverAt(i, &p))
 			{
-				const struct SlopV3 d = Slop_Sub(p, mouth);
-				Slop_Bump(a, i, (d.x * d.x + d.z * d.z < 145.0f * 145.0f) && (fabsf(d.y) < 160.0f), 5);
+				Slop_Bump(a, i, Slop_KartTouches(i, mouth, 90.0f, 160.0f, 160.0f), 5);
 			}
 		}
 	}
@@ -372,13 +391,14 @@ internal void Slop_PlayGorp(struct SlopActor *a)
 	a->yaw = atan2f(-home.forward.x, -home.forward.z) + 0.55f * cosf(s_slopStage.clock * 0.00105f);
 	a->inst->animFrame = (u16)((s32)(s_slopStage.clock * 0.009f) % SLOP_WALK_FRAMES);
 	Slop_SetStage(a, 0.0f, 0.0f);
+	// Him alone: his ladle and the rim of his belly don't count.
+	const struct SlopV3 belly = Slop_Add(a->pos, Slop_V3(sinf(a->yaw) * 15.0f, 0.0f, cosf(a->yaw) * 15.0f));
 	for (s32 i = 0; i < 8; i++)
 	{
 		struct SlopV3 p;
 		if (Slop_DriverAt(i, &p))
 		{
-			const struct SlopV3 d = Slop_Sub(p, a->pos);
-			if (Slop_Bump(a, i, (d.x * d.x + d.z * d.z < 185.0f * 185.0f) && (d.y > -80.0f) && (d.y < 330.0f), 1))
+			if (Slop_Bump(a, i, Slop_KartTouches(i, belly, 85.0f, 80.0f, 260.0f), 1))
 			{
 				PlaySound3D(SLOP_SOUND_BONK, a->inst);
 			}
@@ -463,7 +483,7 @@ internal void Slop_PlayKlonk(struct SlopActor *a)
 		{
 			const struct SlopV3 d = Slop_Sub(p, floor);
 			const float across = Slop_Dot(d, home.right), along = Slop_Dot(d, home.forward);
-			const b32 under = (fabsf(across) < 205.0f) && (along > -245.0f) && (along < 165.0f) && (d.y > -60.0f);
+			const b32 under = (fabsf(across) < 205.0f) && (along > -240.0f) && (along < 130.0f) && (d.y > -60.0f);
 			Slop_Bump(a, i, under && (falling ? (d.y < high + 70.0f) && (high < 260.0f) : (down && (d.y < 190.0f))), falling ? 3 : 1);
 		}
 	}
@@ -588,6 +608,46 @@ internal void Slop_ShowActor(const struct SlopActor *a)
 	}
 }
 
+// Tall grass sways, and gives way to karts.
+internal void Slop_PlayGrass(float ms)
+{
+	struct SlopTrack *t = SlopCup_Track();
+	const float quick = Slop_Clamp(ms * 0.016f, 0.0f, 1.0f), slow = Slop_Clamp(ms * 0.0035f, 0.0f, 1.0f);
+	struct SlopV3 kart[8], ahead[8];
+	s32 karts = 0;
+	for (s32 i = 0; i < 8; i++)
+	{
+		if (Slop_DriverAt(i, &kart[karts]))
+		{
+			const MATRIX *m = &GAME_TRACKER->drivers[i]->instSelf->matrix;
+			ahead[karts++] = Slop_Unit(Slop_V3((float)m->m[0][2], 0.0f, (float)m->m[2][2]));
+		}
+	}
+	for (s32 i = 0; i < t->tuftCount; i++)
+	{
+		struct SlopTuft *tuft = &t->tuft[i];
+		const float wind = s_slopStage.clock * 0.0017f + tuft->foot.x * 0.0031f + tuft->foot.z * 0.0023f;
+		float want[2] = {9.0f * sinf(wind), 6.0f * cosf(wind * 0.83f)};
+		b32 pushed = false;
+		for (s32 k = 0; k < karts; k++)
+		{
+			const float dx = tuft->foot.x - kart[k].x, dz = tuft->foot.z - kart[k].z, d = hypotf(dx, dz);
+			if ((d < SLOP_GRASS_REACH) && (fabsf(tuft->foot.y - kart[k].y) < 150.0f))
+			{
+				const float push = tuft->height * 0.95f * Slop_Clamp(1.6f * (1.0f - d / SLOP_GRASS_REACH), 0.0f, 1.0f);
+				want[0] += push * (dx / SLOP_MAX(d, 1.0f) * 0.6f + ahead[k].x * 0.7f);
+				want[1] += push * (dz / SLOP_MAX(d, 1.0f) * 0.6f + ahead[k].z * 0.7f);
+				pushed = true;
+			}
+		}
+		for (s32 c = 0; c < 2; c++)
+		{
+			tuft->bend[c] += (want[c] - tuft->bend[c]) * (pushed ? quick : slow);
+		}
+		SlopCup_BendTuft(tuft);
+	}
+}
+
 internal void Slop_StageTick(struct Thread *t)
 {
 	const float ms = Slop_Clamp((float)GAME_TRACKER->elapsedTimeMS, 0.0f, 100.0f);
@@ -632,6 +692,8 @@ internal void Slop_StageTick(struct Thread *t)
 		}
 		Slop_ShowActor(a);
 	}
+
+	Slop_PlayGrass(ms);
 
 	// The back door goes up when Klonk hits the floor, and slowly comes down.
 	s_slopStage.doorOpen = SLOP_MAX(s_slopStage.doorOpen - ms, 0.0f);

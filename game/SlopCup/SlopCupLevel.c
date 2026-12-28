@@ -183,7 +183,8 @@ internal void Slop_WriteQuad(s32 to, s32 from)
 	}
 	q->ptr_texture_low = hidden ? NULL : b->texLow;
 	q->terrain_type = b->terrain;
-	q->blockID = (s16)to;
+	// the drawer walks the bits of its list of visible blocks downwards from here
+	q->blockID = (s16)(to ^ 31);
 	q->checkpointIndex = Slop_BlockNode(b);
 	q->pvs = &s_slopLevel.pvs[SLOP_MIN(b->cluster, s_slopLevel.clusterCount - 1)];
 	Slop_WriteBox(q);
@@ -601,9 +602,8 @@ s32 SlopCup_RespawnNode(s32 node)
 internal float Slop_LaneSide(const struct SlopRow *row, s32 lane)
 {
 	const float home = ((float)lane - 1.0f) * 0.46f, t = row->t;
-	const float in = Slop_Step(17.1f, 17.7f, t) * (1.0f - Slop_Step(20.9f, 21.3f, t));
-	const float dry = (SlopCup_SlopMiddle(Slop_Clamp(t, 17.65f, 20.95f)) > 1.5f) ? -0.62f : 0.62f;
-	return Slop_Lerp(home, dry + ((float)lane - 1.0f) * 0.16f, in);
+	const float in = Slop_Step(17.3f, 18.0f, t) * (1.0f - Slop_Step(SLOP_POOL_TO + 0.1f, SLOP_POOL_TO + 0.8f, t));
+	return Slop_Lerp(home, SLOP_POOL_DRY + ((float)lane - 1.0f) * 0.12f, in);
 }
 
 #define SLOP_AI_SPEED   57.0f // units a frame
@@ -713,6 +713,17 @@ internal void Slop_BuildLane(s32 lane)
 		frame[f].pathChangeOpcode = 0;
 		frame[f].goBackCount = s_slopLevel.nodeOf[segment];
 		frame[f].specialBits = 0;
+		// With a wheel on a boost pad they get what everybody gets.
+		for (s32 k = 0; k < t->padCount; k++)
+		{
+			const struct SlopSpot pad = SlopCup_SpotAt(t->pad[k].node, t->pad[k].side);
+			const struct SlopV3 away = Slop_Sub(out[f], pad.pos);
+			if (!flying && (fabsf(Slop_Dot(away, pad.right)) < SLOP_PAD_HALF_WIDTH + SLOP_KART_HALF_WIDTH) &&
+			    (fabsf(Slop_Dot(away, pad.forward)) < SLOP_PAD_HALF_LENGTH))
+			{
+				frame[f].flags |= 0x1;
+			}
+		}
 	}
 	// The frame past the end is read as "the next one" now and then.
 	frame[frames] = frame[0];
@@ -730,12 +741,16 @@ internal void Slop_BuildLane(s32 lane)
 #define SLOP_SKY_ROWS    9
 #define SLOP_SKY_RADIUS  12000.0f
 #define SLOP_HILL_FOOT   -0.10f
+#define SLOP_SKY_EARTH   -0.06f
 
 internal struct SlopRgb Slop_SkyColor(float around, float up)
 {
-	local_persist const struct SlopRgb ramp[] = {{0.30f, 0.20f, 0.34f}, {0.98f, 0.62f, 0.36f}, {0.99f, 0.66f, 0.52f}, {0.86f, 0.55f, 0.68f},
+	local_persist const struct SlopRgb ramp[] = {{0.41f, 0.26f, 0.19f}, {0.98f, 0.62f, 0.36f}, {0.99f, 0.66f, 0.52f}, {0.86f, 0.55f, 0.68f},
 	                                             {0.52f, 0.44f, 0.78f}, {0.30f, 0.33f, 0.72f}, {0.17f, 0.20f, 0.55f}};
+	// Below the horizon it soon turns to earth. That is what shows through the
+	// hairlines between two pieces of ground, where a bright sky would sparkle.
 	struct SlopRgb c = Slop_Ramp(ramp, (s32)len(ramp), Slop_Clamp((up + 0.16f) / 1.10f, 0.0f, 1.0f));
+	c = Slop_Mix(c, ramp[0], Slop_Clamp(up / SLOP_SKY_EARTH, 0.0f, 1.0f));
 	// Streaks of cloud, lying flat.
 	const float streak = Slop_Cloud(around, up * 0.9f + 0.2f, 5, 9, 3, 77);
 	const float cloud = Slop_Step(0.50f, 0.74f, streak) * Slop_Step(0.02f, 0.16f, up) * (1.0f - Slop_Step(0.55f, 0.95f, up));
@@ -758,7 +773,7 @@ internal void Slop_SkyVertex(struct ShortVertex *v, float angle, float up, struc
 
 internal void Slop_BuildSky(void)
 {
-	local_persist const float ring[SLOP_SKY_ROWS] = {-0.75f, -0.16f, 0.0f, 0.12f, 0.25f, 0.40f, 0.58f, 0.80f, 1.0f};
+	local_persist const float ring[SLOP_SKY_ROWS] = {-0.75f, SLOP_SKY_EARTH, 0.0f, 0.12f, 0.25f, 0.40f, 0.58f, 0.80f, 1.0f};
 	enum
 	{
 		PER = SLOP_SKY_COLUMNS / NUM_SKYBOX_SEGMENTS,
@@ -989,12 +1004,12 @@ void SlopCup_WriteLevel(struct Level *lev)
 	lev->clearColor[0].rgb[1] = 0x33;
 	lev->clearColor[0].rgb[2] = (char)0x8c;
 	lev->clearColor[0].enable = 1;
-	lev->clearColor[1].rgb[0] = 0x4c;
-	lev->clearColor[1].rgb[1] = 0x33;
-	lev->clearColor[1].rgb[2] = 0x57;
+	lev->clearColor[1].rgb[0] = 0x68;
+	lev->clearColor[1].rgb[1] = 0x42;
+	lev->clearColor[1].rgb[2] = 0x30;
 	lev->clearColor[1].enable = 1;
 	const u32 top = Slop_ClearWord(0.17f, 0.20f, 0.55f), middle = Slop_ClearWord(0.62f, 0.46f, 0.74f), low = Slop_ClearWord(0.98f, 0.64f, 0.45f),
-	          ground = Slop_ClearWord(0.30f, 0.20f, 0.34f);
+	          ground = Slop_ClearWord(0.41f, 0.26f, 0.19f);
 	lev->glowGradient[0].pointFrom = 210;
 	lev->glowGradient[0].pointTo = 70;
 	lev->glowGradient[0].colorFrom = top;
@@ -1012,6 +1027,19 @@ void SlopCup_WriteLevel(struct Level *lev)
 // ------------------------------------------------------------------ the shutter
 
 // How far up it is, 0 shut to 1 open.
+// Tips go over as far as told, middles a third of it.
+void SlopCup_BendTuft(struct SlopTuft *tuft)
+{
+	struct SlopTrack *t = SlopCup_Track();
+	const float drop = SLOP_MIN((tuft->bend[0] * tuft->bend[0] + tuft->bend[1] * tuft->bend[1]) / (tuft->height * 1.6f), tuft->height * 0.6f);
+	for (s32 i = 0; i < 6; i++)
+	{
+		const float share = (i < 3) ? 1.0f : 0.34f;
+		t->pos[tuft->firstVertex + i] = Slop_Add(tuft->rest[i], Slop_V3(tuft->bend[0] * share, -drop * share, tuft->bend[1] * share));
+		Slop_WriteVertexPos(tuft->firstVertex + i);
+	}
+}
+
 void SlopCup_MoveShutter(float open)
 {
 	struct SlopTrack *t = SlopCup_Track();

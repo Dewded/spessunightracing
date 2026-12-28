@@ -36,6 +36,7 @@ enum SlopTexture
 	SLOP_TEX_GRASS_LIP,
 	SLOP_TEX_GRASS,
 	SLOP_TEX_TALL_GRASS,
+	SLOP_TEX_BLADES,
 	SLOP_TEX_FLOOR_A,
 	SLOP_TEX_FLOOR_B,
 	SLOP_TEX_KERB,
@@ -138,6 +139,7 @@ struct SlopRowLook
 // The track while it is built, and what the race needs from it afterwards.
 #define SLOP_MAX_VERTS    30000
 #define SLOP_MAX_BLOCKS   5000
+#define SLOP_MAX_TUFTS    96
 #define SLOP_MAX_ROWS     520
 #define SLOP_MAX_RIBBONS  4
 #define SLOP_MAX_LAMPS    160
@@ -152,6 +154,7 @@ enum SlopBlockFlag
 	SLOP_BLOCK_GLOW = 4,      // drawn at full brightness
 	SLOP_BLOCK_DOUBLE_SIDED = 8,
 	SLOP_BLOCK_LANDMARK = 32, // seen from far away
+	SLOP_BLOCK_FLAT = 64,     // lies on the road, which is sorted behind it
 };
 
 struct SlopBlock
@@ -174,12 +177,13 @@ struct SlopRow
 {
 	struct SlopV3 center, right, forward;
 	float half;
-	float t;       // place on the control nodes
-	float along;   // distance driven
-	float dish;    // how far the road's sides curl up
-	float bumps;   // how uneven the ground is
-	float room[2]; // how far out the walls may reach, left and right; 0 for as far as they like
-	b32 lowWalls;  // and where there is little room they stay low
+	float t;        // place on the control nodes
+	float along;    // distance driven
+	float dish;     // how far the road's sides curl up
+	float bumps;    // how uneven the ground is
+	float room[2];  // how far out the walls may reach, left and right; 0 for as far as they like
+	b32 lowWalls;   // and where there is little room they stay low
+	float verge[2]; // no wall but a rim to hop over, this much of its full size
 	// What it looks like: part of the way from one look to another.
 	struct SlopRowLook from, to;
 	float change;
@@ -196,6 +200,16 @@ struct SlopRibbon
 	b32 closed;
 	b32 ownNodes;      // a side road with checkpoints of its own
 	s32 leaves, joins; // segments of the main road
+};
+
+// A clump of tall grass: nine corners, the lower three stay where they are.
+struct SlopTuft
+{
+	struct SlopV3 foot;
+	struct SlopV3 rest[6]; // tips and middles, left alone
+	u16 firstVertex;
+	float height;
+	float bend[2]; // how far the tips are pushed over, along x and z
 };
 
 struct SlopLamp
@@ -228,7 +242,10 @@ struct SlopShutter
 #define SLOP_PAD_PANES       4
 #define SLOP_PAD_HALF_WIDTH  165.0f
 #define SLOP_PAD_HALF_LENGTH 145.0f
+#define SLOP_PAD_APART       14.0f // half the gap between two next to each other
+#define SLOP_KART_HALF_WIDTH 64.0f
 #define SLOP_PAD_LIFT        5.0f
+#define SLOP_UNDER_FLAT      4 // the road under pads and paint is sorted this much farther than it is
 
 struct SlopPad
 {
@@ -237,6 +254,12 @@ struct SlopPad
 };
 
 #define SLOP_BANNER_NODE 1.02f
+#define SLOP_LAKE_Y      -1050.0f // the slop everything stands in
+#define SLOP_POOL_FROM   18.20f   // the pool in the throat
+#define SLOP_POOL_TO     19.60f
+#define SLOP_POOL_DRY    0.72f  // where its dry side is
+#define SLOP_DROWN_DEPTH 100.0f // how far under the slop karts get caught where it stands at height 0
+#define SLOP_WADE_DEPTH  26.0f  // and anywhere else
 
 struct SlopTrack
 {
@@ -262,6 +285,8 @@ struct SlopTrack
 	s32 mainSegments;
 	float mainLength;
 	struct SlopShutter shutter;
+	struct SlopTuft tuft[SLOP_MAX_TUFTS];
+	s32 tuftCount;
 	struct SlopPad pad[SLOP_MAX_PADS];
 	s32 padCount;
 	s32 bannerVertex, bannerVertices; // our own banner
@@ -281,6 +306,7 @@ struct SlopSpot SlopCup_SpotAt(float node, float side);
 float SlopCup_NodeToRow(float node);
 struct SlopV3 SlopCup_RoadPoint(const struct SlopRibbon *r, s32 row, float side);
 float SlopCup_SlopMiddle(float node);
+b32 SlopCup_StreamPoint(const struct SlopRibbon *r, s32 row, float part, struct SlopV3 *out);
 struct SlopV3 SlopCup_DerekEye(float side, struct SlopV3 *way);
 b32 SlopCup_SlopStream(float node);
 u8 SlopCup_LaneTerrain(const struct SlopRow *row);
@@ -289,6 +315,7 @@ b32 SlopCup_BuildLevelData(void);
 void SlopCup_WriteLevel(struct Level *lev);
 void SlopCup_WriteColors(b32 rayTraced);
 void SlopCup_MoveShutter(float open);
+void SlopCup_BendTuft(struct SlopTuft *tuft);
 void SlopCup_BuildProps(void);
 // A point on the main road, across and along from a place, following its bumps.
 struct SlopV3 SlopCup_Drape(float node, float side, float across, float along, float lift);
@@ -301,6 +328,7 @@ void SlopCup_BakeLight(void);
 // Building blocks for scenery (SlopCupTrack.c).
 s32 SlopCup_AddVertex(struct SlopV3 pos, struct SlopRgb tint);
 struct SlopBlock *SlopCup_AddBlock(const u16 *index, void *const *tex, u16 quadFlags, u8 terrain, s32 segment, u8 flags);
+void SlopCup_AddCatcher(const u16 *surface, s32 segment);
 void SlopCup_AddLamp(struct SlopV3 pos, struct SlopRgb color, float radius);
 
 // Rays through the finished mesh (SlopCupLight.c).

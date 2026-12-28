@@ -786,6 +786,55 @@ internal struct SlopRgb Slop_FeatherColor(float u, float v)
 	return c;
 }
 
+// Tall grass seen from the side, cut out: a dark row at the back, lighter blades
+// in front of it, and a few in seed.
+internal void Slop_PaintBlades(void)
+{
+	enum
+	{
+		BLADES = 26
+	};
+	local_persist const struct SlopRgb ramp[] = {
+	    {0.10f, 0.26f, 0.07f}, {0.20f, 0.43f, 0.09f}, {0.36f, 0.60f, 0.12f}, {0.64f, 0.79f, 0.23f}, {0.88f, 0.90f, 0.46f}};
+	SLOP_PAINT(128, 128)
+	{
+		SLOP_UV;
+		const float up = 1.0f - v;
+		for (s32 k = BLADES - 1; k >= 0; k--)
+		{
+			// The foremost blade wins.
+			const float front = (float)k / (float)BLADES;
+			const b32 seeds = (k == 7) || (k == 18);
+			const float tall = seeds ? 0.90f + 0.08f * Slop_Hash(k, 1, 511) : 0.55f + 0.38f * Slop_Hash(k, 1, 511) * (1.0f - front * 0.35f);
+			const float foot = 0.10f + 0.80f * ((float)((k * 11) % BLADES) + Slop_Hash(k, 2, 511)) / (float)BLADES;
+			const float lean = (Slop_Hash(k, 3, 511) - 0.5f) * 0.42f + (foot - 0.5f) * 0.16f;
+			// Each stands a little higher or lower, and thins out towards the root.
+			const float root = 0.09f * Slop_Hash(k, 5, 511), t = (up - root) / (tall - root);
+			if ((t < 0.0f) || (t > 1.0f))
+			{
+				continue;
+			}
+			const float d = u - Slop_Clamp(foot + lean * t * t, 0.05f, 0.95f);
+			const float width =
+			    seeds ? 0.010f : 0.040f * powf(1.0f - t, 0.65f) * (0.35f + 0.65f * Slop_Step(0.0f, 0.25f, t)) * (0.7f + 0.5f * Slop_Hash(k, 4, 511));
+			const float head = seeds ? 0.023f * sqrtf(Slop_Clamp((t - 0.72f) * 7.0f, 0.0f, 1.0f)) * sqrtf(Slop_Clamp((1.0f - t) * 6.0f, 0.0f, 1.0f)) : 0.0f;
+			if (fabsf(d) < head)
+			{
+				const float grain = 0.5f + 0.5f * sinf(up * 210.0f + fabsf(d) * 160.0f);
+				Slop_Put(ix, iy, Slop_Mix(Slop_Rgb(0.55f, 0.33f, 0.14f), Slop_Rgb(0.96f, 0.80f, 0.44f), grain * 0.7f + ((d < 0.0f) ? 0.3f : 0.0f)));
+				break;
+			}
+			if (fabsf(d) < width)
+			{
+				// One half of a blade catches the light.
+				const float light = 0.16f + 0.52f * t + 0.18f * front + ((d < width * 0.1f) ? 0.10f : -0.08f);
+				Slop_Put(ix, iy, Slop_Ramp(ramp, 5, light));
+				break;
+			}
+		}
+	}
+}
+
 internal void Slop_PaintPicture(enum SlopTexture texture)
 {
 	const struct SlopRgb white = {0.98f, 0.95f, 0.82f};
@@ -879,6 +928,9 @@ internal void Slop_PaintPicture(enum SlopTexture texture)
 			c = Slop_Mix(c, Slop_Mix(Slop_Rgb(0.90f, 0.50f, 0.66f), Slop_Rgb(1.0f, 0.90f, 0.94f), lit), petal);
 			Slop_Put(ix, iy, c);
 		}
+		break;
+	case SLOP_TEX_BLADES:
+		Slop_PaintBlades();
 		break;
 	case SLOP_TEX_FLOOR_A:
 	case SLOP_TEX_FLOOR_B:
@@ -1766,7 +1818,7 @@ internal void Slop_PaintJob(void *context, s32 index)
 	{
 		const b32 sign = (texture >= SLOP_TEX_SIGN_FIRST) && (texture <= SLOP_TEX_SIGN_LAST);
 		const b32 cutOut = (texture == SLOP_TEX_LEAF) || (texture == SLOP_TEX_EYE) || (texture == SLOP_TEX_FOOTPRINT) || (texture == SLOP_TEX_PEEK) ||
-		                   (texture == SLOP_TEX_BANNER) || (texture == SLOP_TEX_SHADE);
+		                   (texture == SLOP_TEX_BANNER) || (texture == SLOP_TEX_SHADE) || (texture == SLOP_TEX_BLADES);
 		s_slopPicture = p;
 		p->index[1] = p->index[0] + texels;
 		p->index[2] = p->index[1] + texels / 4;
