@@ -16,6 +16,8 @@ global_variable b32 s_displayFullscreen = false;
 global_variable b32 s_displayKeepGameViewports = false;
 global_variable b32 s_displayRetailKarts = false;
 global_variable b32 s_displayRetailTracks = false;
+global_variable b32 s_displayNoSnapping;
+global_variable b32 s_displayNoDithering;
 global_variable s32 s_displayRenderScale = 0;
 
 internal const char *NativeDisplay_ArgValue(int argc, char **argv, const char *name)
@@ -63,6 +65,16 @@ int NativeDisplay_ConfigureFromArgs(int argc, char **argv)
 		s_displayRetailKarts = true;
 	}
 
+	if (NativeDisplay_ArgPresent(argc, argv, "--no-snapping"))
+	{
+		s_displayNoSnapping = true;
+	}
+
+	if (NativeDisplay_ArgPresent(argc, argv, "--no-dithering"))
+	{
+		s_displayNoDithering = true;
+	}
+
 	if (NativeDisplay_ArgPresent(argc, argv, "--retail-clock"))
 	{
 		NativePace_SetFree(true);
@@ -103,6 +115,26 @@ int NativeDisplay_ConfigureFromArgs(int argc, char **argv)
 	}
 
 	return 0;
+}
+
+b32 NativeDisplay_VertexSnapping(void)
+{
+	return !s_displayNoSnapping;
+}
+
+void NativeDisplay_SetVertexSnapping(b32 on)
+{
+	s_displayNoSnapping = !on;
+}
+
+b32 NativeDisplay_Dithering(void)
+{
+	return !s_displayNoDithering;
+}
+
+void NativeDisplay_SetDithering(b32 on)
+{
+	s_displayNoDithering = !on;
 }
 
 b32 NativeDisplay_RetailKarts(void)

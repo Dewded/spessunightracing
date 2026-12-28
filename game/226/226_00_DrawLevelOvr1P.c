@@ -1,4 +1,7 @@
 #include <common.h>
+#if defined(CTR_NATIVE)
+#include <platform/native_guest.h>
+#endif
 
 struct DrawLevelOvr1PFaceSelector
 {

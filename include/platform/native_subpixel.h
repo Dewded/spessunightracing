@@ -3,7 +3,7 @@
 
 #include <macros.h>
 
-// Half pixels for the corners of polygons.
+// Finer places for the corners of polygons than whole pixels.
 //
 // The GTE rounds every projected corner to a whole PS1 pixel. In a view of a quarter
 // of the screen everything is half the size, so the same rounding makes the picture
@@ -11,30 +11,47 @@
 // projection also notes which half of its pixel the corner fell in, and the renderer
 // puts it there. All polygons that meet at a pixel find the same note, so no gaps
 // open between them.
+//
+// With vertex snapping turned off (see native_display.h) every view gets eighths, and
+// from a projection without any of the GTE's rounding.
 
 #define NATIVE_SUBPIXEL_VIEWS 4
+// For a view's sky: as far away as can be, whatever its own depth says.
+#define NATIVE_SUBPIXEL_SKY   (-1)
 
-extern int g_nativeSubpixelActive;
+enum NativeSubpixelMode
+{
+	NATIVE_SUBPIXEL_WHOLE,
+	NATIVE_SUBPIXEL_HALVES,
+	NATIVE_SUBPIXEL_EXACT,
+};
 
-// A frame begins whose polygons will lie in [primStart, primEnd). Off: they stay whole.
-void NativeSubpixel_NewFrame(const void *primStart, const void *primEnd);
-void NativeSubpixel_Off(void);
+extern int g_nativeSubpixelActive; // enum NativeSubpixelMode, while a view is open
 
-// Projections from here on belong to a view, which is drawn at this offset. depthShift
-// makes the depths of models, drawn four times too large, comparable to the track's.
-void NativeSubpixel_Begin(s32 view, s32 offsetX, s32 offsetY, s32 depthShift);
-void NativeSubpixel_End(void);
+// A frame begins whose polygons will lie in [primStart, primEnd).
+void NativeSubpixel_NewFrame(const void *primStart, const void *primEnd, enum NativeSubpixelMode mode);
 
-// From the GTE: a projection, in 1/65536 pixels.
-void NativeSubpixel_Record(s64 x, s64 y, u32 depth);
+// Projections and polygons from here on belong to a view. The next polygon will be put
+// at cursor. depthShift makes the depths of models, drawn four times too large, comparable
+// to the track's.
+void NativeSubpixel_Begin(s32 view, s32 depthShift, const void *cursor);
+void NativeSubpixel_End(const void *cursor);
+
+// From the GTE: a projection that fell in this pixel. True if its place in there is
+// wanted, and then one of the two below says it: in eighths the way the GTE rounds it on
+// its way, or in pixels as it would be without.
+b32 NativeSubpixel_Wants(s32 x, s32 y, u32 depth);
+void NativeSubpixel_Note(s32 eighthsX, s32 eighthsY);
+void NativeSubpixel_NoteExact(f32 x, f32 y);
 
 // The GTE's NCLIP with the finer corners: twice the area, and never 0 if there is any.
 s32 NativeSubpixel_Area(const s16 corners[3][2]);
 
-// To the renderer: the notes of the view that is drawn at this offset, or NULL.
+// To the renderer: the notes of the view a polygon belongs to, or NULL.
 struct NativeSubpixelView;
-const struct NativeSubpixelView *NativeSubpixel_FindView(const void *polygon, s32 offsetX, s32 offsetY);
-// The corner's place in its pixel: eighths to the right, eighths down times 8.
+const struct NativeSubpixelView *NativeSubpixel_FindView(const void *polygon);
+// How far the corner is from its pixel: eighths to the right, -8 to 7, and 16 times the
+// eighths down, -7 to 7.
 s8 NativeSubpixel_Corner(const struct NativeSubpixelView *view, const s16 *xy);
 
 #endif

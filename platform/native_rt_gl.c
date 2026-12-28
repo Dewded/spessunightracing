@@ -2048,7 +2048,7 @@ internal const struct NativeRenderTarget *NativeRtGl_Composite(void)
 	glUniform1f(s_rtGl.compositePs1PixelLoc, (float)SDL_max(1, s_mainLayout.scale));
 	glUniform1i(s_rtGl.compositeViewLoc, NativeRt_GetView());
 	glUniform1i(s_rtGl.compositeWideLoc, quality->wideUpsample);
-	glUniform1f(s_rtGl.compositeQuantizeLoc, s_rtGl.quantize);
+	glUniform1f(s_rtGl.compositeQuantizeLoc, NativeDisplay_Dithering() ? s_rtGl.quantize : 0.0f);
 	glUniform1f(s_rtGl.compositeExposureLoc, s_rtGl.exposure);
 	// Glowing things: brighter than life at night, at least their own colours by day.
 	glUniform1f(s_rtGl.compositeGlowFloorLoc, night ? s_rtGl.glowFloor : SDL_min(s_rtGl.glowFloor, 1.0f));

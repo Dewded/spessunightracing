@@ -184,6 +184,8 @@ saved settings, for that start only.
 | `--scale N` | Render at N× PS1 resolution (`1`–`8`); `0` (default) picks the smallest scale that fills the window height |
 | `--retail-karts` | Retail's per-player-count kart models in 2P-4P instead of high detail for all |
 | `--retail-tracks` | Retail's reduced multiplayer track versions in 2P-4P instead of the 1P track |
+| `--no-snapping` | Corners of polygons are drawn where they belong instead of jumping from pixel to pixel. Not on the reduced tracks of `--retail-tracks` |
+| `--no-dithering` | Without the PS1's dot pattern |
 | `--retail-clock` | Exactly the PS1's 59.8 pictures a second. Otherwise the game keeps in step with a 60, 120 or 240 Hz screen (Windows), so that no picture stays on it for too long |
 
 `--scale 1 --4x3` reproduces the original presentation.
@@ -202,7 +204,7 @@ rate, there at once. It starts on Derek's Gullet; the TRACKS page can put any ot
 
 | Page (**L1/R1**) | What is on it |
 |---|---|
-| GRAPHICS | Ray tracing (off, or how finely), night, light bounces, sharpness, 16:9 or 4:3, fullscreen, frame times on the screen, kart models and track detail in split screen |
+| GRAPHICS | Ray tracing (off, or how finely), night, light bounces, sharpness, 16:9 or 4:3, fullscreen, vertex snapping and dithering, frame times on the screen, kart models and track detail in split screen |
 | SOUND | Volume of effects, music and voices |
 | TRACKS | How each track is lit, by day and by night. Pick any track on the top row, and the scene behind the panel becomes that track in its own light. These are the settings of [LIGHTING](#ray-traced-lighting-and-the-lighting-editor) in the pause menu, where you see them on the track itself |
 

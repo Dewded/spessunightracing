@@ -248,6 +248,9 @@ void VehGroundShadow_Main(void)
 		VEH_GROUND_SHADOW_HALF(scratch, 0x60) = (u16)v0Value;
 		VEH_GROUND_SHADOW_WORD(scratch, 0x5c) = (u32)v1Value;
 		VehGroundShadow_LoadRotMatrix((MATRIX *)(scratch + 0x50));
+#if defined(CTR_NATIVE)
+		MainRender_FineCornersAt(&GAME_TRACKER->pushBuffer[playerIndex], 0, prim);
+#endif
 
 		VehGroundShadow_AddPointer(entryBase, scratch, 0xa4);
 		driver = *(struct Driver **)(entryBase + 0x14);
@@ -581,6 +584,9 @@ void VehGroundShadow_Main(void)
 		playerIndex--;
 		pushBufferCursor -= sizeof(struct PushBuffer);
 	} while (playerIndex >= 0);
+#if defined(CTR_NATIVE)
+	MainRender_FineCornersAt(NULL, 0, prim);
+#endif
 
 write_cursor:
 {

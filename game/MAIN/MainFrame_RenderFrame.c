@@ -489,18 +489,53 @@ static void MainFrame_RtHeadlights(struct GameTracker *gGT)
 }
 
 // What is projected from here on is seen by this player (NULL: by nobody in
-// particular), see native_subpixel.h. Only does something with three or four players.
-void MainRender_FineCorners(const struct PushBuffer *pb, s32 depthShift)
+// particular), see native_subpixel.h. cursor: where the next polygon goes, NULL: where
+// the frame says. Only does something with three or four players or with vertex
+// snapping turned off.
+void MainRender_FineCornersAt(const struct PushBuffer *pb, s32 depthShift, const void *cursor)
 {
 	const struct GameTracker *gGT = GAME_TRACKER;
+	const void *at = (cursor != NULL) ? cursor : gGT->backBuffer->primMem.cursor;
 
 	if (pb == NULL)
 	{
-		NativeSubpixel_End();
+		NativeSubpixel_End(at);
 		return;
 	}
-	NativeSubpixel_Begin((s32)(pb - &gGT->pushBuffer[0]), gGT->backBuffer->drawEnv.ofs[0] + pb->rect.x, gGT->backBuffer->drawEnv.ofs[1] + pb->rect.y,
-	                     depthShift);
+	NativeSubpixel_Begin((s32)(pb - &gGT->pushBuffer[0]), depthShift, at);
+}
+
+void MainRender_FineCorners(const struct PushBuffer *pb, s32 depthShift)
+{
+	MainRender_FineCornersAt(pb, depthShift, NULL);
+}
+
+// The sky's corners only move finely when all do.
+internal void MainRender_Sky(void *skybox, struct PushBuffer *pb, struct PrimMem *primMem)
+{
+	if (!NativeDisplay_VertexSnapping())
+	{
+		MainRender_FineCorners(pb, NATIVE_SUBPIXEL_SKY);
+	}
+	DrawSky_Full(skybox, pb, primMem);
+	MainRender_FineCorners(NULL, 0);
+}
+
+internal void MainRender_ChooseCorners(const struct GameTracker *gGT)
+{
+	enum NativeSubpixelMode mode = NATIVE_SUBPIXEL_WHOLE;
+	const b32 fullViews = (gGT->numPlyrCurrGame < 2) || !NativeDisplay_RetailTracks();
+
+	if (fullViews && !NativeDisplay_VertexSnapping())
+	{
+		mode = NATIVE_SUBPIXEL_EXACT;
+	}
+	else if (fullViews && (gGT->numPlyrCurrGame > 2))
+	{
+		// A quarter of the screen gets corners twice as fine, like everything else in it.
+		mode = NATIVE_SUBPIXEL_HALVES;
+	}
+	NativeSubpixel_NewFrame(gGT->backBuffer->primMem.start, gGT->backBuffer->primMem.end, mode);
 }
 
 static void MainFrame_RtBeginCapture(struct GameTracker *gGT, int kind)
@@ -544,15 +579,7 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 	struct mesh_info *ptr_mesh_info = 0;
 
 #if defined(CTR_NATIVE)
-	// A quarter of the screen gets corners twice as fine, like everything else in it.
-	if ((gGT->numPlyrCurrGame > 2) && !NativeDisplay_RetailTracks())
-	{
-		NativeSubpixel_NewFrame(gGT->backBuffer->primMem.start, gGT->backBuffer->primMem.end);
-	}
-	else
-	{
-		NativeSubpixel_Off();
-	}
+	MainRender_ChooseCorners(gGT);
 	NativeGuest_NewFrame(gGT->backBuffer->primMem.start, gGT->backBuffer->primMem.end);
 #endif
 
@@ -1346,8 +1373,14 @@ void RenderAllFlag0x40(struct GameTracker *gGT)
 	for (i = 0; i < gGT->numPlyrCurrGame; i++)
 	{
 		pb = &gGT->pushBuffer[i];
+#if defined(CTR_NATIVE)
+		MainRender_FineCorners(pb, 0);
+#endif
 		VehGroundSkids_Main(gGT->threadBuckets[PLAYER].thread, pb);
 		VehGroundSkids_Main(gGT->threadBuckets[ROBOT].thread, pb);
+#if defined(CTR_NATIVE)
+		MainRender_FineCorners(NULL, 0);
+#endif
 	}
 }
 
@@ -1527,7 +1560,7 @@ internal void MainRender_FullViews(struct GameTracker *gGT, struct Level *level1
 		NativeRt_EndCapture();
 
 		NativeRt_BeginNightTint(gGT->backBuffer->primMem.cursor, NATIVE_RT_TINT_SKY);
-		DrawSky_Full(level1->ptr_skybox, pb, &gGT->backBuffer->primMem);
+		MainRender_Sky(level1->ptr_skybox, pb, &gGT->backBuffer->primMem);
 		if (((level1->configFlags & MAIN_RENDER_LEVEL_HAS_GLOW) != 0) || (level1->ptr_skybox == NULL))
 		{
 			CAM_SkyboxGlow(&level1->glowGradient[0], pb, &gGT->backBuffer->primMem, &pb->ptrOT[0x3ff]);
@@ -1637,17 +1670,21 @@ void RenderAllLevelGeometry(struct GameTracker *gGT, struct Level *level1, struc
 		{
 			MainFrame_RtBeginCapture(gGT, NATIVE_RT_CAPTURE_LEVEL);
 		}
+		MainRender_FineCorners(pushBuffer, 0);
 #endif
 		DrawLevelOvr1P(&gGT->LevRenderLists[0], pushBuffer, (struct BSP *)ptr_mesh_info, &gGT->backBuffer->primMem, gGT->visMem1->visFaceList[0],
 		               level1->ptr_tex_waterEnvMap); // waterEnvMap?
 #if defined(CTR_NATIVE)
+		MainRender_FineCorners(NULL, 0);
 		NativeRt_EndCapture();
 #endif
 
 #if defined(CTR_NATIVE)
 		NativeRt_BeginNightTint(gGT->backBuffer->primMem.cursor, NATIVE_RT_TINT_SKY);
-#endif
+		MainRender_Sky(level1->ptr_skybox, pushBuffer, &gGT->backBuffer->primMem);
+#else
 		DrawSky_Full(level1->ptr_skybox, pushBuffer, &gGT->backBuffer->primMem);
+#endif
 #if defined(CTR_NATIVE)
 		NativeRt_EndNightTint(gGT->backBuffer->primMem.cursor);
 #endif

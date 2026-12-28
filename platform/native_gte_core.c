@@ -326,7 +326,26 @@ internal int GTE_RotTransPers(int idx, int lm)
 #if defined(CTR_NATIVE_RT_CAPTURE)
 	if (g_nativeSubpixelActive)
 	{
-		NativeSubpixel_Record((s64)C2_OFX + ((s64)C2_IR1 * h_over_sz3), (s64)C2_OFY + ((s64)C2_IR2 * h_over_sz3), C2_SZ3);
+		const s64 x = (s64)C2_OFX + ((s64)C2_IR1 * h_over_sz3);
+		const s64 y = (s64)C2_OFY + ((s64)C2_IR2 * h_over_sz3);
+		if (NativeSubpixel_Wants((s32)(x >> 16), (s32)(y >> 16), C2_SZ3))
+		{
+			if ((g_nativeSubpixelActive == NATIVE_SUBPIXEL_EXACT) && (C2_MAC3 > 0) && (m_sf != 0))
+			{
+				// MAC with the 12 bits that the GTE cut off its sums. These bits survive in 32.
+				const u32 lowX = ((u32)(C2_R11 * VX(idx)) + (u32)(C2_R12 * VY(idx)) + (u32)(C2_R13 * VZ(idx))) & 0xfff;
+				const u32 lowY = ((u32)(C2_R21 * VX(idx)) + (u32)(C2_R22 * VY(idx)) + (u32)(C2_R23 * VZ(idx))) & 0xfff;
+				const u32 lowZ = ((u32)(C2_R31 * VX(idx)) + (u32)(C2_R32 * VY(idx)) + (u32)(C2_R33 * VZ(idx))) & 0xfff;
+				const f32 fraction = 1.0f / 4096.0f;
+				const f32 scale = (f32)C2_H / ((f32)C2_MAC3 + (f32)(s32)lowZ * fraction);
+				NativeSubpixel_NoteExact((f32)C2_OFX * (1.0f / 65536.0f) + ((f32)C2_MAC1 + (f32)(s32)lowX * fraction) * scale,
+				                         (f32)C2_OFY * (1.0f / 65536.0f) + ((f32)C2_MAC2 + (f32)(s32)lowY * fraction) * scale);
+			}
+			else
+			{
+				NativeSubpixel_Note((s32)(x >> 13) & 7, (s32)(y >> 13) & 7);
+			}
+		}
 	}
 	if (g_nativeRtCaptureActive)
 	{

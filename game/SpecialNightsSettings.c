@@ -48,6 +48,8 @@ enum SpecialNightsSetRow
 	SN_SET_ROW_SCALE,
 	SN_SET_ROW_SHAPE,
 	SN_SET_ROW_FULLSCREEN,
+	SN_SET_ROW_SNAPPING,
+	SN_SET_ROW_DITHERING,
 	SN_SET_ROW_TIMINGS,
 	SN_SET_ROW_KARTS,
 	SN_SET_ROW_TRACKS,
@@ -73,6 +75,8 @@ global_variable const struct SpecialNightsSetRowInfo s_snSetRows[SN_SET_ROW_COUN
     [SN_SET_ROW_SCALE] = {"PICTURE", "SHARPNESS", "TIMES THE ORIGINAL. AUTO FITS THE WINDOW"},
     [SN_SET_ROW_SHAPE] = {NULL, "SHAPE", "4:3 IS THE ORIGINAL PICTURE"},
     [SN_SET_ROW_FULLSCREEN] = {NULL, "FULLSCREEN", "F11 DOES THE SAME"},
+    [SN_SET_ROW_SNAPPING] = {NULL, "VERTEX SNAPPING", "CORNERS JUMP BY WHOLE PIXELS, AS ON THE PS1"},
+    [SN_SET_ROW_DITHERING] = {NULL, "DITHERING", "THE DOT PATTERN OF THE PS1"},
     [SN_SET_ROW_TIMINGS] = {NULL, "FRAME TIMES", "MILLISECONDS ON SCREEN, IN RACES TOO"},
     [SN_SET_ROW_KARTS] = {"SPLIT SCREEN", "KART MODELS", "FOR 2 TO 4 PLAYERS, FROM THE NEXT RACE"},
     [SN_SET_ROW_TRACKS] = {NULL, "TRACK DETAIL", "FOR 2 TO 4 PLAYERS, FROM THE NEXT RACE"},
@@ -82,8 +86,9 @@ global_variable const struct SpecialNightsSetRowInfo s_snSetRows[SN_SET_ROW_COUN
     [SN_SET_ROW_TRACK] = {NULL, "", "LEFT AND RIGHT: ANOTHER TRACK"},
 };
 
-global_variable const u8 s_snSetGraphics[] = {SN_SET_ROW_RT,         SN_SET_ROW_NIGHT,   SN_SET_ROW_BOUNCES, SN_SET_ROW_SCALE, SN_SET_ROW_SHAPE,
-                                              SN_SET_ROW_FULLSCREEN, SN_SET_ROW_TIMINGS, SN_SET_ROW_KARTS,   SN_SET_ROW_TRACKS};
+global_variable const u8 s_snSetGraphics[] = {SN_SET_ROW_RT,      SN_SET_ROW_NIGHT,      SN_SET_ROW_BOUNCES,  SN_SET_ROW_SCALE,
+                                              SN_SET_ROW_SHAPE,   SN_SET_ROW_FULLSCREEN, SN_SET_ROW_SNAPPING, SN_SET_ROW_DITHERING,
+                                              SN_SET_ROW_TIMINGS, SN_SET_ROW_KARTS,      SN_SET_ROW_TRACKS};
 global_variable const u8 s_snSetSound[] = {SN_SET_ROW_EFFECTS, SN_SET_ROW_MUSIC, SN_SET_ROW_VOICES};
 global_variable const u8 s_snSetTracks[] = {
     SN_SET_ROW_TRACK,
@@ -337,6 +342,12 @@ internal void SpecialNights_StepSetRow(s32 row, s32 direction)
 	case SN_SET_ROW_FULLSCREEN:
 		NativeSettings_Set(NATIVE_SETTING_FULLSCREEN, !NativeSettings_Get(NATIVE_SETTING_FULLSCREEN));
 		break;
+	case SN_SET_ROW_SNAPPING:
+		NativeSettings_Set(NATIVE_SETTING_SNAPPING, !NativeSettings_Get(NATIVE_SETTING_SNAPPING));
+		break;
+	case SN_SET_ROW_DITHERING:
+		NativeSettings_Set(NATIVE_SETTING_DITHERING, !NativeSettings_Get(NATIVE_SETTING_DITHERING));
+		break;
 	case SN_SET_ROW_KARTS:
 		NativeSettings_Set(NATIVE_SETTING_RETAIL_KARTS, !NativeSettings_Get(NATIVE_SETTING_RETAIL_KARTS));
 		break;
@@ -395,6 +406,12 @@ internal void SpecialNights_SetRowValue(s32 row, char *out, s32 outBytes)
 		break;
 	case SN_SET_ROW_FULLSCREEN:
 		text = NativeDisplay_IsFullscreen() ? "ON" : "OFF";
+		break;
+	case SN_SET_ROW_SNAPPING:
+		text = NativeDisplay_VertexSnapping() ? "ON" : "OFF";
+		break;
+	case SN_SET_ROW_DITHERING:
+		text = NativeDisplay_Dithering() ? "ON" : "OFF";
 		break;
 	case SN_SET_ROW_KARTS:
 		text = NativeDisplay_RetailKarts() ? "RETAIL" : "FULL";

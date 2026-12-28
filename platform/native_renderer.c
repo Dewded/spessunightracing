@@ -1059,7 +1059,11 @@ const char *gte_shader_32_rgba = "	uniform sampler2D s_texture;\n"
                                  "		rtWriteGbuffer();\n"
                                  "	}\n";
 
-#define GTE_PERSPECTIVE_CORRECTION "	gl_Position = Projection * vec4(a_position.xy + vec2(mod(a_extra.w, 8.0), floor(a_extra.w / 8.0)) / 8.0, 0.0, 1.0);\n"
+// a_extra.w: see NativeSubpixel_Corner.
+#define GTE_PERSPECTIVE_CORRECTION                                   \
+	"		float right = mod(a_extra.w + 8.0, 16.0) - 8.0;\n"            \
+	"		vec2 part = vec2(right, (a_extra.w - right) / 16.0) / 8.0;\n" \
+	"		gl_Position = Projection * vec4(a_position.xy + part, 0.0, 1.0);\n"
 
 #define GTE_VERTEX_SHADER                                                                                                \
 	"	attribute vec4 a_position;\n"                                                                                      \

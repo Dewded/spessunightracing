@@ -30,6 +30,8 @@ global_variable const struct NativeSettingInfo s_settingsInfo[NATIVE_SETTING_COU
     [NATIVE_SETTING_SCALE] = {"scale", NULL, 0, NATIVE_DISPLAY_MAX_RENDER_SCALE},
     [NATIVE_SETTING_WIDESCREEN] = {"widescreen", s_settingsOnOff, 0, 1},
     [NATIVE_SETTING_FULLSCREEN] = {"fullscreen", s_settingsOnOff, 0, 1},
+    [NATIVE_SETTING_SNAPPING] = {"vertex-snapping", s_settingsOnOff, 0, 1},
+    [NATIVE_SETTING_DITHERING] = {"dithering", s_settingsOnOff, 0, 1},
     [NATIVE_SETTING_RETAIL_KARTS] = {"retail-karts", s_settingsOnOff, 0, 1},
     [NATIVE_SETTING_RETAIL_TRACKS] = {"retail-tracks", s_settingsOnOff, 0, 1},
     [NATIVE_SETTING_EFFECTS] = {"volume-effects", NULL, -1, 100},
@@ -66,6 +68,10 @@ s32 NativeSettings_Get(enum NativeSetting setting)
 		return NativeDisplay_IsWidescreen();
 	case NATIVE_SETTING_FULLSCREEN:
 		return NativeDisplay_IsFullscreen();
+	case NATIVE_SETTING_SNAPPING:
+		return NativeDisplay_VertexSnapping();
+	case NATIVE_SETTING_DITHERING:
+		return NativeDisplay_Dithering();
 	case NATIVE_SETTING_RETAIL_KARTS:
 		return NativeDisplay_RetailKarts();
 	case NATIVE_SETTING_RETAIL_TRACKS:
@@ -112,6 +118,12 @@ internal void NativeSettings_Apply(enum NativeSetting setting, s32 value)
 		break;
 	case NATIVE_SETTING_FULLSCREEN:
 		NativeDisplay_SetFullscreen(value);
+		break;
+	case NATIVE_SETTING_SNAPPING:
+		NativeDisplay_SetVertexSnapping(value);
+		break;
+	case NATIVE_SETTING_DITHERING:
+		NativeDisplay_SetDithering(value);
 		break;
 	case NATIVE_SETTING_RETAIL_KARTS:
 		NativeDisplay_SetRetailKarts(value);

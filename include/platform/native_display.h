@@ -16,6 +16,10 @@ b32 NativeDisplay_IsFullscreen(void);
 b32 NativeDisplay_RetailKarts(void);
 // --retail-tracks: 2P-4P load the track's reduced multiplayer version instead of the 1P one.
 b32 NativeDisplay_RetailTracks(void);
+// Corners of polygons jump from one PS1 pixel to the next. Off: they are where they belong.
+b32 NativeDisplay_VertexSnapping(void);
+// The PS1's dot pattern, and with ray tracing its 15-bit color.
+b32 NativeDisplay_Dithering(void);
 s32 NativeDisplay_GetRenderScaleOverride(void);
 // While the game runs. Fullscreen changes when the window's events are next handled; the
 // others show with the next frame, except the retail ones: with the next level.
@@ -23,6 +27,8 @@ void NativeDisplay_SetWidescreen(b32 on);
 void NativeDisplay_SetFullscreen(b32 on);
 void NativeDisplay_SetRetailKarts(b32 on);
 void NativeDisplay_SetRetailTracks(b32 on);
+void NativeDisplay_SetVertexSnapping(b32 on);
+void NativeDisplay_SetDithering(b32 on);
 void NativeDisplay_SetRenderScale(s32 scale);
 // The scale in use, when 0 (auto) is set too.
 s32 NativeDisplay_GetRenderScale(void);

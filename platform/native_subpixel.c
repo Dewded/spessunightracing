@@ -1,13 +1,14 @@
 #include "platform/native_subpixel.h"
 
-#define NATIVE_SUBPIXEL_WIDTH  256 // a power of two, as is the height
-#define NATIVE_SUBPIXEL_HEIGHT 128
-#define NATIVE_SUBPIXEL_NOTES  (NATIVE_SUBPIXEL_WIDTH * NATIVE_SUBPIXEL_HEIGHT)
-// Which eighths of a pixel are told apart: 4 are halves, 7 would be all of them. With
-// halves a view of a quarter of the screen moves just like one player's.
-#ifndef NATIVE_SUBPIXEL_PARTS
+#define NATIVE_SUBPIXEL_BITS   15 // of a note's place among a view's notes
+#define NATIVE_SUBPIXEL_TRIES  8  // places next to it, for corners that meet there
+#define NATIVE_SUBPIXEL_NOTES  ((1 << NATIVE_SUBPIXEL_BITS) + NATIVE_SUBPIXEL_TRIES)
+#define NATIVE_SUBPIXEL_SWEEPS 100
+#define NATIVE_SUBPIXEL_SWEPT  (NATIVE_SUBPIXEL_NOTES / NATIVE_SUBPIXEL_SWEEPS + 1)
+#define NATIVE_SUBPIXEL_SPANS  4096
+// Which eighths of a pixel are told apart for halves. With those a view of a quarter of
+// the screen moves just like one player's.
 #define NATIVE_SUBPIXEL_PARTS 4
-#endif
 
 struct NativeSubpixelNote
 {
@@ -20,9 +21,16 @@ struct NativeSubpixelNote
 
 struct NativeSubpixelView
 {
-	s32 offset[2];
 	u8 frame;
-	struct NativeSubpixelNote notes[NATIVE_SUBPIXEL_NOTES];
+	struct NativeSubpixelNote notes[NATIVE_SUBPIXEL_SWEEPS * NATIVE_SUBPIXEL_SWEPT];
+};
+
+// The polygons that were made while a view was open. Later ones lie behind earlier ones.
+struct NativeSubpixelSpan
+{
+	u32 start;
+	u32 end;
+	s32 view;
 };
 
 // The frame on its way to the screen and the one being built.
@@ -31,6 +39,10 @@ struct NativeSubpixelFrame
 	u32 primStart;
 	u32 primEnd;
 	struct NativeSubpixelView *views;
+	struct NativeSubpixelSpan *spans;
+	s32 spanCount;
+	s32 found; // the last one asked for, most likely the next one too
+	s32 sweep;
 };
 
 int g_nativeSubpixelActive;
@@ -40,110 +52,193 @@ global_variable struct
 	struct NativeSubpixelFrame frames[2];
 	s32 building;
 	u8 stamp;
-	b32 on;
+	enum NativeSubpixelMode mode;
 	struct NativeSubpixelView *view;
+	struct NativeSubpixelNote *note; // the one just asked about
+	s32 viewIndex;
+	u32 viewStart;
 	s32 depthShift;
 } s_subpixel;
 
-void NativeSubpixel_NewFrame(const void *primStart, const void *primEnd)
+void NativeSubpixel_NewFrame(const void *primStart, const void *primEnd, enum NativeSubpixelMode mode)
 {
 	struct NativeSubpixelFrame *frame;
 
-	NativeSubpixel_End();
+	s_subpixel.view = NULL;
+	g_nativeSubpixelActive = NATIVE_SUBPIXEL_WHOLE;
 	if (s_subpixel.frames[s_subpixel.building].primStart != (u32)primStart)
 	{
 		s_subpixel.building = 1 - s_subpixel.building;
 	}
 	frame = &s_subpixel.frames[s_subpixel.building];
-	if (frame->views == NULL)
+	if ((frame->views == NULL) && (mode != NATIVE_SUBPIXEL_WHOLE))
 	{
 		frame->views = (struct NativeSubpixelView *)calloc(NATIVE_SUBPIXEL_VIEWS, sizeof(*frame->views));
+		frame->spans = (struct NativeSubpixelSpan *)calloc(NATIVE_SUBPIXEL_SPANS, sizeof(*frame->spans));
 	}
 	frame->primStart = (u32)primStart;
 	frame->primEnd = (u32)primEnd;
+	frame->spanCount = 0;
+	frame->found = 0;
 	// 0 is the frame of notes never written.
 	s_subpixel.stamp = (u8)((s_subpixel.stamp == 255) ? 1 : s_subpixel.stamp + 1);
-	s_subpixel.on = (frame->views != NULL);
+	if ((frame->views != NULL) && (mode != NATIVE_SUBPIXEL_WHOLE))
+	{
+		// Stamps come round again. A few notes go every frame, all of them before that.
+		frame->sweep = (frame->sweep + 1) % NATIVE_SUBPIXEL_SWEEPS;
+		for (s32 i = 0; i < NATIVE_SUBPIXEL_VIEWS; i++)
+		{
+			memset(&frame->views[i].notes[frame->sweep * NATIVE_SUBPIXEL_SWEPT], 0, NATIVE_SUBPIXEL_SWEPT * sizeof(struct NativeSubpixelNote));
+		}
+	}
+	s_subpixel.mode = ((frame->views != NULL) && (frame->spans != NULL)) ? mode : NATIVE_SUBPIXEL_WHOLE;
 }
 
-void NativeSubpixel_Off(void)
+void NativeSubpixel_Begin(s32 view, s32 depthShift, const void *cursor)
 {
-	NativeSubpixel_End();
-	s_subpixel.on = false;
-	s_subpixel.frames[0].primEnd = 0;
-	s_subpixel.frames[1].primEnd = 0;
-}
-
-void NativeSubpixel_Begin(s32 view, s32 offsetX, s32 offsetY, s32 depthShift)
-{
-	NativeSubpixel_End();
-	if (!s_subpixel.on || (view < 0) || (view >= NATIVE_SUBPIXEL_VIEWS))
+	NativeSubpixel_End(cursor);
+	if ((s_subpixel.mode == NATIVE_SUBPIXEL_WHOLE) || (view < 0) || (view >= NATIVE_SUBPIXEL_VIEWS))
 	{
 		return;
 	}
 	s_subpixel.view = &s_subpixel.frames[s_subpixel.building].views[view];
-	s_subpixel.view->offset[0] = offsetX;
-	s_subpixel.view->offset[1] = offsetY;
 	s_subpixel.view->frame = s_subpixel.stamp;
+	s_subpixel.viewIndex = view;
+	s_subpixel.viewStart = (u32)cursor;
 	s_subpixel.depthShift = depthShift;
-	g_nativeSubpixelActive = 1;
+	g_nativeSubpixelActive = s_subpixel.mode;
 }
 
-void NativeSubpixel_End(void)
+void NativeSubpixel_End(const void *cursor)
 {
+	struct NativeSubpixelFrame *frame = &s_subpixel.frames[s_subpixel.building];
+	const u32 start = s_subpixel.viewStart;
+	const u32 end = (u32)cursor;
+	const b32 open = s_subpixel.view != NULL;
+
 	s_subpixel.view = NULL;
-	g_nativeSubpixelActive = 0;
+	g_nativeSubpixelActive = NATIVE_SUBPIXEL_WHOLE;
+	if (!open || (end <= start) || (start < frame->primStart) || (end > frame->primEnd))
+	{
+		return;
+	}
+
+	struct NativeSubpixelSpan *last = (frame->spanCount > 0) ? &frame->spans[frame->spanCount - 1] : NULL;
+	if ((last != NULL) && (last->end == start) && (last->view == s_subpixel.viewIndex))
+	{
+		last->end = end;
+		return;
+	}
+	if ((frame->spanCount == NATIVE_SUBPIXEL_SPANS) || ((last != NULL) && (last->end > start)))
+	{
+		return;
+	}
+	last = &frame->spans[frame->spanCount++];
+	last->start = start;
+	last->end = end;
+	last->view = s_subpixel.viewIndex;
 }
 
 internal u32 NativeSubpixel_Place(s32 x, s32 y)
 {
-	return (((u32)y & (NATIVE_SUBPIXEL_HEIGHT - 1)) * NATIVE_SUBPIXEL_WIDTH) + ((u32)x & (NATIVE_SUBPIXEL_WIDTH - 1));
+	return (((u32)x * 0x9e3779b1u) + ((u32)y * 0x85ebca77u)) >> (32 - NATIVE_SUBPIXEL_BITS);
 }
 
-void NativeSubpixel_Record(s64 x, s64 y, u32 depth)
+b32 NativeSubpixel_Wants(s32 x, s32 y, u32 depth)
 {
-	const s32 px = (s32)(x >> 16);
-	const s32 py = (s32)(y >> 16);
-	const u16 near16 = (u16)(depth >> s_subpixel.depthShift);
+	const u16 near16 = (s_subpixel.depthShift < 0) ? 0xffff : (u16)(depth >> s_subpixel.depthShift);
 	struct NativeSubpixelNote *note;
 
 	// Beyond that the GTE clamps the corner to somewhere else.
-	if ((px < -1024) || (px > 1023) || (py < -1024) || (py > 1023) || (s_subpixel.view == NULL))
+	if ((x < -1024) || (x > 1023) || (y < -1024) || (y > 1023) || (s_subpixel.view == NULL))
 	{
-		return;
+		return false;
 	}
 
 	// Where several corners fall in one pixel, the nearest one decides for all: it
 	// belongs to the biggest polygons.
-	note = &s_subpixel.view->notes[NativeSubpixel_Place(px, py)];
+	note = &s_subpixel.view->notes[NativeSubpixel_Place(x, y)];
+	for (s32 tries = 0; (note->frame == s_subpixel.stamp) && ((note->x != x) || (note->y != y)); tries++, note++)
+	{
+		if (tries == NATIVE_SUBPIXEL_TRIES - 1)
+		{
+			return false;
+		}
+	}
 	if ((note->frame == s_subpixel.stamp) && (note->depth < near16))
 	{
-		return;
+		return false;
 	}
-	note->x = (s16)px;
-	note->y = (s16)py;
+	note->x = (s16)x;
+	note->y = (s16)y;
 	note->depth = near16;
-	note->part = (s8)((((u32)x >> 13) & NATIVE_SUBPIXEL_PARTS) | ((((u32)y >> 13) & NATIVE_SUBPIXEL_PARTS) << 3));
 	note->frame = s_subpixel.stamp;
+	s_subpixel.note = note;
+	return true;
 }
 
-const struct NativeSubpixelView *NativeSubpixel_FindView(const void *polygon, s32 offsetX, s32 offsetY)
+void NativeSubpixel_Note(s32 eighthsX, s32 eighthsY)
 {
+	s_subpixel.note->part = (s8)((eighthsX & NATIVE_SUBPIXEL_PARTS) + (eighthsY & NATIVE_SUBPIXEL_PARTS) * 16);
+}
+
+// Eighths from the pixel the GTE chose to where the corner really is. Too far apart: the
+// GTE had to clamp something, and its own place is as good as any.
+internal s32 NativeSubpixel_Eighths(f32 off, s32 low)
+{
+	if (!((off > -2.0f) && (off < 3.0f)))
+	{
+		return 0;
+	}
+	const s32 eighths = (s32)(off * 8.0f + 16.0f) - 16; // rounds down
+	return (eighths < low) ? low : ((eighths > 7) ? 7 : eighths);
+}
+
+void NativeSubpixel_NoteExact(f32 x, f32 y)
+{
+	struct NativeSubpixelNote *note = s_subpixel.note;
+	note->part = (s8)(NativeSubpixel_Eighths(x - (f32)note->x, -8) + NativeSubpixel_Eighths(y - (f32)note->y, -7) * 16);
+}
+
+const struct NativeSubpixelView *NativeSubpixel_FindView(const void *polygon)
+{
+	const u32 at = (u32)polygon;
+
 	for (s32 i = 0; i < 2; i++)
 	{
-		const struct NativeSubpixelFrame *frame = &s_subpixel.frames[i];
+		struct NativeSubpixelFrame *frame = &s_subpixel.frames[i];
+		s32 low = 0;
+		s32 high = frame->spanCount - 1;
 
-		if (((u32)polygon < frame->primStart) || ((u32)polygon >= frame->primEnd))
+		if ((at < frame->primStart) || (at >= frame->primEnd))
 		{
 			continue;
 		}
-		for (s32 v = 0; v < NATIVE_SUBPIXEL_VIEWS; v++)
+		if (frame->found <= high)
 		{
-			const struct NativeSubpixelView *view = &frame->views[v];
-
-			if ((view->frame != 0) && (view->offset[0] == offsetX) && (view->offset[1] == offsetY))
+			const struct NativeSubpixelSpan *span = &frame->spans[frame->found];
+			if ((at >= span->start) && (at < span->end))
 			{
-				return view;
+				return &frame->views[span->view];
+			}
+		}
+		while (low <= high)
+		{
+			const s32 middle = (low + high) / 2;
+			const struct NativeSubpixelSpan *span = &frame->spans[middle];
+
+			if (at < span->start)
+			{
+				high = middle - 1;
+			}
+			else if (at >= span->end)
+			{
+				low = middle + 1;
+			}
+			else
+			{
+				frame->found = middle;
+				return &frame->views[span->view];
 			}
 		}
 	}
@@ -154,7 +249,14 @@ s8 NativeSubpixel_Corner(const struct NativeSubpixelView *view, const s16 *xy)
 {
 	const struct NativeSubpixelNote *note = &view->notes[NativeSubpixel_Place(xy[0], xy[1])];
 
-	return ((note->frame == view->frame) && (note->x == xy[0]) && (note->y == xy[1])) ? note->part : 0;
+	for (s32 tries = 0; (tries < NATIVE_SUBPIXEL_TRIES) && (note->frame == view->frame); tries++, note++)
+	{
+		if ((note->x == xy[0]) && (note->y == xy[1]))
+		{
+			return note->part;
+		}
+	}
+	return 0;
 }
 
 s32 NativeSubpixel_Area(const s16 corners[3][2])
@@ -171,7 +273,7 @@ s32 NativeSubpixel_Area(const s16 corners[3][2])
 		const s32 by = corners[2][1] - corners[0][1];
 
 		area = ax * by - bx * ay;
-		if (abs(area) > abs(ax) + abs(ay) + abs(bx) + abs(by) + 2)
+		if (abs(area) > (abs(ax) + abs(ay) + abs(bx) + abs(by) + 4) * 2)
 		{
 			return area;
 		}
@@ -179,10 +281,11 @@ s32 NativeSubpixel_Area(const s16 corners[3][2])
 
 	for (s32 i = 0; i < 3; i++)
 	{
-		const s8 part = (s_subpixel.view != NULL) ? NativeSubpixel_Corner(s_subpixel.view, corners[i]) : 0;
+		const s32 part = (s_subpixel.view != NULL) ? NativeSubpixel_Corner(s_subpixel.view, corners[i]) : 0;
+		const s32 right = ((part + 8) & 15) - 8;
 
-		x[i] = corners[i][0] * 8 + (part & 7);
-		y[i] = corners[i][1] * 8 + (part >> 3);
+		x[i] = corners[i][0] * 8 + right;
+		y[i] = corners[i][1] * 8 + (part - right) / 16;
 	}
 	area = (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0]);
 	if (area > 0)

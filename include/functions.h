@@ -537,6 +537,7 @@ s32 SpecialNights_LevelFileLod(s32 lod);
 b32 SpecialNights_FullTrack(void);
 void SpecialNights_FullTrackThings(struct InstDef *things, s32 count);
 void MainRender_FineCorners(const struct PushBuffer *pb, s32 depthShift);
+void MainRender_FineCornersAt(const struct PushBuffer *pb, s32 depthShift, const void *cursor);
 void SpecialNights_ResetBlueFlames(void);
 b32 SpecialNights_BotSeat(s32 seat);
 b32 SpecialNights_BotSeatReady(s32 seat);

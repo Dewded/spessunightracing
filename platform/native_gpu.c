@@ -39,6 +39,7 @@ extern int g_dbg_polygonSelected;
 #define GET_TPAGE_BLEND(tpage)     ((BlendMode)(((tpage >> 5) & 3) + 1))
 
 #define GET_TPAGE_DITHER(tpage)    ((tpage >> 9) & 0x1)
+#define DITHER_WANTED()            ((GET_TPAGE_DITHER(activeDrawEnv.tpage) || activeDrawEnv.dtd) && NativeDisplay_Dithering())
 
 #define GET_CLUT_X(clut)           ((clut & 0x3F) << 4)
 #define GET_CLUT_Y(clut)           (clut >> 6)
@@ -398,17 +399,6 @@ void MakeLineArray(GrVertex *vertex, VERTTYPE *p0, VERTTYPE *p1)
 	} // TODO diagonal line alignment
 }
 
-// The finer corners of the view that is being drawn, see native_subpixel.h. What is
-// laid over the whole screen starts where the first view does, but has none.
-internal const struct NativeSubpixelView *NativeGpu_FineCorners(const VERTTYPE *corner)
-{
-	if (activeDrawEnv.clip.w > 400)
-	{
-		return NULL;
-	}
-	return NativeSubpixel_FindView(corner, activeDrawEnv.ofs[0], activeDrawEnv.ofs[1]);
-}
-
 void MakeVertexTriangle(GrVertex *vertex, VERTTYPE *p0, VERTTYPE *p1, VERTTYPE *p2)
 {
 	assert(p0);
@@ -429,7 +419,7 @@ void MakeVertexTriangle(GrVertex *vertex, VERTTYPE *p0, VERTTYPE *p1, VERTTYPE *
 	vertex[2].x = p2[0] + ofsX;
 	vertex[2].y = p2[1] + ofsY;
 
-	const struct NativeSubpixelView *fine = NativeGpu_FineCorners(p0);
+	const struct NativeSubpixelView *fine = NativeSubpixel_FindView(p0);
 	if (fine != NULL)
 	{
 		vertex[0]._p1 = NativeSubpixel_Corner(fine, p0);
@@ -462,7 +452,7 @@ void MakeVertexQuad(GrVertex *vertex, VERTTYPE *p0, VERTTYPE *p1, VERTTYPE *p2, 
 	vertex[3].x = p3[0] + ofsX;
 	vertex[3].y = p3[1] + ofsY;
 
-	const struct NativeSubpixelView *fine = NativeGpu_FineCorners(p0);
+	const struct NativeSubpixelView *fine = NativeSubpixel_FindView(p0);
 	if (fine != NULL)
 	{
 		vertex[0]._p1 = NativeSubpixel_Corner(fine, p0);
@@ -1568,8 +1558,7 @@ internal int ProcessFlatPoly(P_TAG *polyTag)
 
 			GrVertex *firstVertex = &s_gpu.vertexBuffer[s_gpu.vertexIndex];
 			MakeVertexTriangle(firstVertex, &poly->x0, &poly->x1, &poly->x2);
-			MakeTexcoordTriangle(firstVertex, &poly->u0, &poly->u1, &poly->u2, poly->tpage, poly->clut,
-			                     GET_TPAGE_DITHER(activeDrawEnv.tpage) || activeDrawEnv.dtd);
+			MakeTexcoordTriangle(firstVertex, &poly->u0, &poly->u1, &poly->u2, poly->tpage, poly->clut, DITHER_WANTED());
 			MakeColourTriangle(firstVertex, shadeTexOn, &poly->r0, &poly->r0, &poly->r0);
 			NativeGpu_TraceTexturedPoly("FT3", 3, poly->tpage, poly->clut, &poly->u0, &poly->u1, &poly->u2, NULL, &poly->x0, &poly->x1, &poly->x2, NULL);
 
@@ -1602,8 +1591,7 @@ internal int ProcessFlatPoly(P_TAG *polyTag)
 
 		GrVertex *firstVertex = &s_gpu.vertexBuffer[s_gpu.vertexIndex];
 		MakeVertexQuad(firstVertex, &poly->x0, &poly->x1, &poly->x3, &poly->x2);
-		MakeTexcoordQuad(firstVertex, &poly->u0, &poly->u1, &poly->u3, &poly->u2, poly->tpage, poly->clut,
-		                 GET_TPAGE_DITHER(activeDrawEnv.tpage) || activeDrawEnv.dtd);
+		MakeTexcoordQuad(firstVertex, &poly->u0, &poly->u1, &poly->u3, &poly->u2, poly->tpage, poly->clut, DITHER_WANTED());
 		MakeColourQuad(firstVertex, shadeTexOn, &poly->r0, &poly->r0, &poly->r0, &poly->r0);
 		NativeGpu_TraceTexturedPoly("FT4", 4, poly->tpage, poly->clut, &poly->u0, &poly->u1, &poly->u2, &poly->u3, &poly->x0, &poly->x1, &poly->x2,
 		                            &poly->x3);
@@ -1650,7 +1638,7 @@ internal int ProcessGouraudPoly(P_TAG *polyTag)
 
 		GrVertex *firstVertex = &s_gpu.vertexBuffer[s_gpu.vertexIndex];
 		MakeVertexTriangle(firstVertex, &poly->x0, &poly->x1, &poly->x2);
-		MakeTexcoordTriangle(firstVertex, &poly->u0, &poly->u1, &poly->u2, poly->tpage, poly->clut, GET_TPAGE_DITHER(activeDrawEnv.tpage) || activeDrawEnv.dtd);
+		MakeTexcoordTriangle(firstVertex, &poly->u0, &poly->u1, &poly->u2, poly->tpage, poly->clut, DITHER_WANTED());
 		MakeColourTriangle(firstVertex, shadeTexOn, &poly->r0, &poly->r1, &poly->r2);
 		NativeGpu_TraceTexturedPoly("GT3", 3, poly->tpage, poly->clut, &poly->u0, &poly->u1, &poly->u2, NULL, &poly->x0, &poly->x1, &poly->x2, NULL);
 
@@ -1684,8 +1672,7 @@ internal int ProcessGouraudPoly(P_TAG *polyTag)
 
 		GrVertex *firstVertex = &s_gpu.vertexBuffer[s_gpu.vertexIndex];
 		MakeVertexQuad(firstVertex, &poly->x0, &poly->x1, &poly->x3, &poly->x2);
-		MakeTexcoordQuad(firstVertex, &poly->u0, &poly->u1, &poly->u3, &poly->u2, poly->tpage, poly->clut,
-		                 GET_TPAGE_DITHER(activeDrawEnv.tpage) || activeDrawEnv.dtd);
+		MakeTexcoordQuad(firstVertex, &poly->u0, &poly->u1, &poly->u3, &poly->u2, poly->tpage, poly->clut, DITHER_WANTED());
 		MakeColourQuad(firstVertex, shadeTexOn, &poly->r0, &poly->r1, &poly->r3, &poly->r2);
 		NativeGpu_TraceTexturedPoly("GT4", 4, poly->tpage, poly->clut, &poly->u0, &poly->u1, &poly->u2, &poly->u3, &poly->x0, &poly->x1, &poly->x2,
 		                            &poly->x3);
