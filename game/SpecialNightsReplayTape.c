@@ -98,8 +98,10 @@ struct SpecialNightsWorld
 	s32 timer;
 	s32 clock; // ticks since the lights went out
 	s32 lights;
-	s16 door; // of the Slop Cup track
+	s16 door;    // of the Slop Cup track
+	s16 weather; // and there
 	s16 frozen;
+	s16 pad;
 	struct SpecialNightsWorldKart kart[SN_WORLD_KARTS];
 	struct SpecialNightsWorldThing thing[SN_WORLD_THINGS];
 	struct SpecialNightsWorldParticle particle[SN_WORLD_PARTICLES];
@@ -740,6 +742,7 @@ internal void SpecialNights_TakeWorld(struct GameTracker *gGT, struct SpecialNig
 	w->lights = gGT->trafficLightsTimer;
 	w->frozen = (s16)((gGT->frozenTimeRemaining > 0x7fff) ? 0x7fff : gGT->frozenTimeRemaining);
 	w->door = SlopCup_Active() ? (s16)(SlopCup_ShutterAt() * 4096.0f) : 0;
+	w->weather = SlopCup_Active() ? (s16)(SlopCup_WeatherAt() * 4096.0f) : 0;
 
 	if ((gGT->level1 != NULL) && (gGT->level1->ptrInstDefs != NULL))
 	{

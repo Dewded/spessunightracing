@@ -377,7 +377,8 @@ internal void Slop_EggLake(void)
 // ------------------------------------------------------------------ fences and trees
 
 // Along the verge: slanted poles between two rows of stakes, and nobody gets past.
-internal void Slop_EggFence(float from, float to, float side, b32 seen)
+// end: how far from the road it stops, so that it leads into what comes there.
+internal void Slop_EggFence(float from, float to, float side, float end, b32 seen)
 {
 	const struct SlopRibbon *r = &SlopCup_Track()->ribbon[0];
 	struct SlopMaterial poles = Slop_Material(SLOP_TEX_FENCE, 2, 2, 1.0f), air = Slop_Material(SLOP_TEX_PLANK, 1, 1, 1.0f);
@@ -394,7 +395,8 @@ internal void Slop_EggFence(float from, float to, float side, b32 seen)
 		for (s32 k = 0; k < 2; k++)
 		{
 			const struct SlopRow *row = &r->row[i + k * 2];
-			foot[k] = Slop_Add(row->center, Slop_Mul(row->right, side * (row->half + 150.0f)));
+			const float out = Slop_Lerp(end, 150.0f, Slop_Clamp((to - row->t) / 1.3f, 0.0f, 1.0f));
+			foot[k] = Slop_Add(row->center, Slop_Mul(row->right, side * (row->half + out)));
 			foot[k].y += row->dish;
 		}
 		const struct SlopV3 left = foot[(side > 0.0f) ? 1 : 0], right = foot[(side > 0.0f) ? 0 : 1];
@@ -486,7 +488,7 @@ internal void Slop_EggWoods(void)
 {
 	// Each stretch: from, to, side, how far out, how far apart, and whether it is birches.
 	local_persist const float stretch[][6] = {
-	    {1.10f, 2.90f, 1.0f, 520.0f, 0.24f, 1.0f},    {0.10f, 2.10f, -1.0f, 620.0f, 0.33f, 1.0f},   {9.20f, 10.30f, 1.0f, 640.0f, 0.30f, 1.0f},
+	    {0.05f, 1.45f, 1.0f, 520.0f, 0.24f, 1.0f},    {0.05f, 0.75f, -1.0f, 620.0f, 0.24f, 1.0f},   {9.20f, 10.30f, 1.0f, 640.0f, 0.30f, 1.0f},
 	    {10.60f, 16.00f, 1.0f, 1150.0f, 0.30f, 0.0f}, {16.10f, 19.90f, 1.0f, 480.0f, 0.24f, 0.0f},  {31.00f, 35.60f, -1.0f, 560.0f, 0.42f, 1.0f},
 	    {36.30f, 37.90f, -1.0f, 560.0f, 0.36f, 1.0f}, {39.60f, 45.00f, 1.0f, 1150.0f, 0.33f, 0.0f}, {40.20f, 44.80f, -1.0f, 1150.0f, 0.46f, 0.0f},
 	    {45.40f, 49.90f, 1.0f, 460.0f, 0.22f, 0.0f},  {45.60f, 49.80f, -1.0f, 520.0f, 0.42f, 1.0f}, {46.00f, 49.50f, 1.0f, 900.0f, 0.30f, 0.0f},
@@ -500,7 +502,10 @@ internal void Slop_EggWoods(void)
 			const float at = t + 0.10f * (Slop_Hash(seed, 1, 867) - 0.5f), out = w[3] + 420.0f * Slop_Hash(seed, 2, 867),
 			            size = 0.80f + 0.45f * Slop_Hash(seed, 3, 867);
 			const struct SlopV3 foot = Slop_EggGround(at, w[2], out, &segment);
-			if ((foot.y < SLOP_WATER_Y + 30.0f) || (Slop_LandAt(foot.x, foot.z).road < 280.0f))
+			// The view of the egg from the start stays open.
+			const float sight = fabsf(foot.x * 0.769f + foot.z * 0.639f), before = foot.x * 0.639f - foot.z * 0.769f;
+			if (((before > 1500.0f) && (sight < 1500.0f - 0.06f * before) && (at > 3.0f)) || (foot.y < SLOP_WATER_Y + 30.0f) ||
+			    (Slop_LandAt(foot.x, foot.z).road < 280.0f))
 			{
 				continue;
 			}
@@ -845,6 +850,8 @@ internal void Slop_FarmBack(float from, float to, float side)
 
 // ------------------------------------------------------------------ everything
 
+internal void Slop_EggVillage(void);
+
 internal void Slop_EggScenery(void)
 {
 	const struct SlopMaterial pole = Slop_Material(SLOP_TEX_BIRCH, 2, 2, 1.0f);
@@ -856,6 +863,7 @@ internal void Slop_EggScenery(void)
 	Slop_EggNest();
 	Slop_EggGuitar();
 	Slop_EggWoods();
+	Slop_EggVillage();
 
 	// ---- start: two birch poles for the banner
 	s = SlopCup_SpotAt(SLOP_BANNER_NODE, 0.0f);
@@ -867,16 +875,16 @@ internal void Slop_EggScenery(void)
 	Slop_StartBanner();
 
 	// ---- fences, wherever there is open country, and what nobody sees beside the drops
-	Slop_EggFence(0.0f, 3.35f, 1.0f, true);
-	Slop_EggFence(0.0f, 4.20f, -1.0f, true);
-	Slop_EggFence(9.05f, 10.50f, -1.0f, true);
-	Slop_EggFence(10.80f, 15.50f, -1.0f, false);
-	Slop_EggFence(16.10f, SLOP_GUITAR_FROM, -1.0f, true);
-	Slop_EggFence(16.00f, SLOP_GUITAR_FROM, 1.0f, true);
-	Slop_EggFence(SLOP_GUITAR_TO, 39.60f, -1.0f, true);
-	Slop_EggFence(SLOP_NEST_TO, 40.30f, 1.0f, true);
-	Slop_EggFence(45.00f, 51.00f, -1.0f, true);
-	Slop_EggFence(46.10f, 51.00f, 1.0f, true);
+	Slop_EggFence(0.0f, 3.35f, 1.0f, 90.0f, true);
+	Slop_EggFence(0.0f, 4.20f, -1.0f, 90.0f, true);
+	Slop_EggFence(9.05f, 10.50f, -1.0f, 150.0f, true);
+	Slop_EggFence(10.80f, 15.50f, -1.0f, 150.0f, false);
+	Slop_EggFence(16.10f, SLOP_GUITAR_FROM, -1.0f, -56.0f, true);
+	Slop_EggFence(16.00f, SLOP_GUITAR_FROM, 1.0f, -56.0f, true);
+	Slop_EggFence(SLOP_GUITAR_TO, 39.60f, -1.0f, 150.0f, true);
+	Slop_EggFence(SLOP_NEST_TO, 40.30f, 1.0f, 150.0f, true);
+	Slop_EggFence(45.00f, 51.00f, -1.0f, 150.0f, true);
+	Slop_EggFence(46.10f, 51.00f, 1.0f, 150.0f, true);
 	for (s32 side = -1; side <= 1; side += 2)
 	{
 		Slop_Guard(SLOP_GUITAR_FROM, SLOP_GUITAR_TO, (float)side);
@@ -949,25 +957,25 @@ global_variable const struct SlopDaylight s_slopEggRain = {
 
 // A thunderstorm, with the sun going down under it.
 global_variable const struct SlopDaylight s_slopEggStorm = {
-    .below = {0.20f, 0.15f, 0.20f},
-    .horizon = {0.62f, 0.38f, 0.40f},
-    .zenith = {0.26f, 0.24f, 0.44f},
-    .close = {0.16f, 0.13f, 0.17f},
-    .away = {0.30f, 0.23f, 0.29f},
-    .sun = {1.00f, 0.50f, 0.20f},
+    .below = {0.22f, 0.19f, 0.20f},
+    .horizon = {0.68f, 0.50f, 0.42f},
+    .zenith = {0.36f, 0.37f, 0.50f},
+    .close = {0.20f, 0.18f, 0.20f},
+    .away = {0.36f, 0.30f, 0.31f},
+    .sun = {1.10f, 0.58f, 0.24f},
     .azimuth = 28.0f,
     .elevation = 15.0f,
     .sky = {{0.32f, 0.18f, 0.20f},
-            {1.00f, 0.60f, 0.26f},
-            {0.92f, 0.40f, 0.30f},
-            {0.56f, 0.26f, 0.38f},
-            {0.30f, 0.20f, 0.38f},
-            {0.18f, 0.15f, 0.31f},
-            {0.12f, 0.11f, 0.24f}},
-    .cloud = {0.20f, 0.13f, 0.25f},
-    .clouds = 0.80f,
-    .top = {0.16f, 0.14f, 0.29f},
-    .middle = {0.52f, 0.25f, 0.37f},
+            {1.00f, 0.64f, 0.26f},
+            {0.42f, 0.24f, 0.32f},
+            {0.23f, 0.19f, 0.30f},
+            {0.17f, 0.16f, 0.27f},
+            {0.13f, 0.13f, 0.24f},
+            {0.10f, 0.10f, 0.20f}},
+    .cloud = {0.13f, 0.12f, 0.20f},
+    .clouds = 0.85f,
+    .top = {0.16f, 0.15f, 0.27f},
+    .middle = {0.40f, 0.23f, 0.31f},
     .low = {1.00f, 0.56f, 0.27f},
     .ground = {0.28f, 0.17f, 0.21f},
 };

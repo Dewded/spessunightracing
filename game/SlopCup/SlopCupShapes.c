@@ -15,8 +15,8 @@
 
 #define SLICE(x, y, z, wide, front, back, box, belly, spine) {x, y, z, wide, front, back, box, belly, spine}
 
-// Their face, from the neck up; the pose is where it sits.
-internal void Slop_GoslingHead(struct SlopSculpt *s)
+// Their face, from the neck up; the pose is where it sits. sleepy: how far the lids are down.
+internal void Slop_GoslingFace(struct SlopSculpt *s, float sleepy)
 {
 	const struct SlopRgb olive = {1.00f, 0.78f, 0.34f}, yellow = {1.72f, 1.34f, 0.50f}, cream = {1.80f, 1.60f, 1.00f};
 	const struct SlopRgb orange = {1.34f, 0.62f, 0.14f}, deep = {0.84f, 0.30f, 0.09f}, lid = {0.72f, 0.52f, 0.20f}, rim = {0.40f, 0.24f, 0.10f};
@@ -76,8 +76,13 @@ internal void Slop_GoslingHead(struct SlopSculpt *s)
 	{
 		Slop_Four(s, &grin[0][i], &grin[0][i + 1], &grin[1][i], &grin[1][i + 1], Slop_Sub(grin[0][i].p, Slop_V3(0.0f, 0.0f, 30.0f)), false);
 	}
-	Slop_Eye(s, Slop_Joint(s->pose, 16.5f, 27.0f, 25.0f, 10.0f, 8.0f, 0.0f), 18.5f, 0.42f, 0.46f, 0.30f, false, false, lid, rim);
-	Slop_Eye(s, Slop_Joint(s->pose, -16.5f, 27.0f, 25.0f, -10.0f, 8.0f, 0.0f), 18.5f, 0.42f, 0.46f, 0.30f, true, false, lid, rim);
+	Slop_Eye(s, Slop_Joint(s->pose, 16.5f, 27.0f, 25.0f, 10.0f, 8.0f, 0.0f), 18.5f, sleepy, 0.46f, 0.30f, false, false, lid, rim);
+	Slop_Eye(s, Slop_Joint(s->pose, -16.5f, 27.0f, 25.0f, -10.0f, 8.0f, 0.0f), 18.5f, sleepy, 0.46f, 0.30f, true, false, lid, rim);
+}
+
+internal void Slop_GoslingHead(struct SlopSculpt *s)
+{
+	Slop_GoslingFace(s, 0.42f);
 }
 
 // Derek's children take after him.

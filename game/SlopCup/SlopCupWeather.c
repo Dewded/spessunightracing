@@ -4,6 +4,7 @@
 
 #include <math.h>
 #include <platform/native_rt.h>
+#include <platform/native_synth.h>
 
 // Slop Cup: weather that changes while a race goes on. The light of every kind of
 // weather is baked while loading; from one to the next the corners' colours, the
@@ -237,6 +238,45 @@ void SlopCup_SetCornerLight(s32 corner, struct SlopRgb c)
 	Slop_WriteColors(corner, corner + 1);
 }
 
+// ------------------------------------------------------------------ what is heard
+
+// How near the nearest camera is, and on which side of it.
+internal float Slop_Ears(struct SlopV3 p, float *pan)
+{
+	const struct GameTracker *gGT = GAME_TRACKER;
+	float nearest = 1e9f;
+	*pan = 0.0f;
+	for (s32 i = 0; i < gGT->numPlyrCurrGame; i++)
+	{
+		const struct PushBuffer *pb = &gGT->pushBuffer[i];
+		const struct SlopV3 off = Slop_Sub(p, Slop_V3((float)pb->pos.x, (float)pb->pos.y, (float)pb->pos.z));
+		const float far = Slop_Length(off), turn = (float)pb->rot.y * (6.2831853f / 4096.0f);
+		if (far < nearest)
+		{
+			nearest = far;
+			*pan = (gGT->numPlyrCurrGame == 1) ? 0.8f * (off.x * cosf(turn) - off.z * sinf(turn)) / SLOP_MAX(far, 400.0f) : 0.0f;
+		}
+	}
+	return nearest;
+}
+
+internal float Slop_Volume(void)
+{
+	return (float)(howl_VolumeGet(HOWL_VOLUME_TYPE_FX) & 0xff) / 255.0f;
+}
+
+// One of the guitar's strings, with this much of it cut off.
+internal void Slop_Pluck(s32 string, float part, struct SlopV3 p, b32 played)
+{
+	float pan;
+	const float far = Slop_Ears(p, &pan), loud = (played ? 1.0f : 0.5f) * Slop_Clamp(1.15f - far / 5200.0f, 0.0f, 1.0f);
+	// A chord that is pleasant wherever it is touched: E minor with a seventh.
+	local_persist const float open[6] = {82.41f, 110.0f, 146.83f, 196.0f, 246.94f, 329.63f};
+	local_persist const float step[5] = {1.0f, 1.189207f, 1.334840f, 1.498307f, 1.781797f};
+	const s32 fret = (s32)Slop_Clamp(part * 10.0f, 0.0f, 9.0f);
+	NativeSynth_Pluck(open[string] * step[fret % 5] * ((fret > 4) ? 2.0f : 1.0f), loud * Slop_Volume(), pan);
+}
+
 // ------------------------------------------------------------------ lightning
 
 internal void Slop_Strike(void)
@@ -254,6 +294,9 @@ internal void Slop_Strike(void)
 	s_slopWeather.flashing = true;
 	s_slopWeather.flashFor = 0.0f;
 	s_slopWeather.strikes++;
+	float pan;
+	const float far = Slop_Ears(to, &pan);
+	NativeSynth_Thunder(Slop_Volume() * Slop_Clamp(1.1f - far / 26000.0f, 0.45f, 1.0f), far / 15000.0f);
 }
 
 // ------------------------------------------------------------------ frame by frame
@@ -263,6 +306,10 @@ internal void Slop_ShowWeather(float ms)
 	if (s_slopWeather.kinds < 2)
 	{
 		return;
+	}
+	if (ms > 0.0f)
+	{
+		NativeSynth_Rain(Slop_Volume() * SlopCup_Rain() * (0.6f + 0.4f * Slop_Clamp(s_slopWeather.at - 1.0f, 0.0f, 1.0f)));
 	}
 	const s32 corners = SlopCup_Track()->vertCount;
 	const b32 flashed = s_slopWeather.flashing;

@@ -232,8 +232,8 @@ struct SlopRowLook
 };
 
 // The track while it is built, and what the race needs from it afterwards.
-#define SLOP_MAX_VERTS    44000
-#define SLOP_MAX_BLOCKS   7000
+#define SLOP_MAX_VERTS    56000
+#define SLOP_MAX_BLOCKS   8600
 #define SLOP_MAX_TUFTS    96
 #define SLOP_MAX_ROWS     520
 #define SLOP_MAX_RIBBONS  4
@@ -339,6 +339,7 @@ struct SlopActor
 	u8 job; // what it does, where its role does not tell
 	u8 state;
 	b32 aloft;        // off somewhere else
+	b32 away;         // nobody sees it
 	b32 landmark;     // seen from anywhere
 	float node, side; // home
 	float turn;       // which way it looks, away from facing the karts
@@ -446,6 +447,7 @@ struct SlopCourse
 	void (*dress)(struct SlopActor *a);          // to its mark
 	void (*play)(struct SlopActor *a, float ms); // what it does
 	void (*tick)(float ms);                      // everything that is not somebody's
+	void (*stir)(float ms);                      // and what moves by itself, in replays too; NULL for nothing
 	float (*stature)(const struct SlopActor *a); // how much of a picture it fills; 0 when it can't be in the way
 
 	const u16 (*pictureColors)[64];

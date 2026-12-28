@@ -15,10 +15,11 @@ struct NativeQuickStartName
 
 // Race tracks in LevelID order; names are matched with case, spaces and punctuation ignored.
 global_variable const struct NativeQuickStartName s_quickStartTracks[] = {
-    {"dingocanyon", 0},  {"dragonmines", 1},   {"blizzardbluff", 2},  {"crashcove", 3},     {"tigertemple", 4},   {"papupyramid", 5},  {"roostubes", 6},
-    {"hotairskyway", 7}, {"sewerspeedway", 8}, {"mysterycaves", 9},   {"cortexcastle", 10}, {"nginlabs", 11},     {"polarpass", 12},   {"oxidestation", 13},
-    {"cocopark", 14},    {"tinyarena", 15},    {"slidecoliseum", 16}, {"turbotrack", 17},   {"dereksgullet", 70}, {"slopfactory", 71}, // Slop Cup, built on
-                                                                                                                                       // another level
+    {"dingocanyon", 0},   {"dragonmines", 1},   {"blizzardbluff", 2}, {"crashcove", 3},    {"tigertemple", 4},    {"papupyramid", 5},
+    {"roostubes", 6},     {"hotairskyway", 7},  {"sewerspeedway", 8}, {"mysterycaves", 9}, {"cortexcastle", 10},  {"nginlabs", 11},
+    {"polarpass", 12},    {"oxidestation", 13}, {"cocopark", 14},     {"tinyarena", 15},   {"slidecoliseum", 16}, {"turbotrack", 17},
+    {"dereksgullet", 70}, {"slopfactory", 71},  {"kiiltavamuna", 72}, {"kiiltvmuna", 72},  {"shinyegg", 72}, // Slop Cup, built on another level. (Letters with
+                                                                                                             // dots get lost.)
 };
 
 global_variable const struct NativeQuickStartName s_quickStartCharacters[] = {

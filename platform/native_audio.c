@@ -1,5 +1,6 @@
 #include <macros.h>
 #include <platform/native_audio.h>
+#include <platform/native_synth.h>
 #include <platform/native_assets.h>
 #include <platform/native_disc_image.h>
 #include <platform/native_perf.h>
@@ -2741,6 +2742,11 @@ internal void NativeAudio_MixFrame(s16 *outLeft, s16 *outRight)
 	NativeAudio_ReverbProcessNoLock(reverbSendLeft, reverbSendRight, &reverbWetLeft, &reverbWetRight);
 	NativeAudio_MixSample(&mixLeft, &mixRight, NativeAudio_ApplyMasterVolume(reverbWetLeft, s_audio.masterVolumeLeft),
 	                      NativeAudio_ApplyMasterVolume(reverbWetRight, s_audio.masterVolumeRight));
+
+	if (!s_audio.muted)
+	{
+		NativeSynth_MixNoLock(&mixLeft, &mixRight);
+	}
 
 	*outLeft = (s16)NativeAudio_Clamp16(mixLeft);
 	*outRight = (s16)NativeAudio_Clamp16(mixRight);

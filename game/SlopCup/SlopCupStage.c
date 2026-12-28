@@ -26,6 +26,7 @@ global_variable struct
 	u32 luck;        // counts who slips through
 	float door;      // how far up it is
 	float shownDoor; // the same, but for replays
+	float weather;   // the race's own, while a replay has another
 	b32 quiet;       // nobody gets hurt and nothing is heard (see SlopCupShow.c)
 } s_slopStage;
 
@@ -166,8 +167,8 @@ internal void Slop_ShowActor(const struct SlopActor *a)
 	for (s32 i = 0; i < gGT->numPlyrCurrGame; i++)
 	{
 		const u32 *bits = (const u32 *)gGT->cameraDC[i].visLeafSrc;
-		b32 seen = true;
-		if (!a->landmark && (a->leaf >= 0) && (bits != NULL))
+		b32 seen = !a->away;
+		if (seen && !a->landmark && (a->leaf >= 0) && (bits != NULL))
 		{
 			const s32 node = s_slopLevel.leafNode[a->leaf];
 			seen = ((bits[node >> 5] << (node & 31)) & 0x80000000u) != 0;
@@ -216,6 +217,14 @@ internal void Slop_PlayGrass(float ms)
 	}
 }
 
+internal void Slop_Stir(float ms)
+{
+	if (SlopCup_Course()->stir != NULL)
+	{
+		SlopCup_Course()->stir(ms);
+	}
+}
+
 internal void Slop_StageTick(struct Thread *t)
 {
 	const struct SlopCourse *course = SlopCup_Course();
@@ -236,6 +245,8 @@ internal void Slop_StageTick(struct Thread *t)
 		Slop_DriveWeather(ms);
 	}
 	course->tick(ms);
+	Slop_Stir(ms);
+	s_slopStage.weather = SlopCup_WeatherAt();
 }
 
 // For replays: the cast's models by number, how far the back door is open, and the
@@ -287,7 +298,7 @@ float SlopCup_ShutterAt(void)
 	return s_slopStage.door;
 }
 
-void SlopCup_StageScenery(float open, float ms)
+void SlopCup_StageScenery(float open, float weather, float ms)
 {
 	const float want = (open < 0.0f) ? s_slopStage.door : open;
 	if (want != s_slopStage.shownDoor)
@@ -295,9 +306,11 @@ void SlopCup_StageScenery(float open, float ms)
 		s_slopStage.shownDoor = want;
 		SlopCup_MoveShutter(want);
 	}
+	SlopCup_ReplayWeather((weather < 0.0f) ? s_slopStage.weather : weather, ms);
 	if (ms > 0.0f)
 	{
 		Slop_PlayGrass(Slop_Clamp(ms, 0.0f, 100.0f));
+		Slop_Stir(Slop_Clamp(ms, 0.0f, 100.0f));
 	}
 }
 
@@ -325,6 +338,7 @@ internal struct Thread *Slop_SetTheStage(void (*tick)(struct Thread *t))
 		const struct SlopSpot home = SlopCup_SpotAt(a->node, 0.0f);
 		a->state = 0;
 		a->aloft = false;
+		a->away = false;
 		a->clock = 0.0f;
 		a->hitNow = 0;
 		a->size = 1.0f;

@@ -43,6 +43,7 @@
 #include "platform/native_folder.c"
 #include "platform/native_assets.c"
 #include "platform/native_audio.c"
+#include "platform/native_synth.c"
 #include "platform/native_memory.c"
 #include "platform/native_checkpoint.c"
 #include "platform/native_checkpoint_file.c"

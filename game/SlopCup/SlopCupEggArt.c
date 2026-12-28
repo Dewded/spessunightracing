@@ -30,7 +30,7 @@ internal struct SlopRgb Slop_LawnColor(float u, float v, s32 seed)
 	struct SlopRgb c = Slop_GrassColor(u, v, seed);
 	const float dry = Slop_Step(0.52f, 0.78f, Slop_Cloud(u, v, 3, 3, 3, seed + 31));
 	c = Slop_Mix(c, Slop_Rgb(0.72f, 0.70f, 0.32f), dry * 0.45f);
-	return c;
+	return Slop_Scale(Slop_Mix(c, Slop_Rgb(0.44f, 0.50f, 0.27f), 0.24f), 0.94f);
 }
 
 internal void Slop_PaintLawn(s32 variant)
@@ -154,26 +154,38 @@ internal void Slop_PaintHedge(void)
 	{
 		SLOP_UV;
 		struct SlopRgb c = Slop_Scale(s_slopLeaves[0], 0.55f + 0.5f * Slop_Cloud(u, v, 6, 6, 2, 2031));
-		for (s32 k = 0; k < 4; k++)
+		for (s32 k = 0; k < 3; k++)
 		{
-			const s32 cells = 11 + k * 2;
-			const float fx = u * (float)cells + 0.37f * (float)k, fy = v * (float)cells + 0.61f * (float)k;
-			const s32 hx = Slop_Mod((s32)fx, cells), hy = Slop_Mod((s32)fy, cells);
-			const float turn = 6.2832f * Slop_Hash(hx, hy, 2033 + k), ca = cosf(turn), sa = sinf(turn);
-			const float dx = fx - floorf(fx) - 0.5f, dy = fy - floorf(fy) - 0.5f;
-			const float along = dx * ca + dy * sa, across = fabsf(dy * ca - dx * sa);
-			const float width = 0.27f * (1.0f - along * along * 4.4f);
-			if (across < width)
+			// Every leaf lies a little off its place, so look at the neighbours' too.
+			const s32 cells = 10 + k * 3;
+			const float fx = u * (float)cells, fy = v * (float)cells;
+			float best = -1.0f;
+			struct SlopRgb leaf = c;
+			for (s32 n = 0; n < 9; n++)
 			{
-				// One half of each catches the light, and the ones on top most.
-				const float light = 0.20f + 0.15f * (float)k + 0.18f * Slop_Hash(hx, hy, 2035 + k) + (((dy * ca - dx * sa) > 0.0f) ? 0.12f : 0.0f);
-				c = Slop_Scale(Slop_Ramp(s_slopLeaves, 5, light), (across < 0.025f) ? 1.22f : ((across > width - 0.05f) ? 0.72f : 1.0f));
+				const s32 cx = (s32)fx + n % 3 - 1, cy = (s32)fy + n / 3 - 1, hx = Slop_Mod(cx, cells), hy = Slop_Mod(cy, cells);
+				const float turn = 6.2832f * Slop_Hash(hx, hy, 2033 + k), ca = cosf(turn), sa = sinf(turn), top = Slop_Hash(hx, hy, 2039 + k);
+				const float dx = fx - (float)cx - 0.1f - 0.8f * Slop_Hash(hx, hy, 2041 + k), dy = fy - (float)cy - 0.1f - 0.8f * Slop_Hash(hx, hy, 2043 + k);
+				const float along = dx * ca + dy * sa, side = dy * ca - dx * sa, across = fabsf(side);
+				const float width = 0.34f * (1.0f - along * along * 2.6f);
+				if ((across < width) && (top > best))
+				{
+					// One half of each catches the light, and the ones on top most.
+					best = top;
+					const float light = 0.12f + 0.15f * (float)k + 0.26f * top + ((side > 0.0f) ? 0.11f : 0.0f);
+					leaf = Slop_Scale(Slop_Ramp(s_slopLeaves, 5, light), (across < 0.030f) ? 1.20f : ((across > width - 0.06f) ? 0.74f : 1.0f));
+				}
+				if ((k == 2) && (Slop_Hash(hx, hy, 2037) < 0.05f))
+				{
+					const float d = sqrtf(dx * dx + dy * dy), star = 0.36f + 0.11f * cosf(5.0f * atan2f(dy, dx));
+					if (d < star)
+					{
+						best = 2.0f;
+						leaf = (d < 0.12f) ? Slop_Rgb(1.0f, 0.82f, 0.20f) : Slop_Rgb(0.84f, 0.66f, 0.96f);
+					}
+				}
 			}
-			if ((k == 3) && (Slop_Hash(hx, hy, 2037) < 0.07f))
-			{
-				const float d = sqrtf(dx * dx + dy * dy), star = 0.30f + 0.09f * cosf(5.0f * atan2f(dy, dx));
-				c = (d < star) ? ((d < 0.10f) ? Slop_Rgb(1.0f, 0.82f, 0.20f) : Slop_Rgb(0.84f, 0.66f, 0.96f)) : c;
-			}
+			c = leaf;
 		}
 		Slop_Put(ix, iy, c);
 	}
@@ -586,7 +598,7 @@ internal void Slop_PaintViperSkin(void)
 		SLOP_UV;
 		// u runs round the body with the back in the middle, v along it.
 		const float back = fabsf(u - 0.5f), zig = fabsf(fmodf(v * 4.0f, 1.0f) - 0.5f) * 0.44f - 0.11f;
-		const float row = v * 26.0f, scale = fmodf(u * 14.0f + 0.5f * (float)((s32)row & 1), 1.0f) - 0.5f, cut = fmodf(row, 1.0f) - 0.5f;
+		const float row = v * 24.0f, scale = fmodf(u * 14.0f + 0.5f * (float)((s32)row & 1), 1.0f) - 0.5f, cut = fmodf(row, 1.0f) - 0.5f;
 		struct SlopRgb c = Slop_Mix(Slop_Rgb(0.62f, 0.62f, 0.58f), Slop_Rgb(0.88f, 0.86f, 0.74f), Slop_Step(0.30f, 0.48f, back));
 		c = Slop_Mix(c, Slop_Rgb(0.10f, 0.09f, 0.12f), Slop_Step(0.105f, 0.085f, fabsf(u - 0.5f - zig)));
 		// A row of dots down each side.

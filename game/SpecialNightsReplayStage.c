@@ -439,7 +439,8 @@ internal b32 SpecialNights_StageSet(struct GameTracker *gGT, const struct Specia
 
 	if (SlopCup_Active())
 	{
-		SlopCup_StageScenery(SpecialNights_Mix((float)a->door, (float)b->door, f) / 4096.0f, (float)gGT->elapsedTimeMS);
+		SlopCup_StageScenery(SpecialNights_Mix((float)a->door, (float)b->door, f) / 4096.0f,
+		                     SpecialNights_Mix((float)a->weather, (float)b->weather, f) / 4096.0f, (float)gGT->elapsedTimeMS);
 	}
 	return true;
 }
@@ -484,7 +485,7 @@ internal void SpecialNights_StageClear(struct GameTracker *gGT)
 	}
 	if (SlopCup_Active())
 	{
-		SlopCup_StageScenery(-1.0f, 0.0f);
+		SlopCup_StageScenery(-1.0f, -1.0f, 0.0f);
 	}
 }
 
