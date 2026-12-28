@@ -119,6 +119,7 @@ void SpecialNights_ReplayNewRace(struct GameTracker *gGT)
 	if (s_snReplay.tape != NULL)
 	{
 		SpecialNights_TapeEmpty(s_snReplay.tape);
+		SpecialNights_TapeReserve(s_snReplay.tape);
 		SpecialNights_ReplayInfo(gGT, &s_snReplay.tape->info);
 		s_snReplay.recording = true;
 	}

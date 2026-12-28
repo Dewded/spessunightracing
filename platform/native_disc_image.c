@@ -36,6 +36,7 @@ struct NativeDiscImageDirRecord
 
 global_variable char s_nativeDiscImagePath[NATIVE_DISC_IMAGE_PATH_MAX];
 global_variable FILE *s_nativeDiscImageFile;
+global_variable SDL_Mutex *s_nativeDiscImageLock; // voices are read on a thread of their own
 global_variable struct NativeDiscImageFile s_nativeDiscImageRoot;
 global_variable int s_nativeDiscImageAvailable;
 
@@ -108,17 +109,17 @@ internal int NativeDiscImage_ReadRawSector(u32 lba, u8 *sector)
 	}
 
 	u64 offset = (u64)lba * NATIVE_DISC_IMAGE_RAW_SECTOR_SIZE;
-	if ((offset > (u64)LONG_MAX) || (fseek(s_nativeDiscImageFile, (long)offset, SEEK_SET) != 0))
+	if (offset > (u64)LONG_MAX)
 	{
 		return 0;
 	}
 
-	if (fread(sector, 1, NATIVE_DISC_IMAGE_RAW_SECTOR_SIZE, s_nativeDiscImageFile) != NATIVE_DISC_IMAGE_RAW_SECTOR_SIZE)
-	{
-		return 0;
-	}
+	SDL_LockMutex(s_nativeDiscImageLock);
+	const b32 read = (fseek(s_nativeDiscImageFile, (long)offset, SEEK_SET) == 0) &&
+	                 (fread(sector, 1, NATIVE_DISC_IMAGE_RAW_SECTOR_SIZE, s_nativeDiscImageFile) == NATIVE_DISC_IMAGE_RAW_SECTOR_SIZE);
+	SDL_UnlockMutex(s_nativeDiscImageLock);
 
-	return NativeDiscImage_CheckRawSectorHeader(sector);
+	return read && NativeDiscImage_CheckRawSectorHeader(sector);
 }
 
 internal int NativeDiscImage_ReadDataSector(u32 lba, u8 *payload)
@@ -355,6 +356,10 @@ int NativeDiscImage_Init(const char *assetsDir)
 
 	s_nativeDiscImageAvailable = 0;
 	s_nativeDiscImagePath[0] = '\0';
+	if (s_nativeDiscImageLock == NULL)
+	{
+		s_nativeDiscImageLock = SDL_CreateMutex();
+	}
 
 	if (s_nativeDiscImageFile != NULL)
 	{

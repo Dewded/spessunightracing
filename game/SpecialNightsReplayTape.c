@@ -25,6 +25,7 @@
 #define SN_WORLD_KARTS     8
 #define SN_TAPE_KEY_FRAMES 128
 #define SN_TAPE_MAX_FRAMES (30 * 60 * 20) // twenty minutes
+#define SN_TAPE_FIRST      (12 << 20)     // bytes, for some four minutes of four players
 
 // Where a thing's model comes from.
 enum SpecialNightsModelKind
@@ -240,6 +241,22 @@ internal void SpecialNights_TapeEmpty(struct SpecialNightsTape *t)
 	t->broken = false;
 	memset(&t->info, 0, sizeof(t->info));
 	memset(&t->last, 0, sizeof(t->last));
+}
+
+// To grow is to copy all there is, which is no work for the middle of a race.
+internal void SpecialNights_TapeReserve(struct SpecialNightsTape *t)
+{
+	const s32 frames = 30 * 60 * 5, keys = frames / SN_TAPE_KEY_FRAMES + 1;
+	if (t->room < SN_TAPE_FIRST)
+	{
+		u8 *bytes = (u8 *)realloc(t->bytes, SN_TAPE_FIRST);
+		t->bytes = (bytes != NULL) ? bytes : t->bytes;
+		t->room = (bytes != NULL) ? SN_TAPE_FIRST : t->room;
+	}
+	u32 *start = (u32 *)SpecialNights_Grow(t->start, &t->frameRoom, frames, sizeof(*start));
+	t->start = (start != NULL) ? start : t->start;
+	struct SpecialNightsWorld *key = (struct SpecialNightsWorld *)SpecialNights_Grow(t->key, &t->keyRoom, keys, sizeof(*key));
+	t->key = (key != NULL) ? key : t->key;
 }
 
 internal struct SpecialNightsTape *SpecialNights_TapeNew(void)

@@ -1454,8 +1454,11 @@ internal int NativeAudio_VoiceStreamAdvanceBlock(struct NativeAudioVoice *voice)
 	return !ended;
 }
 
+global_variable u32 s_nativeAudioXaTurn; // one more whenever something else is to be heard
+
 internal void NativeAudio_CloseXANoLock(void)
 {
+	s_nativeAudioXaTurn++;
 	memset(&s_audio.xa, 0, sizeof(s_audio.xa));
 	free(s_audio.xaStream.sectors);
 	memset(&s_audio.xaStream, 0, sizeof(s_audio.xaStream));
@@ -1663,28 +1666,28 @@ internal int NativeAudio_BuildXAPath(char *path, size_t pathSize, int categoryID
 
 internal int NativeAudio_LookupXATrackInfo(int categoryID, int xaID, struct NativeAudioXaTrackInfo *info)
 {
-	struct NativeAudioByteBuffer xnf;
+	// The list of all tracks is small, and asked for in the middle of a race: it is read once.
+	local_persist struct NativeAudioByteBuffer s_xnf;
 
 	if ((categoryID < 0) || (categoryID >= XA_NUM_TYPES) || (xaID < 0))
 	{
 		return 0;
 	}
 
-	if (!NativeAudio_ReadFileBytes("XA/ENG.XNF", &xnf))
+	if ((s_xnf.data == NULL) && !NativeAudio_ReadFileBytes("XA/ENG.XNF", &s_xnf))
 	{
 		return 0;
 	}
 
+	const struct NativeAudioByteBuffer xnf = s_xnf;
 	if (xnf.size < XA_HEADER_SIZE)
 	{
-		NativeAudio_FreeByteBuffer(&xnf);
 		return 0;
 	}
 
 	if ((NativeAudio_ReadLE32(&xnf.data[0]) != 0x464e4958) || (NativeAudio_ReadLE32(&xnf.data[4]) != 102) ||
 	    (NativeAudio_ReadLE32(&xnf.data[8]) != XA_NUM_TYPES))
 	{
-		NativeAudio_FreeByteBuffer(&xnf);
 		return 0;
 	}
 
@@ -1692,21 +1695,18 @@ internal int NativeAudio_LookupXATrackInfo(int categoryID, int xaID, struct Nati
 	int numTracksTotal = NativeAudio_ReadLE32(&xnf.data[XA_NUM_TRACKS_TOTAL_OFFSET]);
 	if ((numXasTotal < 0) || (numTracksTotal < 0) || (numXasTotal > ((INT_MAX - XA_HEADER_SIZE) / 4)))
 	{
-		NativeAudio_FreeByteBuffer(&xnf);
 		return 0;
 	}
 
 	int xaSizeOffset = XA_HEADER_SIZE + numXasTotal * 4;
 	if (numTracksTotal > ((INT_MAX - xaSizeOffset) / XA_SIZE_ENTRY_BYTES))
 	{
-		NativeAudio_FreeByteBuffer(&xnf);
 		return 0;
 	}
 
 	int xaSizeEnd = xaSizeOffset + numTracksTotal * XA_SIZE_ENTRY_BYTES;
 	if ((xaSizeEnd < xaSizeOffset) || (xaSizeEnd > xnf.size))
 	{
-		NativeAudio_FreeByteBuffer(&xnf);
 		return 0;
 	}
 
@@ -1714,14 +1714,12 @@ internal int NativeAudio_LookupXATrackInfo(int categoryID, int xaID, struct Nati
 	int firstSongIndex = NativeAudio_ReadLE32(&xnf.data[XA_FIRST_SONG_INDEX_OFFSET + categoryID * 4]);
 	if (xaID >= numSongs)
 	{
-		NativeAudio_FreeByteBuffer(&xnf);
 		return 0;
 	}
 
 	int entryIndex = firstSongIndex + xaID;
 	if ((entryIndex < 0) || (entryIndex >= numTracksTotal))
 	{
-		NativeAudio_FreeByteBuffer(&xnf);
 		return 0;
 	}
 
@@ -1730,7 +1728,6 @@ internal int NativeAudio_LookupXATrackInfo(int categoryID, int xaID, struct Nati
 	info->fileNumber = entry[1];
 	info->numSectors = NativeAudio_ReadLE16Signed(entry + 2);
 
-	NativeAudio_FreeByteBuffer(&xnf);
 	return info->numSectors > 0;
 }
 
@@ -2480,6 +2477,134 @@ int NativeAudio_GetStateSize(void)
 	return (int)sizeof(struct NativeAudioSnapshot);
 }
 
+// Reads what is to be heard on a thread of its own, so that no frame has to wait for
+// the disc. A voice in a race is some hundred sectors.
+struct NativeAudioXaLoader
+{
+	SDL_Thread *thread;
+	SDL_Mutex *lock;
+	SDL_Condition *asked;
+	SDL_Condition *rests;
+	b32 wanted;
+	b32 busy;
+	b32 quit;
+	// What to read. A later wish takes the place of one that nobody has begun with.
+	char path[128];
+	struct NativeAudioXaTrackInfo info;
+	u32 turn;
+};
+
+global_variable struct NativeAudioXaLoader s_nativeAudioXaLoader;
+
+internal void NativeAudio_XaLoad(const char *path, const struct NativeAudioXaTrackInfo *info, u32 turn)
+{
+	struct NativeAudioXaSource source;
+	struct NativeAudioXaPreparedStream prepared;
+	b32 good = false;
+
+	memset(&prepared, 0, sizeof(prepared));
+	if (NativeAudio_XaSourceOpen(path, &source))
+	{
+		good = NativeAudio_PrepareXAStream(&source, info->channelFilter, info->numSectors, &prepared) != 0;
+		NativeAudio_XaSourceClose(&source);
+	}
+
+	NativeAudio_LockOutput();
+	if (turn == s_nativeAudioXaTurn)
+	{
+		if (good)
+		{
+			NativeAudio_XaStreamStartNoLock(&prepared);
+			s_audio.xa.frameCount = prepared.frameCount;
+			s_audio.xa.sampleRate = prepared.sampleRate;
+			s_audio.xa.stepFp = (u32)(((u64)prepared.sampleRate << NATIVE_AUDIO_FP_SHIFT) / NATIVE_AUDIO_SAMPLE_RATE);
+		}
+		else
+		{
+			s_audio.xa.active = 0;
+		}
+	}
+	NativeAudio_UnlockOutput();
+	NativeAudio_XaPreparedStreamClose(&prepared);
+}
+
+internal int SDLCALL NativeAudio_XaLoaderRun(void *data)
+{
+	struct NativeAudioXaLoader *l = (struct NativeAudioXaLoader *)data;
+	SDL_LockMutex(l->lock);
+	while (!l->quit)
+	{
+		if (!l->wanted)
+		{
+			SDL_BroadcastCondition(l->rests);
+			SDL_WaitCondition(l->asked, l->lock);
+			continue;
+		}
+		char path[sizeof(l->path)];
+		const struct NativeAudioXaTrackInfo info = l->info;
+		const u32 turn = l->turn;
+		memcpy(path, l->path, sizeof(path));
+		l->wanted = false;
+		l->busy = true;
+		SDL_UnlockMutex(l->lock);
+		NativeAudio_XaLoad(path, &info, turn);
+		SDL_LockMutex(l->lock);
+		l->busy = false;
+	}
+	SDL_UnlockMutex(l->lock);
+	return 0;
+}
+
+internal b32 NativeAudio_XaLoaderStart(void)
+{
+	struct NativeAudioXaLoader *l = &s_nativeAudioXaLoader;
+	if ((l->thread == NULL) && (l->lock == NULL))
+	{
+		l->lock = SDL_CreateMutex();
+		l->asked = SDL_CreateCondition();
+		l->rests = SDL_CreateCondition();
+		if ((l->lock != NULL) && (l->asked != NULL) && (l->rests != NULL))
+		{
+			NativeAssets_BuildIndex(); // else whoever misses a file first would
+			l->thread = SDL_CreateThread(NativeAudio_XaLoaderRun, "voices", l);
+		}
+	}
+	return l->thread != NULL;
+}
+
+internal void NativeAudio_XaLoaderStop(void)
+{
+	struct NativeAudioXaLoader *l = &s_nativeAudioXaLoader;
+	if (l->thread != NULL)
+	{
+		SDL_LockMutex(l->lock);
+		l->quit = true;
+		SDL_SignalCondition(l->asked);
+		SDL_UnlockMutex(l->lock);
+		SDL_WaitThread(l->thread, NULL);
+	}
+	SDL_DestroyCondition(l->asked);
+	SDL_DestroyCondition(l->rests);
+	SDL_DestroyMutex(l->lock);
+	memset(l, 0, sizeof(*l));
+}
+
+// Until all that was asked for is there. Not with the output locked: the loader needs it.
+internal void NativeAudio_XaLoaderSettle(void)
+{
+	struct NativeAudioXaLoader *l = &s_nativeAudioXaLoader;
+	if (l->thread == NULL)
+	{
+		return;
+	}
+	SDL_LockMutex(l->lock);
+	while (l->wanted || l->busy)
+	{
+		SDL_WaitCondition(l->rests, l->lock);
+	}
+	SDL_UnlockMutex(l->lock);
+}
+
 int NativeAudio_CaptureState(void *dst, int dstSize)
 {
 	struct NativeAudioSnapshot *snapshot = (struct NativeAudioSnapshot *)dst;
@@ -2489,6 +2614,7 @@ int NativeAudio_CaptureState(void *dst, int dstSize)
 		return 0;
 	}
 
+	NativeAudio_XaLoaderSettle();
 	NativeAudio_LockOutput();
 
 	memset(snapshot, 0, sizeof(*snapshot));
@@ -2910,6 +3036,7 @@ internal int NativeAudio_OpenDevice(void)
 
 void NativeAudio_Shutdown(void)
 {
+	NativeAudio_XaLoaderStop();
 	if (s_audio.output.stream != NULL)
 	{
 		SDL_DestroyAudioStream(s_audio.output.stream);
@@ -3315,10 +3442,9 @@ int NativeAudio_IsXAPlaying(void)
 
 int NativeAudio_PlayXATrack(int categoryID, int xaID, int volumeLeft, int volumeRight)
 {
+	struct NativeAudioXaLoader *l = &s_nativeAudioXaLoader;
 	struct NativeAudioXaTrackInfo info;
-	struct NativeAudioXaSource source;
-	struct NativeAudioXaPreparedStream prepared;
-	char path[128];
+	char path[sizeof(l->path)];
 
 	if (!NativeAudio_SpuInit())
 	{
@@ -3333,29 +3459,15 @@ int NativeAudio_PlayXATrack(int categoryID, int xaID, int volumeLeft, int volume
 	{
 		return 0;
 	}
-	if (!NativeAudio_XaSourceOpen(path, &source))
-	{
-		return 0;
-	}
-	if (!NativeAudio_PrepareXAStream(&source, info.channelFilter, info.numSectors, &prepared))
-	{
-		NativeAudio_XaSourceClose(&source);
-		return 0;
-	}
-	NativeAudio_XaSourceClose(&source);
 
+	// It counts as playing from here on, and is heard once its first sectors are there.
 	NativeAudio_LockOutput();
 
 	NativeAudio_CloseXANoLock();
-	NativeAudio_XaStreamStartNoLock(&prepared);
-	s_audio.xa.frameCount = prepared.frameCount;
-	s_audio.xa.sampleRate = prepared.sampleRate;
+	const u32 turn = s_nativeAudioXaTurn;
 	s_audio.xa.categoryID = categoryID;
 	s_audio.xa.xaID = xaID;
 	s_audio.xa.hasTrackIdentity = 1;
-	s_audio.xa.positionFp = 0;
-	s_audio.xa.outputFrame = 0;
-	s_audio.xa.stepFp = (u32)(((u64)prepared.sampleRate << NATIVE_AUDIO_FP_SHIFT) / NATIVE_AUDIO_SAMPLE_RATE);
 	s_audio.xa.volumeLeft = (s16)volumeLeft;
 	s_audio.xa.volumeRight = (s16)volumeRight;
 	s_audio.commonAttr.cd.volume.left = (s16)volumeLeft;
@@ -3364,8 +3476,19 @@ int NativeAudio_PlayXATrack(int categoryID, int xaID, int volumeLeft, int volume
 	s_audio.xa.active = 1;
 
 	NativeAudio_UnlockOutput();
-	NativeAudio_XaPreparedStreamClose(&prepared);
 
+	if (!NativeAudio_XaLoaderStart())
+	{
+		NativeAudio_XaLoad(path, &info, turn);
+		return NativeAudio_IsXAPlaying();
+	}
+	SDL_LockMutex(l->lock);
+	memcpy(l->path, path, sizeof(l->path));
+	l->info = info;
+	l->turn = turn;
+	l->wanted = true;
+	SDL_SignalCondition(l->asked);
+	SDL_UnlockMutex(l->lock);
 	return 1;
 }
 
