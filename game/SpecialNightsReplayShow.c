@@ -885,7 +885,7 @@ internal void SpecialNights_ShowCaption(const struct SpecialNightsShot *s, float
 			// On the side to which they go: the names over the others don't get there.
 			const s32 row = 34 + i * 16;
 			const s32 x = (s->still && s->fromLeft) ? 212 : 24;
-			SpecialNights_ShowText(SpecialNights_Nth(m->onto + i), x, row, FONT_SMALL, (i == 0) ? ORANGE : WHITE);
+			SpecialNights_ShowText(SpecialNights_Nth(SpecialNights_FinishPlace(t, m->link[i])), x, row, FONT_SMALL, (i == 0) ? ORANGE : WHITE);
 			SpecialNights_ShowText(SpecialNights_TapeName(t, m->link[i]), x + 50, row, FONT_SMALL, SpecialNights_TapeColor(t, m->link[i]));
 			if (i > 0)
 			{

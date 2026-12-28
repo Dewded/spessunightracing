@@ -195,6 +195,10 @@ void SpecialNights_FinishWatch(struct GameTracker *gGT)
 	for (s32 i = 0; i < 8; i++)
 	{
 		when[i] = SpecialNights_FinishWhen(gGT, i);
+		if ((i >= gGT->numPlyrCurrGame) || SpecialNights_BotSeat(i))
+		{
+			when[i] = SN_FINISH_NEVER; // it is about the people
+		}
 		s32 k = i;
 		for (; (k > 0) && (when[order[k - 1]] > when[i]); k--)
 		{
@@ -215,10 +219,6 @@ void SpecialNights_FinishWatch(struct GameTracker *gGT)
 		const u32 both = (1u << a) | (1u << b);
 		const b32 across = ((gGT->drivers[a]->actionsFlagSet & gGT->drivers[b]->actionsFlagSet) & ACTION_RACE_FINISHED) != 0;
 		const float gap = when[b] - when[a];
-		if ((a >= gGT->numPlyrCurrGame) && (b >= gGT->numPlyrCurrGame))
-		{
-			continue; // the computer's karts among themselves
-		}
 		if (across)
 		{
 			if (gap <= SN_CLOSE_TICKS)

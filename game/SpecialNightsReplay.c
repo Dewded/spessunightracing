@@ -68,6 +68,7 @@ internal void SpecialNights_ReplayInfo(struct GameTracker *gGT, struct SpecialNi
 			info->karts++;
 		}
 		info->character[i] = GAME_CHARACTER_IDS[i];
+		info->bots |= SpecialNights_BotSeat(i) ? (1 << i) : 0;
 		if (named && (i < info->humans) && (i < SPECIAL_NIGHTS_PLAYER_COUNT))
 		{
 			snprintf(info->name[i], sizeof(info->name[i]), "%s", s_specialNightsRosterDisplay[s_specialNightsProfile[i]]);

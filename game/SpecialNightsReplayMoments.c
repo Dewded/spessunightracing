@@ -265,20 +265,31 @@ internal float SpecialNights_CrossedAt(const struct SpecialNightsTapeEvent *e)
 	return ((float)e->frame - 1.0f + (float)e->value / 1000.0f) * 32.0f;
 }
 
+// Which place somebody came in, from 0.
+internal s32 SpecialNights_FinishPlace(const struct SpecialNightsTape *t, s32 who)
+{
+	s32 place = 0;
+	for (s32 i = 0; (i < t->events) && ((t->event[i].kind != SN_EVENT_FINISH) || (t->event[i].who != who)); i++)
+	{
+		place += t->event[i].kind == SN_EVENT_FINISH;
+	}
+	return place;
+}
+
+// Between people only: how close the computer's karts and the bots were is nobody's business.
 internal void SpecialNights_FindCloseFinishes(struct SpecialNightsTape *t)
 {
 	const struct SpecialNightsTapeEvent *last = NULL;
 	struct SpecialNightsMoment m = {0};
-	b32 human = false;
 	for (s32 i = 0; i <= t->events; i++)
 	{
 		const struct SpecialNightsTapeEvent *e = (i < t->events) ? &t->event[i] : NULL;
-		if ((e != NULL) && (e->kind != SN_EVENT_FINISH))
+		if ((e != NULL) && ((e->kind != SN_EVENT_FINISH) || (e->who >= t->info.humans) || (((t->info.bots >> e->who) & 1) != 0)))
 		{
 			continue;
 		}
 		const float gap = ((e != NULL) && (last != NULL)) ? (SpecialNights_CrossedAt(e) - SpecialNights_CrossedAt(last)) : 1e9f;
-		if ((gap > SN_CLOSE_TICKS) && (m.links > 1) && human)
+		if ((gap > SN_CLOSE_TICKS) && (m.links > 1))
 		{
 			m.score = 24.0f + 3.0f * (float)(m.links - 2) - 40.0f * m.gap + ((m.onto == 0) ? 6.0f : 0.0f);
 			SpecialNights_AddMoment(t, &m);
@@ -290,12 +301,11 @@ internal void SpecialNights_FindCloseFinishes(struct SpecialNightsTape *t)
 		if (gap > SN_CLOSE_TICKS)
 		{
 			memset(&m, 0, sizeof(m));
-			human = false;
 			m.kind = SN_MOMENT_CLOSE;
 			m.who = e->who;
 			m.whom = SN_HIT_TRACK;
 			m.from = e->frame;
-			m.onto = (s16)SpecialNights_PlaceAt(t, e->frame + 1, e->who);
+			m.onto = (s16)SpecialNights_FinishPlace(t, e->who);
 			m.gap = 1.0f;
 		}
 		else
@@ -303,7 +313,6 @@ internal void SpecialNights_FindCloseFinishes(struct SpecialNightsTape *t)
 			m.gap = fminf(m.gap, gap / 960.0f);
 			m.whom = (m.whom == SN_HIT_TRACK) ? e->who : m.whom;
 		}
-		human |= e->who < t->info.humans;
 		m.to = e->frame;
 		if (m.links < SN_MOMENT_LINKS)
 		{

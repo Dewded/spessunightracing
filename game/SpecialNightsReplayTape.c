@@ -134,11 +134,11 @@ struct SpecialNightsTapeInfo
 {
 	s32 level; // SLOP_LEVEL_ID and up for a Slop Cup track
 	s32 humans, karts, laps;
-	s32 cup;      // -1: none
-	s32 cupRace;  // from 0
-	s32 fast;     // engine class
-	s32 mirrored; // for later
-	s64 when;     // seconds since 1970
+	s32 cup;     // -1: none
+	s32 cupRace; // from 0
+	s32 fast;    // engine class
+	s32 bots;    // a bit for every player's kart that nobody held
+	s64 when;    // seconds since 1970
 	s16 character[SN_WORLD_KARTS];
 	char name[SN_WORLD_KARTS][24];
 	u8 finalPlace[SN_WORLD_KARTS];  // from 0

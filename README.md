@@ -405,13 +405,14 @@ Arcade and VS cups are recorded for the stats tables when every human player has
 
 Every Arcade and VS race is recorded while you drive. What you get out of it:
 
-- **Photo finish.** When two or more karts reach the line within about a third of a second, the game keeps quiet: places,
+- **Photo finish.** When two or more players reach the line within about a third of a second, the game keeps quiet: places,
   FINISHED and the winner's confetti stay hidden until everybody in that bunch is across. Then the finish is shown again in
   slow motion from a camera right on the line, with the gaps in thousandths, and only then comes the result. **Cross** skips.
+  It is kept for people: computer drivers and the bots of a night with bots don't count, however close they are.
 - **Best of the cup.** After the podium comes a reel of up to seven clips from all four races: disaster chains (hit by a
   rocket, blown up, and down the hole), good shots, several overtakes in a row, taking the lead, long flights and close
-  finishes. Long chains, places lost and deep falls count most, and everybody who played should be in it once. **Cross**
-  goes to the next clip, **Start** to the main menu.
+  finishes between players. Long chains, places lost and deep falls count most, and everybody who played should be in it
+  once. **Cross** goes to the next clip, **Start** to the main menu.
 - **Watch it yourself.** Press **Select** on the results of a race, or open SPESSU STATS and press **Circle** for the saved
   ones. There, **Cross** plays the whole race and **Circle** only its best bits. While watching:
 
