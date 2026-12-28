@@ -189,7 +189,9 @@ class SpecialNightsStatsTest(unittest.TestCase):
         g = self.game
         for track in range(3):
             g.race("run-1", track, track, "T", [ZAMIZA, FROTTIS, AI_A, AI_B])
-        self.assertEqual(stats.open_database(self.path).execute("SELECT COUNT(*) FROM cup_results").fetchone()[0], 0)  # not over yet
+        db = stats.open_database(self.path)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM cup_results").fetchone()[0], 0)  # not over yet
+        db.close()  # Windows can't delete a file that is still open
         g.race("run-1", 3, 3, "T", [FROTTIS, ZAMIZA, AI_B, AI_A], cup_points=(20, 20, 9, 9))
         db = stats.open_database(self.path)
         self.assertEqual(
