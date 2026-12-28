@@ -107,6 +107,18 @@ void NativeRt_DefaultLook(s32 levelId, int night, struct NativeRtLook *out);
 void NativeRt_SetLook(s32 levelId, int night, const struct NativeRtLook *look);
 void NativeRt_GetLook(s32 levelId, int night, struct NativeRtLook *out);
 
+// Weather that comes and goes over the look above, by day; NULL: none.
+struct NativeRtWeather
+{
+	float azimuth, elevation; // where the sun is, once it has turned
+	b32 turned;
+	float sun; // what is left of its strength
+	float sky; // how much more comes from the sky instead
+	float color[3];
+	float flash; // of lightning, 0-1
+};
+void NativeRt_SetWeather(const struct NativeRtWeather *weather);
+
 // How far light bounces: each level adds surfaces per ray and rays per pixel.
 #define NATIVE_RT_BOUNCE_LEVELS        7
 #define NATIVE_RT_BOUNCE_LEVEL_DEFAULT 3

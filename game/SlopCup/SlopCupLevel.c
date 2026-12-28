@@ -66,28 +66,6 @@ internal s16 Slop_ToS16(float v)
 	return (s16)Slop_Clamp(floorf(v + 0.5f), -32000.0f, 32000.0f);
 }
 
-void SlopCup_WriteColors(b32 rayTraced)
-{
-	const struct SlopTrack *t = SlopCup_Track();
-	for (s32 i = 0; i < t->vertCount; i++)
-	{
-		struct LevVertex *v = &s_slopLevel.verts[i];
-		struct SlopRgb c = t->light[i];
-		if (rayTraced)
-		{
-			// Ray tracing casts the sun's shadows itself: hand it the sunny colours.
-			const struct SlopRgb open = Slop_Scale(SlopCup_Course()->light->sun, t->sunShare[i]);
-			c = Slop_Rgb(SLOP_MAX(c.r, open.r + 0.45f * t->sunShare[i]), SLOP_MAX(c.g, open.g + 0.42f * t->sunShare[i]),
-			             SLOP_MAX(c.b, open.b + 0.52f * t->sunShare[i]));
-		}
-		v->color_hi[0] = (u8)Slop_Clamp(c.r * 128.0f, 6.0f, 255.0f);
-		v->color_hi[1] = (u8)Slop_Clamp(c.g * 128.0f, 6.0f, 255.0f);
-		v->color_hi[2] = (u8)Slop_Clamp(c.b * 128.0f, 8.0f, 255.0f);
-		v->color_hi[3] = 0;
-		memcpy(v->color_lo, v->color_hi, sizeof(v->color_lo));
-	}
-}
-
 internal void Slop_WriteVertexPos(s32 index)
 {
 	const struct SlopV3 p = SlopCup_Track()->pos[index];
@@ -547,7 +525,7 @@ internal void Slop_BuildCheckpoints(void)
 			float back = row->along;
 			for (s32 k = i; (k < t->mainSegments) && (main->row[k * 2].along - row->along < 2900.0f); k++)
 			{
-				if (main->row[k * 2 + 1].pit != NULL)
+				if ((main->row[k * 2 + 1].pit != NULL) || Slop_HoleSegment(k))
 				{
 					back = SLOP_MIN(back, main->row[k * 2].along - 3300.0f);
 				}
@@ -735,9 +713,8 @@ internal void Slop_BuildLane(s32 lane)
 #define SLOP_HILL_FOOT   -0.10f
 #define SLOP_SKY_EARTH   -0.06f
 
-internal struct SlopRgb Slop_SkyColor(float around, float up)
+internal struct SlopRgb Slop_SkyColor(const struct SlopDaylight *light, float around, float up)
 {
-	const struct SlopDaylight *light = SlopCup_Course()->light;
 	// Below the horizon it soon turns to earth. That is what shows through the
 	// hairlines between two pieces of ground, where a bright sky would sparkle.
 	struct SlopRgb c = Slop_Ramp(light->sky, SLOP_SKY_STEPS, Slop_Clamp((up + 0.16f) / 1.10f, 0.0f, 1.0f));
@@ -766,7 +743,7 @@ internal void Slop_SkyVertex(struct ShortVertex *v, float angle, float up, struc
 internal s32 Slop_SkyWorks(struct SkyboxFace *face, struct ShortVertex *verts, s32 base, float middle, float width, float height, float haze, s32 seed)
 {
 	const struct SlopDaylight *light = SlopCup_Course()->light;
-	const struct SlopRgb air = Slop_SkyColor(0.0f, 0.0f);
+	const struct SlopRgb air = Slop_SkyColor(light, 0.0f, 0.0f);
 	const float roof = height * (0.34f + 0.25f * Slop_Hash(seed, 6, 96)), turned = (Slop_Hash(seed, 7, 97) < 0.5f) ? -1.0f : 1.0f;
 	s32 count = 0;
 	for (s32 half = 0; half < 2; half++)
@@ -803,12 +780,22 @@ internal void Slop_BuildSky(void)
 	const struct SlopDaylight *light = SlopCup_Course()->light;
 	const s32 domeVerts = (SLOP_SKY_COLUMNS + 1) * SLOP_SKY_ROWS;
 	struct ShortVertex *verts = SlopCup_Alloc((u32)(domeVerts + NUM_SKYBOX_SEGMENTS * HILLS * 12) * sizeof(*verts));
+	struct SlopRgb *kinds[SLOP_WEATHERS];
+	for (s32 k = 0; k < SlopCup_Weathers(); k++)
+	{
+		kinds[k] = SlopCup_SkyRoom(k, domeVerts);
+	}
 	for (s32 y = 0; y < SLOP_SKY_ROWS; y++)
 	{
 		for (s32 x = 0; x <= SLOP_SKY_COLUMNS; x++)
 		{
 			const float around = (float)(x % SLOP_SKY_COLUMNS) / SLOP_SKY_COLUMNS;
-			Slop_SkyVertex(&verts[y * (SLOP_SKY_COLUMNS + 1) + x], (float)x / SLOP_SKY_COLUMNS * 6.2831853f, ring[y], Slop_SkyColor(around, ring[y]));
+			const s32 corner = y * (SLOP_SKY_COLUMNS + 1) + x;
+			for (s32 k = 0; k < SlopCup_Weathers(); k++)
+			{
+				kinds[k][corner] = Slop_SkyColor(SlopCup_DaylightOf(k), around, ring[y]);
+			}
+			Slop_SkyVertex(&verts[corner], (float)x / SLOP_SKY_COLUMNS * 6.2831853f, ring[y], kinds[0][corner]);
 		}
 	}
 
@@ -839,13 +826,13 @@ internal void Slop_BuildSky(void)
 				local_persist const float reach[3] = {1.0f, 0.60f, 0.46f}, rise[3] = {0.0f, 0.50f, 1.0f};
 				const s32 base = domeVerts + (seed * 2 + half) * 6;
 				const float outer = (half == 0) ? -1.0f : 1.0f;
-				const struct SlopRgb air = Slop_SkyColor(0.0f, -0.02f);
+				const struct SlopRgb air = Slop_SkyColor(light, 0.0f, -0.02f);
 				struct SlopRgb rock = ((half == 1) == sunRight) ? light->hillLit : light->hillDark;
 				rock = Slop_Mix(rock, air, haze);
 				for (s32 k = 0; k < 3; k++)
 				{
 					const float up = Slop_Lerp(SLOP_HILL_FOOT, height * ((k == 2) ? (1.0f + 0.10f * outer * crest) : 1.0f), rise[k]);
-					const struct SlopRgb c = (k == 0) ? Slop_SkyColor(0.0f, SLOP_HILL_FOOT) : ((k == 1) ? Slop_Mix(rock, air, 0.25f) : rock);
+					const struct SlopRgb c = (k == 0) ? Slop_SkyColor(light, 0.0f, SLOP_HILL_FOOT) : ((k == 1) ? Slop_Mix(rock, air, 0.25f) : rock);
 					const float edge = middle + outer * width * (reach[k] + 0.10f * (Slop_Hash(seed, k * 2 + half, 95) - 0.5f)),
 					            ridge = middle + width * crest * (1.0f - 0.35f * (float)k);
 					Slop_SkyVertex(&verts[base + k * 2 + 0], (half == 0) ? edge : ridge, up, c);
@@ -926,7 +913,6 @@ b32 SlopCup_BuildLevelData(void)
 	{
 		Slop_WriteVertexPos(i);
 	}
-	SlopCup_WriteColors(false);
 
 	qsort(s_slopLevel.order, (size_t)t->blockCount, sizeof(s32), Slop_CompareGroups);
 	for (s32 first = 0; first < t->blockCount;)
@@ -969,12 +955,8 @@ b32 SlopCup_BuildLevelData(void)
 		Slop_BuildLane(lane);
 	}
 	Slop_BuildSky();
+	SlopCup_SetWeather(0.0f);
 	return true;
-}
-
-internal u32 Slop_ClearWord(struct SlopRgb c)
-{
-	return (u32)(c.r * 255.0f) | ((u32)(c.g * 255.0f) << 8) | ((u32)(c.b * 255.0f) << 16);
 }
 
 // Puts the track in the loaded level's place. Models, icons and sounds stay the donor's.
@@ -1023,33 +1005,7 @@ void SlopCup_WriteLevel(struct Level *lev)
 		lev->DriverSpawn[i].rot.z = 0;
 	}
 
-	// Split screens get no dome, only this: the sky in three bands.
-	const struct SlopDaylight *light = SlopCup_Course()->light;
-	const u32 top = Slop_ClearWord(light->top), middle = Slop_ClearWord(light->middle), low = Slop_ClearWord(light->low),
-	          ground = Slop_ClearWord(light->ground);
-	lev->configFlags = 1;
-	lev->clearColorRGBA = top;
-	memset(lev->clearColor, 0, sizeof(lev->clearColor));
-	for (s32 i = 0; i < 2; i++)
-	{
-		const u32 c = (i == 0) ? top : ground;
-		lev->clearColor[i].rgb[0] = (char)(c & 0xff);
-		lev->clearColor[i].rgb[1] = (char)((c >> 8) & 0xff);
-		lev->clearColor[i].rgb[2] = (char)((c >> 16) & 0xff);
-		lev->clearColor[i].enable = 1;
-	}
-	lev->glowGradient[0].pointFrom = 210;
-	lev->glowGradient[0].pointTo = 70;
-	lev->glowGradient[0].colorFrom = top;
-	lev->glowGradient[0].colorTo = middle;
-	lev->glowGradient[1].pointFrom = 70;
-	lev->glowGradient[1].pointTo = 0;
-	lev->glowGradient[1].colorFrom = middle;
-	lev->glowGradient[1].colorTo = low;
-	lev->glowGradient[2].pointFrom = 0;
-	lev->glowGradient[2].pointTo = -60;
-	lev->glowGradient[2].colorFrom = low;
-	lev->glowGradient[2].colorTo = ground;
+	SlopCup_WeatherFor(lev);
 }
 
 // ------------------------------------------------------------------ the shutter

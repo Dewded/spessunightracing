@@ -231,6 +231,10 @@ internal void Slop_StageTick(struct Thread *t)
 		}
 	}
 	Slop_PlayGrass(ms);
+	if (!s_slopStage.quiet)
+	{
+		Slop_DriveWeather(ms);
+	}
 	course->tick(ms);
 }
 
@@ -308,6 +312,7 @@ internal struct Thread *Slop_SetTheStage(void (*tick)(struct Thread *t))
 	s_slopStage.shownDoor = 0.0f;
 	s_slopStage.luck = 0;
 	SlopCup_MoveShutter(0.0f);
+	SlopCup_SetWeather(0.0f);
 	for (s32 i = 0; i < SLOP_MAX_ROLES; i++)
 	{
 		Slop_SetModelReach(s_slopStage.model[i], GAME_TRACKER->numPlyrCurrGame);

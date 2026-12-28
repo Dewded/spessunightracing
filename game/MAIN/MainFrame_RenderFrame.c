@@ -642,6 +642,9 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 		{
 			MAINFRAME_PERF_BEGIN(NATIVE_PERF_BUCKET_MAINFRAME_LEVEL_GEOMETRY);
 			RenderAllLevelGeometry(gGT, lev, ptr_mesh_info);
+#if defined(CTR_NATIVE)
+			SlopCup_DrawExtras(gGT);
+#endif
 			MAINFRAME_PERF_END(NATIVE_PERF_BUCKET_MAINFRAME_LEVEL_GEOMETRY);
 		}
 

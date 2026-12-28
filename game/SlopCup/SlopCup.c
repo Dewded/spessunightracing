@@ -22,7 +22,6 @@ global_variable struct
 	s32 course;    // which one is built, or being built
 	b32 built;
 	b32 failed[SLOP_COURSES];
-	b32 colorsTraced;
 } s_slopCup;
 
 internal const struct SlopCourse *Slop_CourseNumber(s32 number);
@@ -123,7 +122,6 @@ internal b32 SlopCup_Build(s32 levelID)
 	s_slopCup.used = 0;
 	s_slopCup.course = course;
 	s_slopCup.built = false;
-	s_slopCup.colorsTraced = false;
 	s_slopCup.failed[course] = true; // until it is done
 	SlopCup_ForgetTextures();
 	if (!SlopCup_PaintTextures())
@@ -135,7 +133,7 @@ internal b32 SlopCup_Build(s32 levelID)
 	{
 		return false;
 	}
-	SlopCup_BuildRays();
+	SlopCup_BuildRays(false);
 	const f64 shaped = NativePerf_NowMs();
 	SlopCup_BakeLight();
 	const f64 lit = NativePerf_NowMs();
@@ -144,6 +142,7 @@ internal b32 SlopCup_Build(s32 levelID)
 		return false;
 	}
 	Slop_BuildCast();
+	SlopCup_BakeMirror();
 	const f64 done = NativePerf_NowMs();
 	const struct SlopTrack *t = SlopCup_Track();
 	Platform_LogWarn("[Slop Cup] %s built in %.0f ms (textures %.0f, shape %.0f, light %.0f, rest %.0f): %d pieces, %d corners, lap %.0f, %u KB\n",

@@ -627,7 +627,7 @@ internal void Slop_LayPads(struct SlopGuestPad *guest)
 					             : SlopCup_PadPoint(pad, c);
 				}
 				t->pos[b->v[c]] = p;
-				t->light[b->v[c]] = borrowed ? guest->pane[k].light[c] : Slop_Rgb(1.0f, 1.0f, 1.0f);
+				SlopCup_SetCornerLight(b->v[c], borrowed ? guest->pane[k].light[c] : Slop_Rgb(1.0f, 1.0f, 1.0f));
 				Slop_WriteVertexPos(b->v[c]);
 			}
 			for (s32 f = 0; f < 4; f++)

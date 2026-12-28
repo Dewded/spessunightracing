@@ -1244,6 +1244,21 @@ internal void NativeRt_AddPadLights(void)
 	}
 }
 
+global_variable struct
+{
+	b32 on;
+	struct NativeRtWeather now;
+} s_nativeRtWeather;
+
+void NativeRt_SetWeather(const struct NativeRtWeather *weather)
+{
+	s_nativeRtWeather.on = weather != NULL;
+	if (weather != NULL)
+	{
+		s_nativeRtWeather.now = *weather;
+	}
+}
+
 internal void NativeRt_SetFrameParams(s32 levelId, s32 cameraToPlayerDistance)
 {
 	s_nativeRt.level = levelId;
@@ -1256,6 +1271,14 @@ internal void NativeRt_SetFrameParams(s32 levelId, s32 cameraToPlayerDistance)
 
 	struct NativeRtLook look;
 	NativeRt_GetLook(levelId, night, &look);
+	const struct NativeRtWeather *weather = (s_nativeRtWeather.on && !night) ? &s_nativeRtWeather.now : NULL;
+	if (weather != NULL)
+	{
+		look.azimuth = weather->turned ? weather->azimuth : look.azimuth;
+		look.elevation = weather->turned ? weather->elevation : look.elevation;
+		look.sun *= weather->sun;
+		look.sky = look.sky * weather->sky + weather->flash;
+	}
 	const float deg = 3.14159265f / 180.0f;
 	const float az = look.azimuth * deg;
 	const float el = SDL_clamp(look.elevation, 1.0f, 90.0f) * deg;
@@ -1310,7 +1333,7 @@ internal void NativeRt_SetFrameParams(s32 levelId, s32 cameraToPlayerDistance)
 	}
 	for (int i = 0; i < 3; i++)
 	{
-		s_nativeRt.sunColor[i] *= SDL_max(look.sun, 0.0f);
+		s_nativeRt.sunColor[i] *= SDL_max(look.sun, 0.0f) * ((weather != NULL) ? weather->color[i] : 1.0f);
 		s_nativeRt.skyColor[i] *= SDL_max(look.sky, 0.0f);
 		s_nativeRt.ambientFloor[i] *= SDL_max(look.minimum, 0.0f);
 	}

@@ -121,7 +121,52 @@ enum SlopTexture
 	SLOP_TEX_LINE_0, // and the next seven
 	SLOP_TEX_FACTORY_END = SLOP_TEX_LINE_0 + 8,
 
-	SLOP_TEX_COUNT = SLOP_TEX_FACTORY_END,
+	// Kiiltävä muna (SlopCupEggArt.c).
+	SLOP_TEX_GRAVEL_A = SLOP_TEX_FACTORY_END,
+	SLOP_TEX_GRAVEL_B,
+	SLOP_TEX_LAWN_A,
+	SLOP_TEX_LAWN_B,
+	SLOP_TEX_HEDGE,
+	SLOP_TEX_COTTAGE,
+	SLOP_TEX_PANES, // the same with a window in it
+	SLOP_TEX_SHINGLE,
+	SLOP_TEX_GRANITE,
+	SLOP_TEX_TWIGS,
+	SLOP_TEX_ROSEWOOD,
+	SLOP_TEX_SOUNDBOARD,
+	SLOP_TEX_MAHOGANY,
+	SLOP_TEX_ROSETTE,
+	SLOP_TEX_STRING,
+	SLOP_TEX_STRING_LIVE,
+	SLOP_TEX_FRET,
+	SLOP_TEX_BIRCH,
+	SLOP_TEX_STICK,
+	SLOP_TEX_WHITEWOOD,
+	SLOP_TEX_DOOR,
+	SLOP_TEX_EGGPLANT,
+	SLOP_TEX_VIPER,
+	SLOP_TEX_SHELL,
+	SLOP_TEX_CLOTH,
+	SLOP_TEX_FENCE, // cut out from here on
+	SLOP_TEX_INLAY,
+	SLOP_TEX_GLASS,
+	SLOP_TEX_BIRCH_LEAVES,
+	SLOP_TEX_FIR,
+	SLOP_TEX_BUSH,
+	SLOP_TEX_REED,
+	SLOP_TEX_PUDDLE,
+	SLOP_TEX_SIGN_EGG, // and signs from here on
+	SLOP_TEX_SIGN_WEATHER,
+	SLOP_TEX_SIGN_SNAKES,
+	SLOP_TEX_SIGN_EGGPLANTS,
+	SLOP_TEX_SIGN_TOUCH,
+	SLOP_TEX_SIGN_FRESH,
+	SLOP_TEX_SIGN_STAIRS,
+	SLOP_TEX_SIGN_SAUNA,
+	SLOP_TEX_WATER_0, // and the next seven
+	SLOP_TEX_EGG_END = SLOP_TEX_WATER_0 + 8,
+
+	SLOP_TEX_COUNT = SLOP_TEX_EGG_END,
 };
 
 enum SlopAnimation
@@ -131,6 +176,7 @@ enum SlopAnimation
 	SLOP_ANIM_BELT,
 	SLOP_ANIM_PAD,
 	SLOP_ANIM_LINE, // a slower belt, as fast as what lies on it
+	SLOP_ANIM_WATER,
 	SLOP_ANIM_COUNT,
 };
 
@@ -152,6 +198,14 @@ enum SlopSide
 	SLOP_SIDE_GANTRY, // a rail, and a long way down
 	SLOP_SIDE_PLANT,  // machines
 	SLOP_SIDE_WORKS,  // the same with a roof
+	SLOP_SIDE_VERGE,  // grass, and open country
+	SLOP_SIDE_HEDGE,
+	SLOP_SIDE_FARM,
+	SLOP_SIDE_GRANITE, // worn round by ice
+	SLOP_SIDE_NEST,
+	SLOP_SIDE_NECK, // of a guitar
+	SLOP_SIDE_BODY, // and the rest of it
+	SLOP_SIDE_PIER,
 	SLOP_SIDE_COUNT,
 };
 
@@ -165,7 +219,11 @@ enum SlopRoad
 	SLOP_ROAD_PLANK,
 	SLOP_ROAD_CAVE,
 	SLOP_ROAD_MEADOW,
-	SLOP_ROAD_DECK, // steel plates
+	SLOP_ROAD_DECK,   // steel plates
+	SLOP_ROAD_GRAVEL, // two tracks, and grass between them
+	SLOP_ROAD_GRANITE,
+	SLOP_ROAD_FRETS,
+	SLOP_ROAD_SOUNDBOARD,
 };
 
 struct SlopRowLook
@@ -295,6 +353,12 @@ struct SlopActor
 	u32 hitNow; // drivers that are touching it
 };
 
+// A round hole in the middle of the road.
+struct SlopHole
+{
+	float node; // around this one; it is as big as three pieces of road are long
+};
+
 struct SlopSculpt;
 typedef void (*SlopShape)(struct SlopSculpt *s, s32 frame);
 
@@ -329,6 +393,17 @@ struct SlopDaylight
 
 struct SlopRow;
 
+// An egg that mirrors the track. In the last kind of weather it opens.
+struct SlopMirror
+{
+	struct SlopV3 foot;
+	float high;
+	float (*girth)(float up); // its radius, 0 at the foot to 1 at the top
+	float crack;              // how far up
+	float lift;               // of the part above it
+	struct SlopV3 lean;       // which way that leans
+};
+
 // One track: where it goes, what it looks like and who is about. All other code
 // builds whichever one is asked for.
 struct SlopCourse
@@ -350,10 +425,16 @@ struct SlopCourse
 	b32 shutter;               // the first side road has a door
 	s32 (*beltAt)(float node); // a conveyor belt there runs with the karts (1) or against them (-1)
 	enum SlopAnimation belt;
-	float (*laneSide)(const struct SlopRow *row, s32 lane); // where the computer's three lines run
+	const struct SlopHole *hole;                                                              // or none
+	enum SlopTexture (*paving)(const struct SlopRow *row, s32 strip, enum SlopTexture usual); // where the road has a picture of its own; may be missing
+	float (*laneSide)(const struct SlopRow *row, s32 lane);                                   // where the computer's three lines run
 	void (*scenery)(void);
 	const struct SlopDaylight *light;
-	s32 firstTexture, lastTexture; // its own, besides those every track has
+	const struct SlopDaylight *const *weather; // how the light changes from lap to lap, the first as above; or none
+	s32 weathers;
+	struct SlopV3 (*strike)(u32 number); // where lightning goes; may be missing
+	const struct SlopMirror *mirror;     // or none
+	s32 firstTexture, lastTexture;       // its own, besides those every track has
 
 	const struct SlopItemPlan *item;
 	s32 items;
@@ -474,10 +555,6 @@ struct SlopTrack
 {
 	struct SlopV3 pos[SLOP_MAX_VERTS];
 	struct SlopRgb tint[SLOP_MAX_VERTS];
-	// Baked light, and how much sun would fall here if nothing stood in its way
-	// (ray tracing casts the sun's shadows itself).
-	struct SlopRgb light[SLOP_MAX_VERTS];
-	float sunShare[SLOP_MAX_VERTS];
 	s32 vertCount;
 
 	struct SlopBlock block[SLOP_MAX_BLOCKS];
@@ -515,7 +592,6 @@ u8 SlopCup_LaneTerrain(const struct SlopRow *row);
 b32 SlopCup_BuildMesh(void);
 b32 SlopCup_BuildLevelData(void);
 void SlopCup_WriteLevel(struct Level *lev);
-void SlopCup_WriteColors(b32 rayTraced);
 void SlopCup_MoveShutter(float open);
 void SlopCup_BendTuft(struct SlopTuft *tuft);
 // A point on the main road, across and along from a place, following its bumps.
@@ -534,9 +610,40 @@ void SlopCup_AddLamp(struct SlopV3 pos, struct SlopRgb color, float radius);
 
 // Rays through the finished mesh (SlopCupLight.c).
 b32 SlopCup_RayBlocked(struct SlopV3 from, struct SlopV3 to);
-void SlopCup_BuildRays(void);
-struct SlopV3 SlopCup_SunDirection(void);
-struct SlopRgb SlopCup_LightAt(struct SlopV3 pos, struct SlopV3 n, u8 kind, b32 castSun, float *sunShare);
+void SlopCup_BuildRays(b32 all);
+struct SlopHit
+{
+	s32 block;
+	float across, down; // 0 to 1
+	float away;
+	struct SlopRgb color; // of its picture there
+};
+b32 SlopCup_RayHit(struct SlopV3 from, struct SlopV3 dir, float reach, struct SlopHit *hit);
+struct SlopV3 SlopCup_SunDirection(const struct SlopDaylight *day);
+
+// The weather (SlopCupWeather.c).
+#define SLOP_WEATHERS 3
+s32 SlopCup_Weathers(void);
+void SlopCup_WeatherRoom(void);
+struct SlopRgb *SlopCup_SkyRoom(s32 kind, s32 corners);
+const struct SlopDaylight *SlopCup_DaylightOf(s32 kind);
+struct SlopRgb *SlopCup_LightOf(s32 kind); // of every corner of the track
+void SlopCup_SetCornerLight(s32 corner, struct SlopRgb c);
+void SlopCup_WeatherFor(struct Level *lev);
+void SlopCup_SetWeather(float at);
+float SlopCup_Rain(void);
+float SlopCup_Flash(void);
+
+// Drawing without the level drawer's help (SlopCupMirror.c).
+struct SlopSeen
+{
+	u32 xy;
+	s32 z;
+	b32 ok;
+};
+void SlopCup_LoadCamera(struct PushBuffer *pb);
+struct SlopSeen SlopCup_Project(struct SlopV3 fromEye);
+void SlopCup_BakeMirror(void);
 
 // Flags in game/SlopCup/SlopCup.c.
 void *SlopCup_Alloc(u32 bytes);

@@ -563,7 +563,7 @@ const char *SpecialNights_RayTracingName(void);
 // Slop Cup: our own tracks.
 #define SLOP_DONOR_LEVEL CRASH_COVE // the stock level it is loaded over
 #define SLOP_LEVEL_ID    70         // the first of ours, past the stock levels, for what is kept per level
-#define SLOP_COURSES     2          // how many there are
+#define SLOP_COURSES     3          // how many there are
 b32 SlopCup_Active(void);
 b32 SlopCup_IsLevel(s32 levelID);
 const char *SlopCup_Name(void);
@@ -587,6 +587,9 @@ s32 SlopCup_CastModelNumber(const struct Model *model);
 struct Model *SlopCup_CastModel(s32 number);
 b32 SlopCup_CastBlocks(const float *eye, const float *seen);
 float SlopCup_ShutterAt(void);
+float SlopCup_WeatherAt(void);
+void SlopCup_ReplayWeather(float at, float ms);
+void SlopCup_DrawExtras(struct GameTracker *gGT);
 void SlopCup_StageScenery(float open, float ms);
 b32 SlopCup_ShowIsOpen(void);
 b32 SlopCup_ShowOpen(struct GameTracker *gGT, s32 levelID, struct Model *kart, b32 wheels);
