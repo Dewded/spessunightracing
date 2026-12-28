@@ -307,8 +307,8 @@ SETTINGS, switches to night: moonlight and headlights. The last choice is rememb
 
 **SPESSU NIGHT** in the main menu runs a whole evening of cups when there are more of you than controllers.
 
-1. **WHO IS HERE:** tick everyone who is in the room. **NEW NAME** adds someone to the list for good. **SEATS** is how many
-   drive at once, **AI** how good the computer racers are, or NONE.
+1. **WHO IS HERE:** tick everyone who is in the room. **NEW NAME** adds someone to the list for good. **AI** is how good the
+   computer racers are, or NONE. Four drive at once, always: with fewer people the night doesn't start.
 2. **The draw:** the game picks who drives the first cup.
 3. **Who has which controller:** everyone chooses their own name with **left/right** and **Cross** on the controller they
    hold. Then come the character select and a normal cup.

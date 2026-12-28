@@ -15,11 +15,11 @@
 #define SN_EVENING_OPPONENTS 4  // easy, medium, hard, none
 #define SN_EVENING_NO_AI     3
 #define SN_EVENING_CUPS      4
+#define SN_EVENING_SEATS     4 // a Spessu Night is always the four of a split screen
 
 struct SpecialNightsEvening
 {
 	s64 id; // 0 while there is none
-	s32 seats;
 	s32 opponents;
 	s32 nextCup;
 	s32 round;
@@ -126,16 +126,14 @@ internal void SpecialNights_EveningLoad(sqlite3 *db)
 	         SN_EVENING_HOURS);
 	SpecialNights_DbExec(db, close, "close old nights");
 
-	stmt = SpecialNights_DbPrepare(
-	    db, "SELECT night, seats, opponents, next_cup, round, drawn_after FROM nights WHERE ended_at IS NULL ORDER BY night DESC LIMIT 1");
+	stmt = SpecialNights_DbPrepare(db, "SELECT night, opponents, next_cup, round, drawn_after FROM nights WHERE ended_at IS NULL ORDER BY night DESC LIMIT 1");
 	if ((stmt != NULL) && (sqlite3_step(stmt) == SQLITE_ROW))
 	{
 		e->id = sqlite3_column_int64(stmt, 0);
-		e->seats = sqlite3_column_int(stmt, 1);
-		e->opponents = sqlite3_column_int(stmt, 2) & (SN_EVENING_OPPONENTS - 1);
-		e->nextCup = sqlite3_column_int(stmt, 3) & (SN_EVENING_CUPS - 1);
-		e->round = sqlite3_column_int(stmt, 4);
-		e->drawnAfter = sqlite3_column_int(stmt, 5);
+		e->opponents = sqlite3_column_int(stmt, 1) & (SN_EVENING_OPPONENTS - 1);
+		e->nextCup = sqlite3_column_int(stmt, 2) & (SN_EVENING_CUPS - 1);
+		e->round = sqlite3_column_int(stmt, 3);
+		e->drawnAfter = sqlite3_column_int(stmt, 4);
 	}
 	sqlite3_finalize(stmt);
 	if (e->id == 0)
@@ -220,7 +218,7 @@ internal b32 SpecialNights_EveningSave(void)
 	ok = ok && (stmt != NULL);
 	if (ok)
 	{
-		sqlite3_bind_int(stmt, 1, e->seats);
+		sqlite3_bind_int(stmt, 1, SN_EVENING_SEATS);
 		sqlite3_bind_int(stmt, 2, e->opponents);
 		sqlite3_bind_int(stmt, 3, e->nextCup);
 		sqlite3_bind_int(stmt, 4, e->round);
@@ -320,7 +318,7 @@ internal b32 SpecialNights_EveningNeedsDraw(void)
 {
 	const struct SpecialNightsEvening *e = &s_snEvening;
 	const s32 here = SpecialNights_EveningPeople(e->present);
-	return (e->drawnAfter != e->cups) || (SpecialNights_EveningPeople(e->driving) != ((here < e->seats) ? here : e->seats));
+	return (e->drawnAfter != e->cups) || (SpecialNights_EveningPeople(e->driving) != ((here < SN_EVENING_SEATS) ? here : SN_EVENING_SEATS));
 }
 
 internal void SpecialNights_EveningDraw(void)
@@ -333,7 +331,7 @@ internal void SpecialNights_EveningDraw(void)
 
 	s_snEveningRandom ^= (u32)time(NULL) * 2654435761u ^ (u32)sdata->frameCounter * 40503u;
 	draw.present = e->present;
-	draw.seats = e->seats;
+	draw.seats = SN_EVENING_SEATS;
 	draw.last = e->last;
 	draw.played = e->played;
 	draw.random = s_snEveningRandom | 1;

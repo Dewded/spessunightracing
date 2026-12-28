@@ -49,7 +49,6 @@ enum SpecialNightRow
 enum SpecialNightWhoOption
 {
 	SN_WHO_NEW_NAME,
-	SN_WHO_SEATS,
 	SN_WHO_OPPONENTS,
 	SN_WHO_DONE,
 	SN_WHO_OPTIONS,
@@ -211,10 +210,11 @@ internal s32 SpecialNight_Pads(void)
 	return count;
 }
 
+// Four, or everybody while there are fewer: then nobody can go yet.
 internal s32 SpecialNight_Seats(void)
 {
 	const s32 here = SpecialNights_EveningPeople(s_snEvening.present);
-	return (here < s_snEvening.seats) ? here : s_snEvening.seats;
+	return (here < SN_EVENING_SEATS) ? here : SN_EVENING_SEATS;
 }
 
 // Draws who drives next, and lets the names roll.
@@ -224,7 +224,7 @@ internal void SpecialNight_Draw(void)
 	SpecialNights_EveningSave();
 	s_snNight.cameIn = s_snEvening.driving & ~s_snEvening.last;
 	s_snNight.wentOut = s_snEvening.last & s_snEvening.present & ~s_snEvening.driving;
-	s_snNight.rolling = SpecialNights_EveningPeople(s_snEvening.present) > s_snEvening.seats;
+	s_snNight.rolling = SpecialNights_EveningPeople(s_snEvening.present) > SN_EVENING_SEATS;
 	s_snNight.timer = 0;
 }
 
@@ -384,33 +384,26 @@ internal void SpecialNight_Then(void)
 internal void SpecialNight_NewNight(void)
 {
 	struct SpecialNightsEvening *e = &s_snEvening;
-	const s32 pads = SpecialNight_Pads();
 	sqlite3 *db = SpecialNights_DbOpen();
 
 	memset(e, 0, sizeof(*e));
-	e->seats = SN_NIGHT_PADS;
 	e->opponents = 1;
 	e->round = 1;
 	e->drawnAfter = -1;
 	if (db != NULL)
 	{
 		sqlite3_stmt *stmt =
-		    SpecialNights_DbPrepare(db, "SELECT n.seats, n.opponents, p.player FROM nights n JOIN night_players p ON p.night = n.night AND p.present = 1 "
+		    SpecialNights_DbPrepare(db, "SELECT n.opponents, p.player FROM nights n JOIN night_players p ON p.night = n.night AND p.present = 1 "
 		                                "WHERE n.night = (SELECT MAX(night) FROM nights)");
 		while ((stmt != NULL) && (sqlite3_step(stmt) == SQLITE_ROW))
 		{
-			const s32 player = SpecialNights_RosterIndex((const char *)sqlite3_column_text(stmt, 2));
-			e->seats = sqlite3_column_int(stmt, 0);
-			e->opponents = sqlite3_column_int(stmt, 1) & (SN_EVENING_OPPONENTS - 1);
+			const s32 player = SpecialNights_RosterIndex((const char *)sqlite3_column_text(stmt, 1));
+			e->opponents = sqlite3_column_int(stmt, 0) & (SN_EVENING_OPPONENTS - 1);
 			e->present |= (player >= 0) ? 1u << player : 0;
 		}
 		sqlite3_finalize(stmt);
 		e->nextCup = SpecialNights_EveningFirstCup(db);
 		sqlite3_close(db);
-	}
-	if ((e->seats > pads) || (e->seats < 1))
-	{
-		e->seats = (pads > 0) ? pads : 1;
 	}
 }
 
@@ -419,13 +412,13 @@ internal b32 SpecialNight_WhoDone(void)
 {
 	struct SpecialNightsEvening *e = &s_snEvening;
 
-	if (e->present == 0)
-	{
-		SpecialNight_Refuse("NOBODY IS HERE");
-		return false;
-	}
 	if (e->id == 0)
 	{
+		if (SpecialNight_Seats() < SN_EVENING_SEATS)
+		{
+			SpecialNight_Refuse("IT TAKES FOUR");
+			return false;
+		}
 		e->drawnAfter = -1;
 	}
 	else if (SpecialNights_EveningPeople(e->driving) != SpecialNight_Seats())
@@ -481,20 +474,10 @@ internal void SpecialNight_Who(u32 taps)
 			OtherFX_Play(1, 1);
 		}
 	}
-	else if (((option == SN_WHO_SEATS) || (option == SN_WHO_OPPONENTS)) && ((taps & (BTN_LEFT | BTN_RIGHT | BTN_CROSS_one)) != 0))
+	else if ((option == SN_WHO_OPPONENTS) && ((taps & (BTN_LEFT | BTN_RIGHT | BTN_CROSS_one)) != 0))
 	{
 		const s32 step = ((taps & BTN_LEFT) != 0) ? -1 : 1;
-		if (option == SN_WHO_SEATS)
-		{
-			const s32 pads = SpecialNight_Pads();
-			const s32 most = (pads > 0) ? pads : 1;
-			e->seats = (e->seats - 1 + step + most) % most + 1;
-			n->byHand = false;
-		}
-		else
-		{
-			e->opponents = (e->opponents + step + SN_EVENING_OPPONENTS) % SN_EVENING_OPPONENTS;
-		}
+		e->opponents = (e->opponents + step + SN_EVENING_OPPONENTS) % SN_EVENING_OPPONENTS;
 		OtherFX_Play(0, 1);
 	}
 	else if ((taps & BTN_LEFT) != 0)
@@ -551,24 +534,27 @@ internal void SpecialNight_Who(u32 taps)
 		SpecialNight_Text(s_specialNightsRosterDisplay[i], 24, y, here ? SpecialNight_NameColor(i) : GRAY);
 		SpecialNight_Text(drives ? "DRIVES" : here ? "HERE" : "-", 282, y, JUSTIFY_RIGHT | (drives ? TINY_GREEN : here ? WHITE : GRAY));
 	}
-	snprintf(text, sizeof(text), "SEATS: %d", (int)e->seats);
 	SpecialNight_Text("NEW NAME", 306, 40, WHITE);
-	SpecialNight_Text(text, 306, 54, WHITE);
 	snprintf(text, sizeof(text), "AI: %s", s_snOpponentNames[e->opponents]);
-	SpecialNight_Text(text, 306, 68, WHITE);
-	SpecialNight_Text(started ? "DONE" : "START", 306, 82, WHITE);
+	SpecialNight_Text(text, 306, 54, WHITE);
+	SpecialNight_Text(started ? "DONE" : "START", 306, 68, WHITE);
 
 	const s32 here = SpecialNights_EveningPeople(e->present);
 	const s32 drive = SpecialNight_Seats();
 	const s32 lineups = SpecialNights_DrawLineups(here, drive);
 	snprintf(text, sizeof(text), "%d HERE", (int)here);
 	SpecialNight_Text(text, 306, 116, PERIWINKLE);
-	snprintf(text, sizeof(text), "%d DRIVE", (int)drive);
-	SpecialNight_Text(text, 306, 128, PERIWINKLE);
-	snprintf(text, sizeof(text), "%d WAIT%s", (int)(here - drive), (here - drive == 1) ? "S" : "");
-	SpecialNight_Text(text, 306, 140, PERIWINKLE);
-	if (here > drive)
+	if (drive < SN_EVENING_SEATS)
 	{
+		snprintf(text, sizeof(text), "%d MORE NEEDED", (int)(SN_EVENING_SEATS - drive));
+		SpecialNight_Text(text, 306, 128, ORANGE);
+	}
+	else if (here > drive)
+	{
+		snprintf(text, sizeof(text), "%d DRIVE", (int)drive);
+		SpecialNight_Text(text, 306, 128, PERIWINKLE);
+		snprintf(text, sizeof(text), "%d WAIT%s", (int)(here - drive), (here - drive == 1) ? "S" : "");
+		SpecialNight_Text(text, 306, 140, PERIWINKLE);
 		snprintf(text, sizeof(text), "%d LINE-UPS", (int)lineups);
 		SpecialNight_Text(text, 306, 152, PERIWINKLE);
 	}
@@ -580,7 +566,7 @@ internal void SpecialNight_Who(u32 taps)
 	else
 	{
 		SpecialNight_Highlight(300, 40 + option * 14, 200);
-		SpecialNight_Footer(((option == SN_WHO_SEATS) || (option == SN_WHO_OPPONENTS)) ? "LEFT/RIGHT CHANGE  ^ BACK" : "* CHOOSE  ^ BACK");
+		SpecialNight_Footer((option == SN_WHO_OPPONENTS) ? "LEFT/RIGHT CHANGE  ^ BACK" : "* CHOOSE  ^ BACK");
 	}
 }
 
@@ -792,7 +778,11 @@ internal void SpecialNight_Hub(u32 taps)
 			{
 				SpecialNight_Refuse("NO CUP DRIVEN YET");
 			}
-			else if ((row == SN_HUB_DRAW) && (people <= e->seats))
+			else if ((row == SN_HUB_GO) && (drivers < SN_EVENING_SEATS))
+			{
+				SpecialNight_Refuse("IT TAKES FOUR");
+			}
+			else if ((row == SN_HUB_DRAW) && (people <= SN_EVENING_SEATS))
 			{
 				SpecialNight_Refuse("EVERYBODY DRIVES");
 			}
@@ -844,7 +834,7 @@ internal void SpecialNight_Hub(u32 taps)
 		}
 	}
 
-	if (people > e->seats)
+	if (people > SN_EVENING_SEATS)
 	{
 		snprintf(text, sizeof(text), "LINE-UP %d OF %d, ROUND %d", (int)(e->numPlayed + 1), (int)SpecialNights_DrawLineups(people, SpecialNight_Seats()),
 		         (int)e->round);
@@ -854,6 +844,11 @@ internal void SpecialNight_Hub(u32 taps)
 		snprintf(text, sizeof(text), "CUP %d TONIGHT", (int)(e->cups + 1));
 	}
 	SpecialNight_Title("SPESSU NIGHT", text);
+	if (drivers < SN_EVENING_SEATS)
+	{
+		snprintf(text, sizeof(text), "%d MORE NEEDED", (int)(SN_EVENING_SEATS - drivers));
+		SpecialNight_Text(text, 24, 64 + drivers * 11, ORANGE);
+	}
 
 	SpecialNight_Text("DRIVE NEXT", 24, 52, PERIWINKLE);
 	for (s32 i = 0; i < drivers; i++)
@@ -895,7 +890,7 @@ internal void SpecialNight_Hub(u32 taps)
 	{
 		const s32 y = 52 + row * 14;
 		const b32 off = ((e->cups == 0) && ((row == SN_HUB_DROVE) || (row == SN_HUB_SCORES) || (row == SN_HUB_HIGHLIGHTS))) ||
-		                ((row == SN_HUB_DRAW) && (people <= e->seats)) || n->rolling;
+		                ((row == SN_HUB_DRAW) && (people <= SN_EVENING_SEATS)) || ((row == SN_HUB_GO) && (drivers < SN_EVENING_SEATS)) || n->rolling;
 		if (labels[row] == NULL)
 		{
 			snprintf(text, sizeof(text), "%s", SpecialNight_CupLabel(e->nextCup));
@@ -969,7 +964,7 @@ internal void SpecialNight_LastKarts(s32 seats)
 internal void SpecialNight_ToCharacters(s32 seats)
 {
 	struct GameTracker *gGT = GAME_TRACKER;
-	const b32 ai = (s_snEvening.opponents != SN_EVENING_NO_AI) || (seats < 2);
+	const b32 ai = s_snEvening.opponents != SN_EVENING_NO_AI;
 
 	gGT->gameMode1 &= ~(BATTLE_MODE | ADVENTURE_MODE | TIME_TRIAL | ADVENTURE_ARENA | ARCADE_MODE | ADVENTURE_CUP);
 	gGT->gameMode2 &= ~(CUP_ANY_KIND);
@@ -977,7 +972,7 @@ internal void SpecialNight_ToCharacters(s32 seats)
 	if (ai)
 	{
 		gGT->gameMode1 |= ARCADE_MODE;
-		gGT->arcadeDifficulty = MM_CUP_DIFFICULTY_SPEED[(s_snEvening.opponents != SN_EVENING_NO_AI) ? s_snEvening.opponents : 0];
+		gGT->arcadeDifficulty = MM_CUP_DIFFICULTY_SPEED[s_snEvening.opponents];
 	}
 	gGT->numLaps = ((gGT->gameMode2 & CHEAT_ONELAP) != 0) ? MM_ONE_LAP_CHEAT_COUNT : MM_DEFAULT_LAP_COUNT;
 	gGT->numPlyrNextGame = (u8)seats;
@@ -1070,8 +1065,8 @@ internal void SpecialNight_Seat(void)
 	SpecialNight_Title("WHO HOLDS WHICH?", SpecialNight_CupLabel(e->nextCup));
 	for (s32 pad = 0; pad < seats; pad++)
 	{
-		const s32 x = (seats == 1) ? 138 : 18 + (pad & 1) * 240;
-		const s32 y = ((seats <= 2) ? 82 : 48) + (pad >> 1) * 72;
+		const s32 x = 18 + (pad & 1) * 240;
+		const s32 y = 48 + (pad >> 1) * 72;
 		const s32 middle = x + 118;
 		RECT card = {(s16)x, (s16)y, 236, 66};
 
