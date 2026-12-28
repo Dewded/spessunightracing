@@ -187,6 +187,9 @@ saved settings, for that start only.
 
 `--scale 1 --4x3` reproduces the original presentation.
 
+**F12** takes a screenshot at any time. The pictures go to `screenshots/` in the game's base folder, named after the time, the
+track and the number of players. The log notes where each player's camera was, which helps when reporting a glitch.
+
 ## SETTINGS in the main menu
 
 A panel over a live picture: a kart lapping Derek's Gullet, drawn the way a race draws it. A change shows, and costs

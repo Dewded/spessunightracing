@@ -14,6 +14,7 @@
 #include "platform/native_log.h"
 #include "platform/native_perf.h"
 #include "platform/native_renderer.h"
+#include "platform/native_screenshot.h"
 
 #include <assert.h>
 #include <string.h>
@@ -2565,6 +2566,7 @@ void NativeRenderer_PresentVRAMDisplay(void)
 void NativeRenderer_SwapWindow(void)
 {
 	NativeRtGl_EndFrame();
+	NativeScreenshot_BeforeSwap(s_presentViewport.x, s_presentViewport.y, s_presentViewport.w, s_presentViewport.h);
 	NativePerf_BeginScope(NATIVE_PERF_BUCKET_SWAP_WINDOW);
 	SDL_GL_SwapWindow(g_window);
 	NativePerf_EndScope(NATIVE_PERF_BUCKET_SWAP_WINDOW);

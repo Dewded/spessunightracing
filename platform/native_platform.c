@@ -13,6 +13,7 @@
 #include "platform/native_replay_scheduler.h"
 #include "platform/native_rt.h"
 #include "platform/native_savestate.h"
+#include "platform/native_screenshot.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -158,22 +159,6 @@ internal void Platform_UpdateHostAltKeyState(const s32 key, const s8 down)
 	}
 }
 
-#if defined(CTR_INTERNAL)
-internal void Platform_TakeScreenshot(void)
-{
-	u8 *pixels = (u8 *)malloc(g_windowWidth * g_windowHeight * 4);
-
-	glReadPixels(0, 0, g_windowWidth, g_windowHeight, GL_BGRA, GL_UNSIGNED_BYTE, pixels);
-
-	SDL_Surface *surface = SDL_CreateSurfaceFrom(g_windowWidth, g_windowHeight, SDL_PIXELFORMAT_BGRA8888, pixels, g_windowWidth * 4);
-
-	SDL_SaveBMP(surface, "SCREENSHOT.BMP");
-	SDL_DestroySurface(surface);
-
-	free(pixels);
-}
-#endif
-
 internal void Platform_HandleKey(int key, char down)
 {
 	if (down == 0)
@@ -234,10 +219,6 @@ internal void Platform_HandleKey(int key, char down)
 			Platform_LogWarn("[CTR Native] saving VRAM.TGA and logging the next frame's textured polygons\n");
 			NativeRenderer_SaveVRAM("VRAM.TGA", 0, 0, VRAM_WIDTH, VRAM_HEIGHT, 1);
 			NativeGpu_RequestPolyTrace();
-			break;
-		case SDL_SCANCODE_F12:
-			Platform_LogWarn("[CTR Native] Saving screenshot...\n");
-			Platform_TakeScreenshot();
 			break;
 		case SDL_SCANCODE_F3:
 			g_cfg_bilinearFiltering ^= 1;
@@ -305,6 +286,7 @@ void Platform_Shutdown(void)
 	NativePerf_Shutdown();
 	NativeReplayScheduler_Shutdown();
 #endif
+	NativeScreenshot_Finish();
 	Platform_InputShutdown();
 	NativeAudio_Shutdown();
 	NativeRenderer_Shutdown();
@@ -510,6 +492,15 @@ void Platform_PollHostEvents(void)
 				if ((down != 0) && (event.key.repeat == 0))
 				{
 					Platform_HandleFullscreenToggle();
+				}
+				break;
+			}
+
+			if (key == SDL_SCANCODE_F12)
+			{
+				if ((down != 0) && (event.key.repeat == 0))
+				{
+					NativeScreenshot_Request();
 				}
 				break;
 			}

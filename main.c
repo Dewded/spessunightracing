@@ -85,6 +85,7 @@
 #include "platform/native_replay_scheduler.c"
 #include "platform/native_renderer.c"
 #include "platform/native_rt_gl.c"
+#include "platform/native_screenshot.c"
 #include "platform/native_savestate.c"
 #include "platform/native_settings.c"
 #include "platform/native_state.c"

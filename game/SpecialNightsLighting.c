@@ -1186,6 +1186,10 @@ b32 SpecialNights_LightingFrame(struct GameTracker *gGT)
 		s_snLight.track = s_snLight.level;
 		SpecialNights_ApplyLooks();
 	}
+	if (sdata->Loading.stage == LOAD_IDLE)
+	{
+		SpecialNights_DrawScreenshotNote();
+	}
 	// Not over a pause menu: its backdrop has them already.
 	if (s_snLight.timings && (sdata->Loading.stage == LOAD_IDLE) && ((s_snLight.state == SN_LIGHT_OPEN) || ((gGT->gameMode1 & PAUSE_ALL) == 0)))
 	{

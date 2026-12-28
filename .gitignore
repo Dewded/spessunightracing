@@ -28,6 +28,9 @@
 # Replays of our races (made by the game; no game data in them, but they are ours).
 /replays/
 
+# Screenshots (F12).
+/screenshots/
+
 # play.bat: last race picked and game options.
 /play-settings.json
 
