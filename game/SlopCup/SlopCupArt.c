@@ -253,6 +253,11 @@ global_variable const u8 s_slopFont[][5] = {
 
 internal const u8 *Slop_Glyph(char c)
 {
+	local_persist const u8 ask[5] = {0x02, 0x01, 0x51, 0x09, 0x06};
+	if (c == '?')
+	{
+		return ask;
+	}
 	if ((c >= 'A') && (c <= 'Z'))
 	{
 		return s_slopFont[c - 'A'];
@@ -835,6 +840,27 @@ internal void Slop_PaintBlades(void)
 	}
 }
 
+internal void Slop_PaintFactory(enum SlopTexture texture);
+
+// A conveyor belt's rubber, with chevrons that point up the picture.
+internal void Slop_PaintBelt(s32 height, float moved, float steep)
+{
+	SLOP_PAINT(128, height)
+	{
+		SLOP_UV;
+		const float run = y + moved;
+		const float slat = fmodf(run, 16.0f);
+		const float arrow = fmodf(run + 40.0f + steep * 64.0f - fabsf(x - 64.0f) * steep, 64.0f);
+		const float grain = Slop_Cloud(u, v, 18, 18, 3, 321);
+		struct SlopRgb c = Slop_Scale(Slop_Rgb(0.26f, 0.24f, 0.29f), 0.72f + 0.6f * grain);
+		const float paint = ((arrow < 20.0f) && (fabsf(x - 64.0f) < 46.0f)) ? Slop_Step(0.30f, 0.44f, grain) : 0.0f;
+		c = Slop_Mix(c, Slop_Rgb(1.0f, 0.66f, 0.14f), paint * 0.92f);
+		c = Slop_Scale(c, (slat < 1.6f) ? 0.42f : ((slat < 3.4f) ? 1.2f : 1.0f));
+		c = ((x < 7.0f) || (x > 121.0f)) ? Slop_Scale(Slop_Rgb(0.50f, 0.48f, 0.50f), (slat < 8.0f) ? 0.7f : 1.1f) : c;
+		Slop_Put(ix, iy, c);
+	}
+}
+
 internal void Slop_PaintPicture(enum SlopTexture texture)
 {
 	const struct SlopRgb white = {0.98f, 0.95f, 0.82f};
@@ -1297,7 +1323,8 @@ internal void Slop_PaintPicture(enum SlopTexture texture)
 			c = Slop_Scale(c, 0.88f + 0.14f * sinf(u * 25.0f));
 			Slop_Put(ix, iy, c);
 		}
-		Slop_Letters("DEREK", 74.0f, 14.0f, 108.0f, 36.0f, Slop_Rgb(1.0f, 0.70f, 0.12f), Slop_Rgb(0.88f, 0.20f, 0.10f), Slop_Rgb(0.10f, 0.14f, 0.42f));
+		Slop_Letters(SlopCup_Course()->banner, 74.0f, 14.0f, 108.0f, 36.0f, Slop_Rgb(1.0f, 0.70f, 0.12f), Slop_Rgb(0.88f, 0.20f, 0.10f),
+		             Slop_Rgb(0.10f, 0.14f, 0.42f));
 		break;
 	case SLOP_TEX_SHUTTER:
 		SLOP_PAINT(128, 128)
@@ -1467,21 +1494,8 @@ internal void Slop_PaintPicture(enum SlopTexture texture)
 	case SLOP_TEX_BELT_1:
 	case SLOP_TEX_BELT_2:
 	case SLOP_TEX_BELT_3:
-		// Conveyor belt: chevrons running forward (up the texture).
-		SLOP_PAINT(128, 128)
-		{
-			SLOP_UV;
-			const float run = y + (float)(texture - SLOP_TEX_BELT_0) * 16.0f;
-			const float slat = fmodf(run, 16.0f);
-			const float arrow = fmodf(run + 72.0f - fabsf(x - 64.0f) * 0.5f, 64.0f);
-			const float grain = Slop_Cloud(u, v, 18, 18, 3, 321);
-			struct SlopRgb c = Slop_Scale(Slop_Rgb(0.26f, 0.24f, 0.29f), 0.72f + 0.6f * grain);
-			const float paint = ((arrow < 20.0f) && (fabsf(x - 64.0f) < 46.0f)) ? Slop_Step(0.30f, 0.44f, grain) : 0.0f;
-			c = Slop_Mix(c, Slop_Rgb(1.0f, 0.66f, 0.14f), paint * 0.92f);
-			c = Slop_Scale(c, (slat < 1.6f) ? 0.42f : ((slat < 3.4f) ? 1.2f : 1.0f));
-			c = ((x < 7.0f) || (x > 121.0f)) ? Slop_Scale(Slop_Rgb(0.50f, 0.48f, 0.50f), (slat < 8.0f) ? 0.7f : 1.1f) : c;
-			Slop_Put(ix, iy, c);
-		}
+		// Running forward (up the texture).
+		Slop_PaintBelt(128, (float)(texture - SLOP_TEX_BELT_0) * 16.0f, 0.5f);
 		break;
 	case SLOP_TEX_PAD_0:
 	case SLOP_TEX_PAD_1:
@@ -1568,7 +1582,8 @@ internal void Slop_PaintPicture(enum SlopTexture texture)
 			}
 		}
 		break;
-	case SLOP_TEX_COUNT:
+	default:
+		Slop_PaintFactory(texture);
 		break;
 	}
 }
@@ -1828,14 +1843,16 @@ internal void Slop_PaintJob(void *context, s32 index)
 	p->index[0] = malloc(texels + texels / 4 + texels / 16);
 	if ((p->px != NULL) && (p->small != NULL) && (p->index[0] != NULL))
 	{
-		const b32 sign = (texture >= SLOP_TEX_SIGN_FIRST) && (texture <= SLOP_TEX_SIGN_LAST);
+		const b32 sign =
+		    ((texture >= SLOP_TEX_SIGN_SLOP) && (texture <= SLOP_TEX_SIGN_ARROW)) || ((texture >= SLOP_TEX_SECRET) && (texture <= SLOP_TEX_SIGN_WAY));
 		const b32 cutOut = (texture == SLOP_TEX_LEAF) || (texture == SLOP_TEX_EYE) || (texture == SLOP_TEX_FOOTPRINT) || (texture == SLOP_TEX_PEEK) ||
-		                   (texture == SLOP_TEX_BANNER) || (texture == SLOP_TEX_SHADE) || (texture == SLOP_TEX_BLADES);
+		                   (texture == SLOP_TEX_BANNER) || (texture == SLOP_TEX_SHADE) || (texture == SLOP_TEX_BLADES) || (texture == SLOP_TEX_SPILL);
 		s_slopPicture = p;
 		p->index[1] = p->index[0] + texels;
 		p->index[2] = p->index[1] + texels / 4;
 		p->clampU = sign || cutOut || ((texture >= SLOP_TEX_SHORE_0) && (texture < SLOP_TEX_SHORE_0 + 8));
-		p->clampV = sign || cutOut || (texture == SLOP_TEX_SHOULDER) || (texture == SLOP_TEX_GRASS_LIP);
+		p->clampV =
+		    sign || cutOut || (texture == SLOP_TEX_SHOULDER) || (texture == SLOP_TEX_GRASS_LIP) || (texture == SLOP_TEX_GIRDER) || (texture == SLOP_TEX_RAIL);
 		Slop_PaintPicture(texture);
 		Slop_FilterPicture();
 		Slop_ReducePicture();
@@ -1940,16 +1957,18 @@ b32 SlopCup_PaintTextures(void)
 
 internal void Slop_WriteLayout(struct TextureLayout *layout, const struct SlopArtTexture *t, s32 mip, s32 nu, s32 nv, s32 tu, s32 tv)
 {
-	const b32 mirrored = nu < 0;
+	const b32 mirrored = nu < 0, turned = nv < 0;
 	nu = mirrored ? -nu : nu;
+	nv = turned ? -nv : nv;
 	const s32 w = SLOP_MAX(t->size[0] >> mip, 4) / nu;
 	const s32 h = SLOP_MAX(t->size[1] >> mip, 4) / nv;
 	const s32 u0 = t->u[mip] + tu * w;
-	const s32 v0 = t->v[mip] + tv * h;
+	const s32 top = t->v[mip] + tv * h, bottom = top + SLOP_MAX(h - 1, 0);
+	const s32 v0 = turned ? bottom : top;
 	const s32 far = u0 + SLOP_MAX(w - 1, 0);
 	const s32 u1 = mirrored ? u0 : far;
 	const s32 left = mirrored ? far : u0;
-	const s32 v1 = v0 + SLOP_MAX(h - 1, 0);
+	const s32 v1 = turned ? top : bottom;
 	layout->u0 = (u8)left;
 	layout->v0 = (u8)v0;
 	layout->u1 = (u8)u1;
@@ -1963,9 +1982,15 @@ internal void Slop_WriteLayout(struct TextureLayout *layout, const struct SlopAr
 	layout->tpage = (u16)((SLOP_PAGE_X(t->page[mip]) >> 6) | ((y & 256) >> 4) | (1 << 7) | NATIVE_TPAGE_BANK(y >> 9)); // 8 bits a texel
 }
 
+internal u32 Slop_WindowKey(s32 what, s32 nu, s32 nv, s32 tu, s32 tv)
+{
+	const u32 seen = ((nu < 0) ? 0x80000000u : 0u) | ((nv < 0) ? 0x40000000u : 0u);
+	return seen | ((u32)what << 16) | ((u32)((nu < 0) ? -nu : nu) << 12) | ((u32)((nv < 0) ? -nv : nv) << 8) | ((u32)tu << 4) | (u32)tv;
+}
+
 struct IconGroup4 *SlopCup_Texture(enum SlopTexture texture, s32 nu, s32 nv, s32 tu, s32 tv)
 {
-	const u32 key = ((nu < 0) ? 0x80000000u : 0u) | ((u32)texture << 16) | ((u32)((nu < 0) ? -nu : nu) << 12) | ((u32)nv << 8) | ((u32)tu << 4) | (u32)tv;
+	const u32 key = Slop_WindowKey((s32)texture, nu, nv, tu, tv);
 	for (s32 i = 0; i < s_slopArt.windowCount; i++)
 	{
 		if (s_slopArt.windows[i].key == key)
@@ -2001,12 +2026,9 @@ void *SlopCup_AnimatedTexture(enum SlopAnimation animation, s32 nu, s32 nv, s32 
 	{
 		u8 first, frames, skip;
 	} kinds[SLOP_ANIM_COUNT] = {
-	    {SLOP_TEX_SLOP_0, 8, 2},
-	    {SLOP_TEX_SHORE_0, 8, 2},
-	    {SLOP_TEX_BELT_0, 4, 0},
-	    {SLOP_TEX_PAD_0, 2, 2},
+	    {SLOP_TEX_SLOP_0, 8, 2}, {SLOP_TEX_SHORE_0, 8, 2}, {SLOP_TEX_BELT_0, 4, 0}, {SLOP_TEX_PAD_0, 2, 2}, {SLOP_TEX_LINE_0, 8, 1},
 	};
-	const u32 key = ((nu < 0) ? 0x80000000u : 0u) | ((u32)animation << 16) | ((u32)((nu < 0) ? -nu : nu) << 12) | ((u32)nv << 8) | ((u32)tu << 4) | (u32)tv;
+	const u32 key = Slop_WindowKey((s32)animation, nu, nv, tu, tv);
 	for (s32 i = 0; i < s_slopArt.animCount; i++)
 	{
 		if (s_slopArt.animKeys[i] == key)

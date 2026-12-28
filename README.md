@@ -233,7 +233,7 @@ An original track, built from scratch by code (`game/SlopCup/`): shape, textures
 made when it loads. Derek is a goose the size of a hill with a full set of human teeth. The lap goes through the slop
 factory, over the lake, in at his beak, down his throat, through his stomach and out at the back.
 
-- **Where:** the last row of the track list, in single races (Arcade and VS). It isn't in time trials, cups or battles.
+- **Where:** at the end of the track list, in single races (Arcade and VS). It isn't in time trials, cups or battles.
   Quick test: `--track "Derek's Gullet"`.
 - **Shortcuts:** the factory's back door (left, in the yard) opens for a moment each time Klonk hits the floor. The broken
   planks (right, before the bridge) need full speed or a hop. The tall grass (right, after the tail) is short but slow:
@@ -244,6 +244,22 @@ factory, over the lake, in at his beak, down his throat, through his stomach and
 - It borrows from your own disc at load time: Crash Cove's item crates, fruit, start banner, boost pad picture and
   music. No game data is in this repository. Without them it uses pictures of its own.
 - It has its own map and lighting settings. Best times on it are kept until the game is closed, and leave Crash Cove's alone.
+
+### The Slop Cup, track 2: Slop Factory
+
+A lap along one assembly line, high above a sea of slag. Something is being built, and every step of it stands by the
+road, in order. What comes out at the end is not told here. Made by code like track 1, and found next to it in the track
+list. Quick test: `--track "Slop Factory"`.
+
+- **The belts** carry you along. The first runs your way, the second against you, past the arrows that point at you; there
+  is plain floor on both sides of them.
+- **Presses and rams** work on what lies on the belts, on a steady beat. Each one draws back and trembles before it
+  strikes. Under a press you are flattened; beside the belt you are safe.
+- **Head office** fits heads. If the loose claw over the road catches you, you get one as well, and it goes off like a TNT:
+  hop to throw it off. Masks and shields keep it away.
+- **Stains** of glowing goop spin you out. You can hop over them.
+- **Side roads:** the span (left, after head office) saves time but has a gap that needs a hop at its edge. The catwalk
+  (right, before the second belt) goes round that belt; it is narrow, with a long drop beside it.
 
 ### Ray-traced lighting and the LIGHTING editor
 

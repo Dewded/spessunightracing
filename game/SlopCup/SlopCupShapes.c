@@ -15,12 +15,77 @@
 
 #define SLICE(x, y, z, wide, front, back, box, belly, spine) {x, y, z, wide, front, back, box, belly, spine}
 
+// Their face, from the neck up; the pose is where it sits.
+internal void Slop_GoslingHead(struct SlopSculpt *s)
+{
+	const struct SlopRgb olive = {1.00f, 0.78f, 0.34f}, yellow = {1.72f, 1.34f, 0.50f}, cream = {1.80f, 1.60f, 1.00f};
+	const struct SlopRgb orange = {1.34f, 0.62f, 0.14f}, deep = {0.84f, 0.30f, 0.09f}, lid = {0.72f, 0.52f, 0.20f}, rim = {0.40f, 0.24f, 0.10f};
+	const struct SlopV3 up = {0.0f, 1.0f, 0.0f};
+	const struct SlopSlice head[7] = {
+	    SLICE(0.0f, 20.0f, -39.0f, 5.0f, 6.0f, 4.0f, 1.0f, olive, olive),     SLICE(0.0f, 18.0f, -30.0f, 25.0f, 22.0f, 20.0f, 1.0f, yellow, olive),
+	    SLICE(0.0f, 16.0f, -8.0f, 38.0f, 30.0f, 33.0f, 0.95f, yellow, olive), SLICE(0.0f, 12.0f, 14.0f, 39.0f, 30.0f, 32.0f, 0.95f, cream, olive),
+	    SLICE(0.0f, 5.0f, 32.0f, 31.0f, 25.0f, 21.0f, 0.95f, cream, yellow),  SLICE(0.0f, 0.0f, 42.0f, 22.0f, 19.0f, 11.0f, 0.95f, yellow, yellow),
+	    SLICE(0.0f, -1.0f, 46.0f, 13.0f, 12.0f, 6.0f, 1.0f, yellow, yellow),
+	};
+	Slop_Brush(s, SLOP_TEX_FLUFF, 0.2f);
+	Slop_Body(s, head, 7, 10, true, true);
+	// Hair that has not been told what to do.
+	for (s32 k = -1; k <= 1; k++)
+	{
+		const float x = (float)k;
+		Slop_Brush(s, SLOP_FLAT, 0.5f);
+		Slop_Blade(s, Slop_V3(4.0f * x, 44.0f, -6.0f), Slop_V3(15.0f * x + 2.0f, 63.0f, -10.0f), Slop_V3(24.0f * x + 5.0f, 72.0f - 7.0f * fabsf(x), -27.0f),
+		           Slop_V3(5.5f, 0.0f, 3.0f), 3.0f, olive, yellow);
+	}
+	// The beak: a high bridge, a dip and a spoon at the end.
+	const struct SlopSlice upper[6] = {
+	    SLICE(0.0f, 6.0f, 36.0f, 23.0f, 5.0f, 17.0f, 0.9f, deep, orange), SLICE(0.0f, 3.0f, 50.0f, 21.0f, 4.0f, 12.0f, 0.9f, deep, orange),
+	    SLICE(0.0f, 1.0f, 64.0f, 21.0f, 3.0f, 7.0f, 0.9f, deep, orange),  SLICE(0.0f, 2.0f, 77.0f, 23.0f, 3.0f, 6.0f, 0.9f, deep, orange),
+	    SLICE(0.0f, 2.0f, 88.0f, 17.0f, 4.0f, 6.0f, 0.9f, deep, orange),  SLICE(0.0f, -1.0f, 93.0f, 7.0f, 4.0f, 4.0f, 1.0f, deep, deep),
+	};
+	const struct SlopSlice under[4] = {
+	    SLICE(0.0f, -24.0f, 34.0f, 19.0f, 6.0f, 3.0f, 0.9f, deep, orange), SLICE(0.0f, -26.0f, 56.0f, 19.0f, 6.0f, 3.0f, 0.9f, deep, orange),
+	    SLICE(0.0f, -24.0f, 73.0f, 18.0f, 5.0f, 3.0f, 0.9f, deep, orange), SLICE(0.0f, -22.0f, 82.0f, 9.0f, 3.0f, 3.0f, 1.0f, deep, orange)};
+	Slop_Brush(s, SLOP_FLAT, 0.3f);
+	s->lift = 28.0f;
+	Slop_Body(s, upper, 6, 8, false, true);
+	Slop_Brush(s, SLOP_FLAT, 0.3f);
+	Slop_Body(s, under, 4, 8, false, true);
+	for (s32 side = -1; side <= 1; side += 2)
+	{
+		const struct SlopRgb hole = {0.24f, 0.07f, 0.03f};
+		const float x = (float)side;
+		Slop_Brush(s, SLOP_FLAT, 0.0f);
+		s->lift = 34.0f;
+		Slop_Panel(s, Slop_V3(5.0f * x, 13.5f, 56.0f), Slop_V3(10.0f * x, 11.8f, 55.0f), Slop_V3(5.0f * x, 10.4f, 63.0f), Slop_V3(9.0f * x, 9.4f, 62.0f), up,
+		           hole, hole);
+	}
+	// The family teeth.
+	struct SlopCorner grin[2][7];
+	for (s32 i = 0; i < 7; i++)
+	{
+		const float t = (float)i / 6.0f * 2.0f - 1.0f, turn = t * 1.5707963f;
+		const float x = -sinf(turn) * 18.5f, z = 40.0f + 40.0f * powf(SLOP_MAX(cosf(turn), 0.0f), 0.55f);
+		const struct SlopRgb white = {1.42f, 1.38f, 1.30f};
+		grin[0][i] = Slop_Corner(Slop_V3(-x, 0.0f, z), white, (float)i / 6.0f, 0.02f);
+		grin[1][i] = Slop_Corner(Slop_V3(-x * 0.97f, -23.0f, z * 0.985f), white, (float)i / 6.0f, 0.98f);
+	}
+	Slop_Brush(s, SLOP_TEX_TEETH, 0.0f);
+	s->plain = true;
+	for (s32 i = 0; i < 6; i++)
+	{
+		Slop_Four(s, &grin[0][i], &grin[0][i + 1], &grin[1][i], &grin[1][i + 1], Slop_Sub(grin[0][i].p, Slop_V3(0.0f, 0.0f, 30.0f)), false);
+	}
+	Slop_Eye(s, Slop_Joint(s->pose, 16.5f, 27.0f, 25.0f, 10.0f, 8.0f, 0.0f), 18.5f, 0.42f, 0.46f, 0.30f, false, false, lid, rim);
+	Slop_Eye(s, Slop_Joint(s->pose, -16.5f, 27.0f, 25.0f, -10.0f, 8.0f, 0.0f), 18.5f, 0.42f, 0.46f, 0.30f, true, false, lid, rim);
+}
+
 // Derek's children take after him.
 internal void Slop_ShapeGosling(struct SlopSculpt *s, s32 frame)
 {
 	const float a = (float)frame / SLOP_WALK_FRAMES * 6.2831853f;
 	const struct SlopRgb olive = {1.00f, 0.78f, 0.34f}, yellow = {1.72f, 1.34f, 0.50f}, cream = {1.80f, 1.60f, 1.00f};
-	const struct SlopRgb orange = {1.34f, 0.62f, 0.14f}, deep = {0.84f, 0.30f, 0.09f}, lid = {0.72f, 0.52f, 0.20f}, rim = {0.40f, 0.24f, 0.10f};
+	const struct SlopRgb orange = {1.34f, 0.62f, 0.14f}, deep = {0.84f, 0.30f, 0.09f};
 	const struct SlopV3 up = {0.0f, 1.0f, 0.0f}, ahead = {0.0f, 0.0f, 1.0f};
 	Slop_Shade(s, 74.0f, 80.0f);
 
@@ -93,63 +158,7 @@ internal void Slop_ShapeGosling(struct SlopSculpt *s, s32 frame)
 
 	// The head stays level while the rest of it waddles.
 	s->pose = Slop_Joint(s->pose, sway, 158.0f, 34.0f, -4.0f * cosf(a), 3.0f * cosf(a * 2.0f), -roll * 0.75f);
-	const struct SlopSlice head[7] = {
-	    SLICE(0.0f, 20.0f, -39.0f, 5.0f, 6.0f, 4.0f, 1.0f, olive, olive),     SLICE(0.0f, 18.0f, -30.0f, 25.0f, 22.0f, 20.0f, 1.0f, yellow, olive),
-	    SLICE(0.0f, 16.0f, -8.0f, 38.0f, 30.0f, 33.0f, 0.95f, yellow, olive), SLICE(0.0f, 12.0f, 14.0f, 39.0f, 30.0f, 32.0f, 0.95f, cream, olive),
-	    SLICE(0.0f, 5.0f, 32.0f, 31.0f, 25.0f, 21.0f, 0.95f, cream, yellow),  SLICE(0.0f, 0.0f, 42.0f, 22.0f, 19.0f, 11.0f, 0.95f, yellow, yellow),
-	    SLICE(0.0f, -1.0f, 46.0f, 13.0f, 12.0f, 6.0f, 1.0f, yellow, yellow),
-	};
-	Slop_Brush(s, SLOP_TEX_FLUFF, 0.2f);
-	Slop_Body(s, head, 7, 10, true, true);
-	// Hair that has not been told what to do.
-	for (s32 k = -1; k <= 1; k++)
-	{
-		const float x = (float)k;
-		Slop_Brush(s, SLOP_FLAT, 0.5f);
-		Slop_Blade(s, Slop_V3(4.0f * x, 44.0f, -6.0f), Slop_V3(15.0f * x + 2.0f, 63.0f, -10.0f), Slop_V3(24.0f * x + 5.0f, 72.0f - 7.0f * fabsf(x), -27.0f),
-		           Slop_V3(5.5f, 0.0f, 3.0f), 3.0f, olive, yellow);
-	}
-	// The beak: a high bridge, a dip and a spoon at the end.
-	const struct SlopSlice upper[6] = {
-	    SLICE(0.0f, 6.0f, 36.0f, 23.0f, 5.0f, 17.0f, 0.9f, deep, orange), SLICE(0.0f, 3.0f, 50.0f, 21.0f, 4.0f, 12.0f, 0.9f, deep, orange),
-	    SLICE(0.0f, 1.0f, 64.0f, 21.0f, 3.0f, 7.0f, 0.9f, deep, orange),  SLICE(0.0f, 2.0f, 77.0f, 23.0f, 3.0f, 6.0f, 0.9f, deep, orange),
-	    SLICE(0.0f, 2.0f, 88.0f, 17.0f, 4.0f, 6.0f, 0.9f, deep, orange),  SLICE(0.0f, -1.0f, 93.0f, 7.0f, 4.0f, 4.0f, 1.0f, deep, deep),
-	};
-	const struct SlopSlice under[4] = {
-	    SLICE(0.0f, -24.0f, 34.0f, 19.0f, 6.0f, 3.0f, 0.9f, deep, orange), SLICE(0.0f, -26.0f, 56.0f, 19.0f, 6.0f, 3.0f, 0.9f, deep, orange),
-	    SLICE(0.0f, -24.0f, 73.0f, 18.0f, 5.0f, 3.0f, 0.9f, deep, orange), SLICE(0.0f, -22.0f, 82.0f, 9.0f, 3.0f, 3.0f, 1.0f, deep, orange)};
-	Slop_Brush(s, SLOP_FLAT, 0.3f);
-	s->lift = 28.0f;
-	Slop_Body(s, upper, 6, 8, false, true);
-	Slop_Brush(s, SLOP_FLAT, 0.3f);
-	Slop_Body(s, under, 4, 8, false, true);
-	for (s32 side = -1; side <= 1; side += 2)
-	{
-		const struct SlopRgb hole = {0.24f, 0.07f, 0.03f};
-		const float x = (float)side;
-		Slop_Brush(s, SLOP_FLAT, 0.0f);
-		s->lift = 34.0f;
-		Slop_Panel(s, Slop_V3(5.0f * x, 13.5f, 56.0f), Slop_V3(10.0f * x, 11.8f, 55.0f), Slop_V3(5.0f * x, 10.4f, 63.0f), Slop_V3(9.0f * x, 9.4f, 62.0f), up,
-		           hole, hole);
-	}
-	// The family teeth.
-	struct SlopCorner grin[2][7];
-	for (s32 i = 0; i < 7; i++)
-	{
-		const float t = (float)i / 6.0f * 2.0f - 1.0f, turn = t * 1.5707963f;
-		const float x = -sinf(turn) * 18.5f, z = 40.0f + 40.0f * powf(SLOP_MAX(cosf(turn), 0.0f), 0.55f);
-		const struct SlopRgb white = {1.42f, 1.38f, 1.30f};
-		grin[0][i] = Slop_Corner(Slop_V3(-x, 0.0f, z), white, (float)i / 6.0f, 0.02f);
-		grin[1][i] = Slop_Corner(Slop_V3(-x * 0.97f, -23.0f, z * 0.985f), white, (float)i / 6.0f, 0.98f);
-	}
-	Slop_Brush(s, SLOP_TEX_TEETH, 0.0f);
-	s->plain = true;
-	for (s32 i = 0; i < 6; i++)
-	{
-		Slop_Four(s, &grin[0][i], &grin[0][i + 1], &grin[1][i], &grin[1][i + 1], Slop_Sub(grin[0][i].p, Slop_V3(0.0f, 0.0f, 30.0f)), false);
-	}
-	Slop_Eye(s, Slop_Joint(s->pose, 16.5f, 27.0f, 25.0f, 10.0f, 8.0f, 0.0f), 18.5f, 0.42f, 0.46f, 0.30f, false, false, lid, rim);
-	Slop_Eye(s, Slop_Joint(s->pose, -16.5f, 27.0f, 25.0f, -10.0f, 8.0f, 0.0f), 18.5f, 0.42f, 0.46f, 0.30f, true, false, lid, rim);
+	Slop_GoslingHead(s);
 }
 
 // A bin that has been fed for years. From shut, with only his eyes looking out

@@ -20,7 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define SN_WORLD_THINGS    128
+#define SN_WORLD_THINGS    176 // as many as a race has (MainInit_JitPoolsNew)
 #define SN_WORLD_PARTICLES 128
 #define SN_WORLD_KARTS     8
 #define SN_TAPE_KEY_FRAMES 128

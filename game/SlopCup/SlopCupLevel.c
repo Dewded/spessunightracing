@@ -686,7 +686,8 @@ internal void Slop_BuildLane(s32 lane)
 		const s32 slope = (s32)floorf(atan2f(d.y, flat) * (4096.0f / 6.2831853f) + 0.5f) & 0xfff;
 		const s32 segment = SLOP_MIN((s32)row[f] / 2, t->mainSegments - 1);
 		const enum SlopSide walls = (enum SlopSide)r->row[SLOP_MIN(segment * 2 + 1, rows - 1)].to.left;
-		const b32 echo = (walls == SLOP_SIDE_CAVE) || (walls == SLOP_SIDE_GULLET) || (walls == SLOP_SIDE_STOMACH) || (walls == SLOP_SIDE_HALL);
+		const b32 echo =
+		    (walls == SLOP_SIDE_CAVE) || (walls == SLOP_SIDE_GULLET) || (walls == SLOP_SIDE_STOMACH) || (walls == SLOP_SIDE_HALL) || (walls == SLOP_SIDE_WORKS);
 		const b32 flying = air[SLOP_MIN((s32)row[f] + 1, rows - 1)];
 		const struct SlopRow *place = &r->row[SLOP_MIN(segment * 2 + 1, rows - 1)];
 		frame[f].pos.x = Slop_ToS16(out[f].x);
@@ -761,6 +762,36 @@ internal void Slop_SkyVertex(struct ShortVertex *v, float angle, float up, struc
 	v->Color.cd = 0x30;
 }
 
+// Far-off works: a long roof, and a tower with a chimney. Returns how many faces.
+internal s32 Slop_SkyWorks(struct SkyboxFace *face, struct ShortVertex *verts, s32 base, float middle, float width, float height, float haze, s32 seed)
+{
+	const struct SlopDaylight *light = SlopCup_Course()->light;
+	const struct SlopRgb air = Slop_SkyColor(0.0f, 0.0f);
+	const float roof = height * (0.34f + 0.25f * Slop_Hash(seed, 6, 96)), turned = (Slop_Hash(seed, 7, 97) < 0.5f) ? -1.0f : 1.0f;
+	s32 count = 0;
+	for (s32 half = 0; half < 2; half++)
+	{
+		local_persist const float wide[2][3] = {{1.0f, 1.0f, 0.93f}, {0.30f, 0.27f, 0.10f}};
+		const float up[2][3] = {{SLOP_HILL_FOOT, roof * 0.8f, roof}, {SLOP_HILL_FOOT, height * 0.62f, height}};
+		const float at = middle + ((half == 1) ? turned * width * (0.2f + 0.4f * Slop_Hash(seed, 8, 98)) : 0.0f);
+		for (s32 k = 0; k < 3; k++)
+		{
+			const float w = width * wide[half][k];
+			const struct SlopRgb own = Slop_Mix((half == 0) ? light->hillLit : light->hillDark, air, haze * 0.6f + ((k == 0) ? 0.45f : 0.0f));
+			Slop_SkyVertex(&verts[base + half * 6 + k * 2 + 0], at - w, up[half][k], own);
+			Slop_SkyVertex(&verts[base + half * 6 + k * 2 + 1], at + w, up[half][k], own);
+		}
+	}
+	for (s32 k = 0; k < 4; k++)
+	{
+		// The tower first: what comes first ends up in front.
+		const s32 a = base + ((k < 2) ? 6 : 0) + (k & 1) * 2, b = a + 2;
+		face[count++] = (struct SkyboxFace){(u16)(b * 12), (u16)((b + 1) * 12), (u16)(a * 12), 0};
+		face[count++] = (struct SkyboxFace){(u16)((b + 1) * 12), (u16)((a + 1) * 12), (u16)(a * 12), 0};
+	}
+	return count;
+}
+
 internal void Slop_BuildSky(void)
 {
 	local_persist const float ring[SLOP_SKY_ROWS] = {-0.75f, SLOP_SKY_EARTH, 0.0f, 0.12f, 0.25f, 0.40f, 0.58f, 0.80f, 1.0f};
@@ -797,6 +828,11 @@ internal void Slop_BuildSky(void)
 			const float height = light->hills * (far ? 0.035f + 0.03f * Slop_Hash(seed, 3, 93) : 0.05f + 0.085f * Slop_Hash(seed, 3, 93));
 			const float haze = far ? 0.55f : 0.0f, crest = (Slop_Hash(seed, 4, 94) - 0.5f) * 0.5f;
 			const b32 sunRight = sinf(light->azimuth * 0.0174533f - middle) > 0.0f;
+			if (light->works)
+			{
+				count += Slop_SkyWorks(&face[count], verts, domeVerts + seed * 12, middle, width * 0.72f, height * 1.25f, haze, seed);
+				continue;
+			}
 			// Two faces, one of them in the light; scree up to a shoulder, then cliff.
 			for (s32 half = 0; half < 2; half++)
 			{

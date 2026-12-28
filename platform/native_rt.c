@@ -570,7 +570,8 @@ int NativeRt_NightTint(const void *prim, int additive, float *outScale)
 
 internal int NativeRt_LevelIsStudio(s32 levelId);
 
-#define NATIVE_RT_LEVEL_DEREK 70 // SLOP_LEVEL_ID
+#define NATIVE_RT_LEVEL_DEREK   70 // SLOP_LEVEL_ID
+#define NATIVE_RT_LEVEL_FACTORY 71
 
 void NativeRt_DefaultLook(s32 levelId, int night, struct NativeRtLook *out)
 {
@@ -599,6 +600,12 @@ void NativeRt_DefaultLook(s32 levelId, int night, struct NativeRtLook *out)
 		out->elevation = NativeRt_EnvFloat("CTR_RT_SUN_ELEVATION", 47.0f);
 		out->sun = 0.62f;
 		out->sky *= 0.95f;
+	}
+	if ((levelId == NATIVE_RT_LEVEL_FACTORY) && !night)
+	{
+		// Under smoke. The lamps, the slag and what is on the belt do it.
+		out->elevation = NativeRt_EnvFloat("CTR_RT_SUN_ELEVATION", 62.0f);
+		out->sun = 0.3f;
 	}
 }
 
@@ -1059,6 +1066,7 @@ int NativeRt_LevelHasSun(s32 levelId)
 	case 8:  // Sewer Speedway
 	case 9:  // Mystery Caves
 	case 11: // N. Gin Labs
+	case 71: // the Slop Factory
 		return 0;
 	default:
 		return 1;

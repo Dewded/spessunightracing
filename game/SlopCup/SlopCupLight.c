@@ -316,7 +316,9 @@ internal void Slop_BakeJob(void *context, s32 batch)
 		light = Slop_Rgb(light.r * tint.r, light.g * tint.g, light.b * tint.b);
 		if ((kind & SLOP_VERT_GLOW) != 0)
 		{
-			light = Slop_Rgb(SLOP_MAX(light.r, 1.05f), SLOP_MAX(light.g, 1.05f), SLOP_MAX(light.b, 1.05f));
+			// Some of it shines more than the rest.
+			const float own = (tint.r > 1.2f) ? tint.r : 1.05f;
+			light = Slop_Rgb(SLOP_MAX(light.r, own), SLOP_MAX(light.g, own), SLOP_MAX(light.b, own));
 		}
 		t->light[i] = light;
 		t->sunShare[i] = share;

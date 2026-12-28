@@ -334,7 +334,12 @@ void MainInit_JitPoolsNew(struct GameTracker *gGT)
 	MEMPACK_PushState();
 
 	JitPool_Init(&gGT->JitPools.thread, (renderBucketSize * 3) >> 7, sizeof(struct Thread), rdata.s_ThreadPool);
-	JitPool_Init(&gGT->JitPools.instance, renderBucketSize >> 5, sizeof(struct Instance) + (sizeof(struct InstDrawPerPlayer) * gGT->numPlyrCurrGame),
+	int numInstance = renderBucketSize >> 5;
+#ifdef CTR_NATIVE
+	// Races get more: eight karts' weapons on top of what lives beside our own tracks.
+	numInstance += ((gameMode & (ADVENTURE_ARENA | MAIN_MENU)) == 0) ? 48 : 0;
+#endif
+	JitPool_Init(&gGT->JitPools.instance, numInstance, sizeof(struct Instance) + (sizeof(struct InstDrawPerPlayer) * gGT->numPlyrCurrGame),
 	             rdata.s_InstancePool);
 	JitPool_Init(&gGT->JitPools.smallStack, (poolScale * 0x19) >> 10, THREAD_SMALL_STACK_SIZE, rdata.s_SmallStackPool);
 	JitPool_Init(&gGT->JitPools.mediumStack, poolScale >> 7, THREAD_MEDIUM_STACK_SIZE, rdata.s_MediumStackPool);

@@ -93,9 +93,35 @@ enum SlopTexture
 	SLOP_TEX_SHORE_0, // and the next seven
 	SLOP_TEX_DEREK_END = SLOP_TEX_SHORE_0 + 8,
 
-	SLOP_TEX_COUNT = SLOP_TEX_DEREK_END,
-	SLOP_TEX_SIGN_FIRST = SLOP_TEX_SIGN_SLOP,
-	SLOP_TEX_SIGN_LAST = SLOP_TEX_SIGN_ARROW,
+	// Slop Factory (SlopCupFactoryArt.c).
+	SLOP_TEX_DECK_A = SLOP_TEX_DEREK_END,
+	SLOP_TEX_DECK_B,
+	SLOP_TEX_PANEL_A,
+	SLOP_TEX_PANEL_B,
+	SLOP_TEX_PANEL_C, // with something to read
+	SLOP_TEX_PIPES,
+	SLOP_TEX_MOLTEN,
+	SLOP_TEX_HOT,
+	SLOP_TEX_SPILL,
+	SLOP_TEX_HAZARD,
+	SLOP_TEX_RAIL,
+	SLOP_TEX_GIRDER,
+	SLOP_TEX_CURTAIN,
+	SLOP_TEX_GOLD,
+	SLOP_TEX_SECRET,
+	SLOP_TEX_SIGN_WORKS,
+	SLOP_TEX_SIGN_HEADS,
+	SLOP_TEX_SIGN_MIND,
+	SLOP_TEX_SIGN_WRONG,
+	SLOP_TEX_SIGN_SECRET,
+	SLOP_TEX_SIGN_DAYS,
+	SLOP_TEX_SIGN_SHIP,
+	SLOP_TEX_SIGN_PRIZE,
+	SLOP_TEX_SIGN_WAY,
+	SLOP_TEX_LINE_0, // and the next seven
+	SLOP_TEX_FACTORY_END = SLOP_TEX_LINE_0 + 8,
+
+	SLOP_TEX_COUNT = SLOP_TEX_FACTORY_END,
 };
 
 enum SlopAnimation
@@ -104,6 +130,7 @@ enum SlopAnimation
 	SLOP_ANIM_SHORE, // where it ends, on its left
 	SLOP_ANIM_BELT,
 	SLOP_ANIM_PAD,
+	SLOP_ANIM_LINE, // a slower belt, as fast as what lies on it
 	SLOP_ANIM_COUNT,
 };
 
@@ -122,6 +149,9 @@ enum SlopSide
 	SLOP_SIDE_GULLET,
 	SLOP_SIDE_STOMACH,
 	SLOP_SIDE_OPEN,
+	SLOP_SIDE_GANTRY, // a rail, and a long way down
+	SLOP_SIDE_PLANT,  // machines
+	SLOP_SIDE_WORKS,  // the same with a roof
 	SLOP_SIDE_COUNT,
 };
 
@@ -135,6 +165,7 @@ enum SlopRoad
 	SLOP_ROAD_PLANK,
 	SLOP_ROAD_CAVE,
 	SLOP_ROAD_MEADOW,
+	SLOP_ROAD_DECK, // steel plates
 };
 
 struct SlopRowLook
@@ -143,8 +174,8 @@ struct SlopRowLook
 };
 
 // The track while it is built, and what the race needs from it afterwards.
-#define SLOP_MAX_VERTS    30000
-#define SLOP_MAX_BLOCKS   5000
+#define SLOP_MAX_VERTS    44000
+#define SLOP_MAX_BLOCKS   7000
 #define SLOP_MAX_TUFTS    96
 #define SLOP_MAX_ROWS     520
 #define SLOP_MAX_RIBBONS  4
@@ -247,6 +278,7 @@ struct SlopItemPlan
 struct SlopActor
 {
 	u8 role;
+	u8 job; // what it does, where its role does not tell
 	u8 state;
 	b32 aloft;        // off somewhere else
 	b32 landmark;     // seen from anywhere
@@ -291,6 +323,7 @@ struct SlopDaylight
 	float clouds;
 	struct SlopRgb hillLit, hillDark;
 	float hills;                             // how high they are; 0 for none
+	b32 works;                               // towers and chimneys instead
 	struct SlopRgb top, middle, low, ground; // in split screens, which get no dome
 };
 
@@ -301,6 +334,7 @@ struct SlopRow;
 struct SlopCourse
 {
 	const char *name;
+	const char *banner; // over the start line, when the disc's own is not there
 
 	const struct SlopPlace *place;
 	s32 places;
@@ -312,9 +346,10 @@ struct SlopCourse
 	s32 looks;
 	const struct SlopBranchPlan *branch;
 	s32 branches;
-	float poolFrom, poolTo;                                 // a stretch with a stream of slop down it, or 0 and 0
-	b32 shutter;                                            // the first side road has a door
-	s32 (*beltAt)(float node);                              // a conveyor belt there runs with the karts (1) or against them (-1)
+	float poolFrom, poolTo;    // a stretch with a stream of slop down it, or 0 and 0
+	b32 shutter;               // the first side road has a door
+	s32 (*beltAt)(float node); // a conveyor belt there runs with the karts (1) or against them (-1)
+	enum SlopAnimation belt;
 	float (*laneSide)(const struct SlopRow *row, s32 lane); // where the computer's three lines run
 	void (*scenery)(void);
 	const struct SlopDaylight *light;
@@ -364,6 +399,7 @@ struct SlopRow
 	// What it looks like: part of the way from one look to another.
 	struct SlopRowLook from, to;
 	float change;
+	float since;               // how far back that was, where it changed at once
 	const struct SlopPit *pit; // no road here
 	float floorY;              // the bottom of it
 	b32 upright;               // middle of a piece that stands up straight
@@ -513,7 +549,7 @@ s32 SlopCup_Requested(void);
 b32 SlopCup_OwnsSpan(u32 ptr, u32 size);
 
 // Textures (SlopCupArt.c). Layouts are one face's window on a texture: tile
-// (tu, tv) of nu x nv, seen in a mirror when nu is negative.
+// (tu, tv) of nu x nv, seen in a mirror when nu is negative, upside down when nv is.
 b32 SlopCup_PaintTextures(void);
 void SlopCup_ForgetTextures(void);
 struct IconGroup4 *SlopCup_Texture(enum SlopTexture texture, s32 nu, s32 nv, s32 tu, s32 tv);

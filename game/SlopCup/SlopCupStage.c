@@ -108,16 +108,17 @@ internal b32 Slop_KartTouches(s32 i, struct SlopV3 middle, float radius, float b
 	return along * along + across * across < radius * radius;
 }
 
-// Hurts a driver once for each time they touch it. True when it was the first contact.
-internal b32 Slop_Bump(struct SlopActor *a, s32 driver, b32 touching, s32 damage)
+// Hurts a driver once for each time they touch something; now has those that do. True
+// when it was the first contact.
+internal b32 Slop_Slip(u32 *now, s32 driver, b32 touching, s32 damage)
 {
 	if (s_slopStage.quiet)
 	{
 		return false;
 	}
 	const u32 bit = 1u << driver;
-	const b32 fresh = touching && ((a->hitNow & bit) == 0);
-	a->hitNow = touching ? (a->hitNow | bit) : (a->hitNow & ~bit);
+	const b32 fresh = touching && ((*now & bit) == 0);
+	*now = touching ? (*now | bit) : (*now & ~bit);
 	if (fresh)
 	{
 		struct Driver *d = GAME_TRACKER->drivers[driver];
@@ -129,6 +130,11 @@ internal b32 Slop_Bump(struct SlopActor *a, s32 driver, b32 touching, s32 damage
 		}
 	}
 	return fresh;
+}
+
+internal b32 Slop_Bump(struct SlopActor *a, s32 driver, b32 touching, s32 damage)
+{
+	return Slop_Slip(&a->hitNow, driver, touching, damage);
 }
 
 internal void Slop_Sound(s32 sound, struct Instance *inst)
