@@ -31,10 +31,8 @@ static void MainInit_InitVisMemBspListNodes(struct VisMem *visMem, struct mesh_i
 // Special Nights: 2P-4P can run on a 1P track file, whose per-player visibility
 // lists may be missing (NULL) or shared with player 1 for players 2-4. Give
 // every such player its own host buffer, sized from the level.
-internal void MainInit_EnsureVisList(int **lists, int player, s32 bits, int **spare, u32 *spareBytes)
+internal void MainInit_EnsureVisList(int **lists, int player, u32 bytes, int **spare, u32 *spareBytes)
 {
-	const u32 bytes = (u32)(((bits + 0x1f) >> 5) << 2);
-
 	if ((lists[player] != NULL) && (lists[player] != lists[0]))
 	{
 		return;
@@ -52,10 +50,16 @@ internal void MainInit_EnsureVisList(int **lists, int player, s32 bits, int **sp
 	}
 }
 
+// One bit for each of count things, in whole words.
+internal u32 MainInit_VisBytes(s32 count)
+{
+	return (u32)(((count + 0x1f) >> 5) << 2);
+}
+
 internal void MainInit_EnsurePlayerVisMem(struct GameTracker *gGT, struct VisMem *visMem)
 {
-	static int *s_spare[4][4];
-	static u32 s_spareBytes[4][4];
+	static int *s_spare[4][5];
+	static u32 s_spareBytes[4][5];
 	struct Level *level = gGT->level1;
 	struct mesh_info *mesh = level->ptr_mesh_info;
 
@@ -65,10 +69,14 @@ internal void MainInit_EnsurePlayerVisMem(struct GameTracker *gGT, struct VisMem
 	}
 	for (int i = 1; i < gGT->numPlyrCurrGame; i++)
 	{
-		MainInit_EnsureVisList(visMem->visLeafList, i, mesh->numBspNodes, &s_spare[i][0], &s_spareBytes[i][0]);
-		MainInit_EnsureVisList(visMem->visFaceList, i, mesh->numQuadBlock, &s_spare[i][1], &s_spareBytes[i][1]);
-		MainInit_EnsureVisList(visMem->visOVertList, i, level->numWaterVertices, &s_spare[i][2], &s_spareBytes[i][2]);
-		MainInit_EnsureVisList(visMem->visSCVertList, i, level->numSCVert, &s_spare[i][3], &s_spareBytes[i][3]);
+		MainInit_EnsureVisList(visMem->visLeafList, i, MainInit_VisBytes(mesh->numBspNodes), &s_spare[i][0], &s_spareBytes[i][0]);
+		MainInit_EnsureVisList(visMem->visFaceList, i, MainInit_VisBytes(mesh->numQuadBlock), &s_spare[i][1], &s_spareBytes[i][1]);
+		MainInit_EnsureVisList(visMem->visOVertList, i, MainInit_VisBytes(level->numWaterVertices), &s_spare[i][2], &s_spareBytes[i][2]);
+		MainInit_EnsureVisList(visMem->visSCVertList, i, MainInit_VisBytes(level->numSCVert), &s_spare[i][3], &s_spareBytes[i][3]);
+		// The pieces of the track each view draws are chained up here. Without a list
+		// of its own a view writes to nowhere, and with player 1's it breaks that chain.
+		MainInit_EnsureVisList((int **)visMem->bspList, i, (u32)mesh->numBspNodes * sizeof(struct VisMemBspListNode), &s_spare[i][4],
+		                       &s_spareBytes[i][4]);
 	}
 }
 #endif
