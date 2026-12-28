@@ -377,6 +377,13 @@ int LOAD_TenStages(struct GameTracker *unusedGameTracker, int loadingStage, stru
 			}
 			case MAIN_MENU_TITLE:
 			{
+#if defined(CTR_NATIVE)
+				// Special Nights: highlights after a cup, and the night goes on.
+				if (MM_SpecialNight_Returning())
+				{
+					break;
+				}
+#endif
 				MM_JumpTo_Title_FirstTime();
 				break;
 			}

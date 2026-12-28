@@ -709,6 +709,9 @@ void RB_Warpball_ThTick(struct Thread *t)
 			b16 hadTargetPathFlag = tw->flags & TRACKER_FLAG_WARPBALL_TARGET_PATH;
 			TrackerWeaponFlags flagsBeforeHit;
 
+#if defined(CTR_NATIVE)
+			SpecialNights_HitWith(SN_HIT_ORB, NULL);
+#endif
 			RB_Hazard_HurtDriver(hitDriver, 2, tw->driverParent, 0);
 			hitDriver->damageColorTimer = 0x1e;
 

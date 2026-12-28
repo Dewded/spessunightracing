@@ -162,7 +162,8 @@ void SpecialNights_CycleProfile(s32 playerIndex, u32 buttonTaps)
 	s32 step;
 	s32 profile;
 
-	if ((playerIndex < 0) || (playerIndex >= SPECIAL_NIGHTS_PLAYER_COUNT) || ((buttonTaps & (BTN_L2 | BTN_R2)) == 0))
+	// In a Spessu Night everyone has said who they are already.
+	if ((playerIndex < 0) || (playerIndex >= SPECIAL_NIGHTS_PLAYER_COUNT) || ((buttonTaps & (BTN_L2 | BTN_R2)) == 0) || SpecialNights_EveningCup())
 	{
 		return;
 	}
@@ -275,8 +276,18 @@ internal b32 SpecialNights_InStatsCup(struct GameTracker *gGT)
 	return ((gGT->gameMode2 & CUP_ANY_KIND) != 0) && ((gGT->gameMode1 & (ADVENTURE_MODE | BATTLE_MODE | TIME_TRIAL)) == 0);
 }
 
+// SpecialNightsHits.c
+internal void SpecialNights_ResetHits(void);
+internal void SpecialNights_HitsFrame(void);
+internal void SpecialNights_SampleDetails(struct GameTracker *gGT, s32 driverIndex, s32 now);
+internal b32 SpecialNights_DbInsertHits(sqlite3 *db, struct GameTracker *gGT, s64 raceID, s32 numDrivers);
+// SpecialNightsEvening.c
+internal b32 SpecialNights_DbInsertNightCup(sqlite3 *db);
+internal void SpecialNights_CupIsOver(struct GameTracker *gGT, b32 recorded);
+
 internal void SpecialNights_ResetRaceStats(void)
 {
+	SpecialNights_ResetHits();
 	memset(s_specialNightsDriverStats, 0, sizeof(s_specialNightsDriverStats));
 	for (s32 i = 0; i < SPECIAL_NIGHTS_STATS_DRIVERS; i++)
 	{
@@ -305,6 +316,7 @@ void SpecialNights_StatsFrame(struct GameTracker *gGT)
 		return;
 	}
 
+	SpecialNights_HitsFrame();
 	for (s32 driverIndex = 0; driverIndex < SPECIAL_NIGHTS_STATS_DRIVERS; driverIndex++)
 	{
 		struct Driver *d = gGT->drivers[driverIndex];
@@ -338,6 +350,7 @@ void SpecialNights_StatsFrame(struct GameTracker *gGT)
 			continue;
 		}
 
+		SpecialNights_SampleDetails(gGT, driverIndex, now);
 		speed = d->speedApprox;
 		if (speed < 0)
 		{
@@ -505,7 +518,7 @@ internal b32 SpecialNights_DbInsertCupRun(sqlite3 *db, struct GameTracker *gGT, 
 
 	sqlite3_finalize(player);
 	sqlite3_finalize(cup);
-	return ok;
+	return ok && SpecialNights_DbInsertNightCup(db);
 }
 
 // Commits on success, rolls back otherwise, and closes the database.
@@ -652,6 +665,7 @@ void SpecialNights_StatsRecordRace(struct GameTracker *gGT, const int *pointsPer
 
 	sqlite3_finalize(race);
 	sqlite3_finalize(result);
+	ok = ok && SpecialNights_DbInsertHits(db, gGT, raceID, numDrivers);
 	SpecialNights_DbFinish(db, ok, "race");
 }
 
@@ -666,9 +680,11 @@ void SpecialNights_StatsRecordCupEnd(struct GameTracker *gGT)
 
 	if (!SpecialNights_InStatsCup(gGT) || !s_specialNightsCupRecording)
 	{
+		SpecialNights_CupIsOver(gGT, false);
 		return;
 	}
 	s_specialNightsCupRecording = false;
+	SpecialNights_CupIsOver(gGT, true);
 
 	if (numDrivers > SPECIAL_NIGHTS_STATS_DRIVERS)
 	{

@@ -31,7 +31,7 @@ class FakeGame:
             (run,),
         )
 
-    def race(self, run, track_index, level_id, track_name, order):
+    def race(self, run, track_index, level_id, track_name, order, cup_points=(0, 0, 0, 0)):
         self._cup_run(run)
         self.db.execute("DELETE FROM races WHERE cup_run = ? AND track_index = ?", (run, track_index))
         race_id = self.db.execute(
@@ -42,7 +42,7 @@ class FakeGame:
             self.db.execute(
                 "INSERT INTO race_results (race_id, slot, human, player, character, character_id, engine, place, points, cup_points, "
                 "finished, race_time_ms, best_lap_ms, turbo_ms, avg_speed, top_speed, turbos) "
-                "VALUES (?, ?, ?, ?, ?, ?, 'BALANCED', ?, ?, 0, 1, ?, ?, ?, ?, ?, 10)",
+                "VALUES (?, ?, ?, ?, ?, ?, 'BALANCED', ?, ?, ?, 1, ?, ?, ?, ?, ?, 10)",
                 (
                     race_id,
                     slot,
@@ -52,6 +52,7 @@ class FakeGame:
                     slot,
                     place,
                     POINTS[place - 1],
+                    cup_points[place - 1],
                     120000 + place * 1000,
                     38000 + place * 500,
                     9000 - place * 100,
@@ -59,6 +60,20 @@ class FakeGame:
                     12000 - place * 10,
                 ),
             )
+        self.db.commit()
+        return race_id
+
+    def hit(self, race_id, attacker, victim, weapon, hits):
+        self.db.execute("INSERT INTO race_hits VALUES (?, ?, ?, ?, ?)", (race_id, attacker, victim, weapon, hits))
+        self.db.commit()
+
+    def night(self, night, runs):
+        self.db.execute(
+            "INSERT INTO nights (night, seats, opponents, next_cup, round, drawn_after, updated_at, started_at) "
+            "VALUES (?, 2, 1, 0, 1, 0, '2026-11-02T23:00:00', '2026-11-02T19:00:00')",
+            (night,),
+        )
+        self.db.executemany("INSERT INTO night_cups (cup_run, night, round) VALUES (?, ?, 1)", [(run, night) for run in runs])
         self.db.commit()
 
     def cup_end(self, run, standings):
@@ -87,7 +102,7 @@ class SpecialNightsStatsTest(unittest.TestCase):
     def test_schema_can_be_rerun(self):
         # The game runs the schema on every open.
         self.game.db.executescript(stats.SCHEMA_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(self.game.db.execute("PRAGMA user_version").fetchone()[0], 3)
+        self.assertEqual(self.game.db.execute("PRAGMA user_version").fetchone()[0], 4)
 
     def test_only_completed_cups_count(self):
         g = self.game
@@ -158,7 +173,7 @@ class SpecialNightsStatsTest(unittest.TestCase):
         )
         db = stats.open_database(self.path)
         self.assertEqual(db.execute("SELECT total_points FROM player_cup_summary WHERE player = 'Zamiza'").fetchone()[0], 10)
-        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)
+        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 4)
         db.close()
 
     def test_repeated_race_replaces_earlier(self):
@@ -168,6 +183,77 @@ class SpecialNightsStatsTest(unittest.TestCase):
         self.assertEqual(db.execute("SELECT COUNT(*) FROM races").fetchone()[0], 1)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM race_results").fetchone()[0], 4)  # old results cascaded away
         self.assertEqual(db.execute("SELECT player FROM race_results WHERE place = 1").fetchone()[0], "Fröttis")
+
+    def test_cup_lost_to_a_tie_comes_back(self):
+        # Fröttis and Zamiza share the most points; Fröttis was ahead in the last race. The AI racers tie as well: lower slot first.
+        g = self.game
+        for track in range(3):
+            g.race("run-1", track, track, "T", [ZAMIZA, FROTTIS, AI_A, AI_B])
+        self.assertEqual(stats.open_database(self.path).execute("SELECT COUNT(*) FROM cup_results").fetchone()[0], 0)  # not over yet
+        g.race("run-1", 3, 3, "T", [FROTTIS, ZAMIZA, AI_B, AI_A], cup_points=(20, 20, 9, 9))
+        db = stats.open_database(self.path)
+        self.assertEqual(
+            db.execute("SELECT slot, player, final_place, points FROM cup_results ORDER BY final_place").fetchall(),
+            [(1, "Fröttis", 1, 20), (0, "Zamiza", 2, 20), (2, None, 3, 9), (3, None, 4, 9)],
+        )
+        self.assertEqual(db.execute("SELECT completed, ended_at FROM cup_runs").fetchall(), [(1, "x")])
+        db.close()
+
+    def test_elo(self):
+        self.game.race("run-1", 0, 3, "Crash Cove", [ZAMIZA, FROTTIS])
+        self.assertEqual(stats.elo_ratings(self.game.db), [])  # the cup is not over
+        self.game.cup_end("run-1", [(ZAMIZA, 10), (FROTTIS, 8)])
+        self.assertEqual(stats.elo_ratings(self.game.db), [("Zamiza", 1012.0, 1012.0, 1), ("Fröttis", 988.0, 1000.0, 1)])
+        # An upset is worth more than the expected result, and nothing is made out of thin air.
+        self.game.race("run-2", 0, 3, "Crash Cove", [FROTTIS, AI_A, ZAMIZA, AI_B])
+        self.game.cup_end("run-2", [(FROTTIS, 10), (AI_A, 8), (ZAMIZA, 6), (AI_B, 4)])
+        ratings = {player: rating for player, rating, _, _ in stats.elo_ratings(self.game.db)}
+        self.assertEqual(set(ratings), {"Zamiza", "Fröttis", "AI"})
+        self.assertAlmostEqual(sum(ratings.values()), 3000)
+        self.assertGreater(ratings["Fröttis"], 1000)
+        self.assertLess(ratings["Zamiza"], 1000)
+
+    def test_hits(self):
+        race = self.game.race("run-1", 0, 3, "Crash Cove", [ZAMIZA, FROTTIS, AI_A, AI_B])
+        self.game.db.execute("INSERT INTO race_details (race_id, slot) VALUES (?, 0), (?, 1)", (race, race))
+        self.game.hit(race, 0, 1, "ROCKET", 3)
+        self.game.hit(race, 0, 1, "BOMB", 1)
+        self.game.hit(race, 0, 2, "BOMB", 1)
+        self.game.hit(race, 0, 3, "BOMB", 1)  # the same "AI"
+        self.game.hit(race, 1, 1, "TNT", 2)  # Fröttis' own
+        self.game.hit(race, None, 1, "TRACK", 1)
+        self.game.hit(race, 2, 3, "BOMB", 9)  # nobody's business
+        self.game.hit(race, 1, 0, "CLOCK", 5)  # slows everybody, so no hit on anyone
+        self.game.cup_end("run-1", [(ZAMIZA, 10), (FROTTIS, 8), (AI_A, 6), (AI_B, 4)])
+        db = stats.open_database(self.path)
+        self.assertEqual(
+            db.execute("SELECT player, races, hits, taken, own_goals, favourite FROM hit_summary ORDER BY player").fetchall(),
+            [("Fröttis", 1, 0, 4, 2, None), ("Zamiza", 1, 6, 0, 0, "BOMB")],
+        )
+        self.assertEqual(
+            db.execute("SELECT attacker, victim, hits, favourite FROM hit_pairs ORDER BY hits DESC").fetchall(),
+            [("Zamiza", "Fröttis", 4, "ROCKET"), ("Zamiza", "AI", 2, "BOMB"), ("THE TRACK", "Fröttis", 1, "TRACK")],
+        )
+        # The wrong name was picked: correcting it moves the hits as well.
+        db.execute("UPDATE race_results SET player = 'Fröttis' WHERE slot = 0")
+        db.execute("UPDATE race_results SET player = 'Zamiza' WHERE slot = 1")
+        self.assertEqual(db.execute("SELECT hits FROM hit_pairs WHERE attacker = 'Fröttis' AND victim = 'Zamiza'").fetchone()[0], 4)
+        db.close()
+
+    def test_nights(self):
+        self.game.cup_end("run-1", [(ZAMIZA, 38), (AI_A, 32), (FROTTIS, 20), (AI_B, 14)])
+        self.game.cup_end("run-2", [(FROTTIS, 38), (ZAMIZA, 32)])
+        self.game.cup_end("run-3", [(FROTTIS, 38), (ZAMIZA, 32)])  # another day
+        self.game.night(1, ["run-1", "run-2"])
+        db = stats.open_database(self.path)
+        self.assertEqual(
+            db.execute("SELECT player, cups, cup_wins, total_points FROM night_scores ORDER BY total_points DESC").fetchall(),
+            [("Zamiza", 2, 1, 16), ("Fröttis", 2, 1, 13), ("AI", 1, 0, 6)],
+        )
+        text = stats.report(db)
+        self.assertIn("Spessu Nights", text)
+        self.assertIn("2026-11-02", text)
+        db.close()
 
 
 if __name__ == "__main__":

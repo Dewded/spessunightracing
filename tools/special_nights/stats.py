@@ -26,12 +26,52 @@ SCHEMA_PATH = Path(__file__).resolve().with_name("schema.sql")
 def open_database(db_path: Path) -> sqlite3.Connection:
     """Opens a stats database and applies the schema, as the game does on every open.
 
-    The schema only creates what is missing and rebuilds the views, so this never
-    touches recorded data; it keeps reports current after a schema update.
+    The schema only creates what is missing, fills in results that were lost and
+    rebuilds the views, so this keeps reports current after a schema update.
     """
     db = sqlite3.connect(db_path)
     db.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
     return db
+
+
+# ---------------------------------------------------------------------------
+# Elo ratings: the same sums as game/SpecialNightsElo.c
+
+ELO_START = 1000.0
+ELO_K = 24.0
+
+
+def elo_ratings(db: sqlite3.Connection) -> list[tuple[str, float, float, int]]:
+    """Replays every counted race: (player, rating, best rating, races), highest first.
+
+    Every race is a match of each against each. It moves a rating by at most
+    ELO_K, shared out over the opponents. The AI racers are one competitor.
+    """
+    rating: dict[str, float] = {}
+    best: dict[str, float] = {}
+    races: dict[str, int] = {}
+    order: dict[int, list[str]] = {}
+    for race_id, player in db.execute("SELECT race_id, player FROM counted_race_places ORDER BY cup_run, track_index, place"):
+        order.setdefault(race_id, []).append(player)
+    for racers in order.values():
+        for player in racers:
+            rating.setdefault(player, ELO_START)
+            best.setdefault(player, ELO_START)
+            races.setdefault(player, 0)
+        if len(racers) < 2:
+            continue
+        change = dict.fromkeys(racers, 0.0)
+        for i, ahead in enumerate(racers):
+            for behind in racers[i + 1 :]:
+                expected = 1 / (1 + 10 ** ((rating[behind] - rating[ahead]) / 400))
+                step = ELO_K * (1 - expected) / (len(racers) - 1)
+                change[ahead] += step
+                change[behind] -= step
+        for player, value in change.items():
+            rating[player] += value
+            best[player] = max(best[player], rating[player])
+            races[player] += 1
+    return sorted(((p, rating[p], best[p], races[p]) for p in rating), key=lambda row: -row[1])
 
 
 # ---------------------------------------------------------------------------
@@ -73,6 +113,26 @@ def report(db: sqlite3.Connection) -> str:
             db.execute(
                 """SELECT player, cups, cup_wins, cup_podiums, avg_final_place, total_points, avg_points, total_cup_points
                    FROM player_cup_summary ORDER BY total_points DESC, cup_wins DESC, avg_final_place"""
+            ).fetchall(),
+        )
+    )
+
+    sections.append(
+        _table(
+            f"Elo ratings (every race counts, all start at {ELO_START:.0f})",
+            ["Player", "Elo", "Best", "Races"],
+            [(player, round(rating), round(best), races) for player, rating, best, races in elo_ratings(db)],
+        )
+    )
+
+    sections.append(
+        _table(
+            "Spessu Nights",
+            ["Night", "Player", "Cups", "Wins", "Avg place", "Points"],
+            db.execute(
+                """SELECT SUBSTR(n.started_at, 1, 10), s.player, s.cups, s.cup_wins, s.avg_final_place, s.total_points
+                   FROM night_scores s JOIN nights n ON n.night = s.night
+                   ORDER BY s.night, s.total_points DESC, s.cup_wins DESC, s.avg_final_place"""
             ).fetchall(),
         )
     )
@@ -136,6 +196,22 @@ def report(db: sqlite3.Connection) -> str:
                 """SELECT player, opponent, cups, ahead, behind FROM head_to_head_cups
                    ORDER BY player, opponent"""
             ).fetchall(),
+        )
+    )
+
+    sections.append(
+        _table(
+            "Hits (own: ran into a thing of their own)",
+            ["Player", "Races", "Hits", "Taken", "Own", "Mostly with"],
+            db.execute("SELECT player, races, hits, taken, own_goals, favourite FROM hit_summary ORDER BY hits DESC, taken").fetchall(),
+        )
+    )
+
+    sections.append(
+        _table(
+            "Who hits whom",
+            ["From", "To", "Hits", "Mostly with"],
+            db.execute("SELECT attacker, victim, hits, favourite FROM hit_pairs ORDER BY hits DESC, attacker, victim").fetchall(),
         )
     )
 

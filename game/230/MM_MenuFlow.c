@@ -183,6 +183,12 @@ void MM_MenuProc_Main(struct RectMenu *menu)
 		MM_DESIRED_MENU_INDEX = MM_EXIT_ROUTE_SPECIAL_NIGHTS_STATS;
 		return;
 	}
+	if (SpecialNights_IsNightModeRow(choose))
+	{
+		MM_TITLE_MENU_STATE = TITLE_MENU_STATE_EXITING;
+		MM_DESIRED_MENU_INDEX = MM_EXIT_ROUTE_SPECIAL_NIGHT;
+		return;
+	}
 	if (SpecialNights_IsSettingsRow(choose))
 	{
 		MM_TITLE_MENU_STATE = TITLE_MENU_STATE_EXITING;

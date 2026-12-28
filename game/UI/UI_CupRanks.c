@@ -76,7 +76,13 @@ void UI_CupStandings_FinalizeCupRanks(void)
 		}
 
 		previousRankValue = (u16)positions[rankSlot];
+#if defined(CTR_NATIVE)
+		// Special Nights: the original writes the place in the table here, not the driver who
+		// stands there. On a tie for the win that put the wrong driver on the podium, or one twice.
+		positions[rankSlot] = positions[selectedRankSlot];
+#else
 		positions[rankSlot] = (s16)selectedRankSlot;
+#endif
 		positions[(s16)selectedRankSlot] = (s16)previousRankValue;
 
 		bestRank = 99;

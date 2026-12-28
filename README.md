@@ -287,6 +287,31 @@ SETTINGS, switches to night: moonlight and headlights. The last choice is rememb
   frame, CARD what the graphics card needs, DETAIL the step in use. Below that is the card's part by pass: shadows and
   lights, bounced light, the picture itself, and mixing it all.
 
+## Spessu Night
+
+**SPESSU NIGHT** in the main menu runs a whole evening of cups when there are more of you than controllers.
+
+1. **WHO IS HERE:** tick everyone who is in the room. **NEW NAME** adds someone to the list for good. **SEATS** is how many
+   drive at once, **AI** how good the computer racers are, or NONE.
+2. **The draw:** the game picks who drives the first cup.
+3. **Who has which controller:** everyone chooses their own name with **left/right** and **Cross** on the controller they
+   hold. Then come the character select and a normal cup.
+4. **After the podium** come the highlights of that cup, the scores of the evening, and the next draw. The cups take turns.
+
+- **The draw is fair:** those who waited drive next, and every line-up comes up once before any comes up again. Then a new
+  round starts. If someone arrives or goes home, change it in WHO IS HERE. **DRAW AGAIN** draws another line-up, and
+  **Square** on a name in WHO IS HERE puts someone in or takes them out by hand.
+- **Somebody took the wrong controller?** **WHO DROVE** corrects the names of any cup of the evening, also afterwards.
+  Scores, Elo, highlights and the draw go by the corrected names. Pressing **Cross** on RECENT CUPS in SPESSU STATS does the
+  same for every cup ever driven.
+- **Highlights:** at least one thing for everybody, whoever won: most hits, best laps, longest in front, the biggest
+  comeback, a win by a hair, the most fruit and some thirty others. **END THE NIGHT** shows those of the whole evening and
+  the final scores.
+- The names are on the screen during the countdown and under the karts on the podium.
+- **Triangle** goes to the main menu and leaves the evening open: SPESSU NIGHT carries on where you were, also after
+  closing the game. An evening nobody touched for 12 hours is over.
+- A cup that is quit doesn't count, and the same people are up again.
+
 ## Special Nights Stats
 
 Arcade and VS cups are recorded for the stats tables when every human player has picked a player name.
@@ -304,19 +329,28 @@ Arcade and VS cups are recorded for the stats tables when every human player has
   written. If a cup is quit early, its races stay in the database but every view and report skips them.
 - **In the game:** the main menu has a **SPESSU STATS** entry under HIGH SCORE. Its pages are the cup leaderboard,
   a **points race chart for each year** (every player's running points, cup by cup, one coloured line each),
-  recent cups, head to head (races and cups), best laps, top speeds and one page per player. Switch pages with
+  Elo ratings and their history, recent cups, head to head (races and cups), who hits whom and with what, best laps, top
+  speeds, the Spessu Nights and one page per player. Switch pages with
   **L1/R1** or **left/right**, scroll long pages with **up/down**, and press **Triangle** to go back.
 - **Scoring:** each cup gives points for the overall finishing place: by default 10 for 1st, 6 for 2nd, 3 for 3rd
   and 1 for 4th. The AI racers count as one competitor, **AI**, which takes the result of its best-placed racer in each
   race and cup. AI has its own row on the leaderboard, line on the charts, head-to-head records and player page. To
   change the points, edit the `placement_points` table in the database; every place without a row scores 0. The game's
   own cup score is still stored, as `total_cup_points` in `player_cup_summary`.
+- **Elo:** every race of every counted cup is a match of each against each. All start at 1000, and a race moves a rating by
+  at most 24. Beating someone rated higher is worth more. The ratings are worked out anew from the races each time, so old
+  cups count too, and so do corrected names.
+- **Hits:** who hit whom, with what and how often, counted for each race from now on. The AI racers are one competitor here
+  too. Running into your own crate counts as your own hit. The clock isn't in the totals, because it hits everybody at once.
+- **Ties:** a bug of the original game could mix up the drivers when a cup ended in a tie for first place, and such a cup
+  could not be saved. That is fixed: of those with the most points, the one who was ahead in the last race wins. Cups that were
+  lost to it come back by themselves, from their saved races.
 - **Looking at the data:** `python tools/special_nights/stats.py` (run from the base folder, or pass the path to the
-  database) prints the cup leaderboard, cup history, per-track results, head-to-head records for races and cups, and
-  track records. Any SQLite browser can open the database. Its views `player_cup_summary`, `player_track_summary`,
-  `head_to_head_races`, `head_to_head_cups` and `track_records` hold the same tables. The schema is
-  `tools/special_nights/schema.sql`. The game holds the file open only while saving, so it can be read while the game
-  runs. Back it up: it is your group's history.
+  database) prints the cup leaderboard, Elo ratings, Spessu Nights, cup history, per-track results, head-to-head records
+  for races and cups, hits, and track records. Any SQLite browser can open the database. Its views `player_cup_summary`,
+  `player_track_summary`, `head_to_head_races`, `head_to_head_cups`, `hit_summary`, `hit_pairs`, `night_scores` and
+  `track_records` hold the same tables. The schema is `tools/special_nights/schema.sql`. The game holds the file open only
+  while saving, so it can be read while the game runs. Back it up: it is your group's history.
 
 ## Quick Launcher (Windows)
 

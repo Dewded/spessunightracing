@@ -19,6 +19,9 @@ int RB_Hazard_HurtDriver(struct Driver *driverVictim, int damageType, struct Dri
 	{
 		result = VehPickState_NewState(driverVictim, damageType, driverAttacker, reason);
 	}
+#if defined(CTR_NATIVE)
+	SpecialNights_CountHit(result != 0, driverVictim, driverAttacker, damageType, reason, false);
+#endif
 	return result;
 }
 

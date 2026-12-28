@@ -3,30 +3,31 @@
 // Special Nights: the "SPESSU STATS" main menu screen (native builds only).
 //
 // Reads special_nights.db (see game/SpecialNightsStats.c) when the screen
-// opens and shows it as pages: cup leaderboard (placement points), a points race chart per year,
-// recent cups, head to head, best laps, top speeds, and one page per player.
-// L1/R1 or left/right flip
-// pages, up/down scroll, Triangle/Square returns to the main menu.
+// opens and shows it as pages: cup leaderboard (placement points), a points race
+// chart per year, Elo ratings and how they went, recent cups (Cross puts names
+// right), head to head, who hits whom, best laps, top speeds, Spessu Nights, and
+// one page per player. L1/R1 or left/right flip pages, up/down scroll,
+// Triangle/Square returns to the main menu.
 
 #if defined(CTR_NATIVE)
 
-#define SN_SCREEN_MAX_CHARTS  8
-#define SN_SCREEN_MAX_PAGES   (5 + SN_SCREEN_MAX_CHARTS + SPECIAL_NIGHTS_ROSTER_MAX)
+#define SN_SCREEN_MAX_CHARTS  9 // eight years of points, and Elo
+#define SN_SCREEN_MAX_PAGES   (9 + SN_SCREEN_MAX_CHARTS + SPECIAL_NIGHTS_ROSTER_MAX)
 #define SN_SCREEN_MAX_ROWS    32
 #define SN_SCREEN_MAX_COLS    6
 #define SN_SCREEN_CELL_BYTES  20
 #define SN_SCREEN_VISIBLE     14
-#define SN_SCREEN_ROW_Y0      52
+#define SN_SCREEN_ROW_Y0      53
 #define SN_SCREEN_ROW_STEP    10
 
 // Year chart: each player's running placement points after each cup of the year.
 #define SN_CHART_MAX_CUPS    96
 #define SN_CHART_MAX_PLAYERS 12
 #define SN_CHART_X0          44
-#define SN_CHART_X1          296
 #define SN_CHART_Y0          50
 #define SN_CHART_Y1          176
-#define SN_CHART_LEGEND_X    304
+#define SN_CHART_LEGEND_X     304 // further to the left for long names
+#define SN_CHART_LEGEND_MIN   240
 #define SN_CHART_TOTAL_X     504
 #define SN_SMALL_CHAR_W      13
 
@@ -35,6 +36,7 @@ struct SpecialNightsChart
 	char year[8];
 	s32 numCups;
 	s32 numPlayers;
+	s32 minValue;
 	s32 maxValue;
 	char names[SN_CHART_MAX_PLAYERS][SN_SCREEN_CELL_BYTES];
 	char totals[SN_CHART_MAX_PLAYERS][8];
@@ -47,6 +49,7 @@ struct SpecialNightsScreenPage
 {
 	char title[32];
 	s32 chart; // index into s_snCharts, or -1 for a table page
+	b32 cups;  // of cups, whose names can be put right from here
 	s32 numCols;
 	s16 colX[SN_SCREEN_MAX_COLS];
 	u16 colJustify[SN_SCREEN_MAX_COLS];
@@ -80,24 +83,30 @@ global_variable struct RectMenu s_snStatsMenu = {
 
 // Unused "na" slot in every language file; it becomes the row label.
 #define SN_SCREEN_LNG_ROW  LNG_NA_241
+#define SN_NIGHT_LNG       LNG_UNUSED_015
 #define SN_MAIN_ROW_HIGH   5
+#define SN_MAIN_EXTRA_ROWS 3
 
-global_variable struct MenuRow s_snMainRowsBasic[9];
-global_variable struct MenuRow s_snMainRowsScrapbook[10];
+global_variable struct MenuRow s_snMainRowsBasic[7 + SN_MAIN_EXTRA_ROWS];
+global_variable struct MenuRow s_snMainRowsScrapbook[8 + SN_MAIN_EXTRA_ROWS];
 
 void SpecialNights_PatchLanguageStrings(void)
 {
 	if ((GAME_LANGUAGE_STRINGS != NULL) && (GAME_LANGUAGE_STRING_COUNT > SN_SCREEN_LNG_ROW))
 	{
 		GAME_LANGUAGE_STRINGS[SN_SCREEN_LNG_ROW] = "SPESSU STATS";
+		GAME_LANGUAGE_STRINGS[SN_NIGHT_LNG] = "SPESSU NIGHT";
 	}
 	SpecialNights_RefreshNightLabel();
 	SpecialNights_NameSettingsRow();
 }
 
-// Retail rows with "SPESSU STATS" and "SETTINGS" inserted after HIGH SCORE.
-#define SN_MAIN_EXTRA_ROWS 2
+b32 SpecialNights_IsNightModeRow(s32 stringIndex)
+{
+	return stringIndex == SN_NIGHT_LNG;
+}
 
+// Retail rows with "SPESSU NIGHT", "SPESSU STATS" and "SETTINGS" inserted after HIGH SCORE.
 internal void SpecialNights_BuildMainRows(struct MenuRow *out, const struct MenuRow *retail, s32 retailRows)
 {
 	s32 outIndex = 0;
@@ -117,23 +126,18 @@ internal void SpecialNights_BuildMainRows(struct MenuRow *out, const struct Menu
 
 		if (i == SN_MAIN_ROW_HIGH)
 		{
-			const s32 statsRow = outIndex;
-			const s32 settingsRow = outIndex + 1;
-			const s32 belowRow = (i + 1 < retailRows) ? settingsRow + 1 : settingsRow;
+			const s16 strings[SN_MAIN_EXTRA_ROWS] = {SN_NIGHT_LNG, SN_SCREEN_LNG_ROW, (s16)SpecialNights_SettingsRowString()};
 
-			out[i].rowOnPressDown = (char)statsRow;
-			out[statsRow].stringIndex = SN_SCREEN_LNG_ROW;
-			out[statsRow].rowOnPressUp = (char)i;
-			out[statsRow].rowOnPressDown = (char)settingsRow;
-			out[statsRow].rowOnPressLeft = (char)statsRow;
-			out[statsRow].rowOnPressRight = (char)statsRow;
-
-			out[settingsRow].stringIndex = (s16)SpecialNights_SettingsRowString();
-			out[settingsRow].rowOnPressUp = (char)statsRow;
-			out[settingsRow].rowOnPressDown = (char)belowRow;
-			out[settingsRow].rowOnPressLeft = (char)settingsRow;
-			out[settingsRow].rowOnPressRight = (char)settingsRow;
-			outIndex += SN_MAIN_EXTRA_ROWS;
+			for (s32 extra = 0; extra < SN_MAIN_EXTRA_ROWS; extra++, outIndex++)
+			{
+				const b32 bottom = (extra == SN_MAIN_EXTRA_ROWS - 1) && (i + 1 >= retailRows);
+				out[outIndex - 1].rowOnPressDown = (char)outIndex;
+				out[outIndex].stringIndex = strings[extra];
+				out[outIndex].rowOnPressUp = (char)(outIndex - 1);
+				out[outIndex].rowOnPressDown = (char)(bottom ? outIndex : outIndex + 1);
+				out[outIndex].rowOnPressLeft = (char)outIndex;
+				out[outIndex].rowOnPressRight = (char)outIndex;
+			}
 		}
 	}
 
@@ -298,7 +302,7 @@ internal void SpecialNights_LoadYearCharts(sqlite3 *db)
 		// New year: new chart (older years drop out once the chart slots run out).
 		if ((chart == NULL) || (strcmp(rowYear, year) != 0))
 		{
-			if (s_snNumCharts >= SN_SCREEN_MAX_CHARTS)
+			if (s_snNumCharts - chartFirst >= SN_SCREEN_MAX_CHARTS - 1)
 			{
 				memmove(&s_snCharts[chartFirst], &s_snCharts[chartFirst + 1], (s_snNumCharts - chartFirst - 1) * sizeof(s_snCharts[0]));
 				s_snNumCharts--;
@@ -386,6 +390,77 @@ internal void SpecialNights_LoadYearCharts(sqlite3 *db)
 	}
 }
 
+// How the ratings went, cup by cup.
+internal void SpecialNights_LoadEloChart(void)
+{
+	const struct SpecialNightsElo *elo = &s_snElo;
+	struct SpecialNightsScreenPage *page;
+	struct SpecialNightsChart *chart;
+
+	if ((elo->count == 0) || (elo->cups == 0) || (s_snNumCharts >= SN_SCREEN_MAX_CHARTS))
+	{
+		return;
+	}
+	page = SpecialNights_NewPage("Elo History");
+	if (page == NULL)
+	{
+		return;
+	}
+	page->chart = s_snNumCharts;
+	chart = &s_snCharts[s_snNumCharts++];
+	memset(chart, 0, sizeof(*chart));
+	chart->numCups = elo->cups;
+	chart->numPlayers = (elo->count < SN_CHART_MAX_PLAYERS) ? elo->count : SN_CHART_MAX_PLAYERS;
+	chart->minValue = chart->maxValue = (s32)SN_ELO_START;
+	for (s32 i = 0; i < chart->numPlayers; i++)
+	{
+		const struct SpecialNightsEloPlayer *player = &elo->players[i];
+		SpecialNights_FoldDisplayName(player->name, chart->names[i], sizeof(chart->names[i]));
+		snprintf(chart->totals[i], sizeof(chart->totals[i]), "%d", (int)lround(player->rating));
+		chart->color[i] = (s16)SpecialNights_ChartColor(player->name, i);
+		chart->order[i] = (s16)i;
+		for (s32 cup = 0; cup <= elo->cups; cup++)
+		{
+			const s32 value = player->history[cup];
+			chart->points[i][cup] = value;
+			chart->minValue = (value < chart->minValue) ? value : chart->minValue;
+			chart->maxValue = (value > chart->maxValue) ? value : chart->maxValue;
+		}
+	}
+	// Round numbers on the scale.
+	chart->minValue = (chart->minValue - 1) / 50 * 50;
+	chart->maxValue = (chart->maxValue / 50 + 1) * 50;
+}
+
+internal void SpecialNights_LoadEloPage(sqlite3 *db)
+{
+	struct SpecialNightsScreenPage *page;
+
+	if (!SpecialNights_DbScope(db, NULL, NULL, 0) || !SpecialNights_LoadElo(db))
+	{
+		return;
+	}
+	page = SpecialNights_NewPage("Elo Ratings");
+	if (page == NULL)
+	{
+		return;
+	}
+	SpecialNights_AddColumn(page, 16, 0, "PLAYER");
+	SpecialNights_AddColumn(page, 310, JUSTIFY_RIGHT, "ELO");
+	SpecialNights_AddColumn(page, 400, JUSTIFY_RIGHT, "BEST");
+	SpecialNights_AddColumn(page, 496, JUSTIFY_RIGHT, "RACES");
+	for (s32 i = 0; (i < s_snElo.count) && (i < SN_SCREEN_MAX_ROWS); i++)
+	{
+		const struct SpecialNightsEloPlayer *player = &s_snElo.players[i];
+		SpecialNights_FoldDisplayName(player->name, page->cells[i][0], SN_SCREEN_CELL_BYTES);
+		snprintf(page->cells[i][1], SN_SCREEN_CELL_BYTES, "%d", (int)lround(player->rating));
+		snprintf(page->cells[i][2], SN_SCREEN_CELL_BYTES, "%d", (int)lround(player->best));
+		snprintf(page->cells[i][3], SN_SCREEN_CELL_BYTES, "%d", (int)player->races);
+		page->numRows++;
+	}
+	SpecialNights_LoadEloChart();
+}
+
 internal void SpecialNights_LoadStatsPages(void)
 {
 	struct SpecialNightsScreenPage *page;
@@ -431,10 +506,12 @@ internal void SpecialNights_LoadStatsPages(void)
 	}
 
 	SpecialNights_LoadYearCharts(db);
+	SpecialNights_LoadEloPage(db);
 
 	page = SpecialNights_NewPage("Recent Cups");
 	if (page != NULL)
 	{
+		page->cups = true;
 		SpecialNights_AddColumn(page, 16, 0, "DATE");
 		SpecialNights_AddColumn(page, 160, 0, "CUP");
 		SpecialNights_AddColumn(page, 312, 0, "WINNER");
@@ -459,6 +536,30 @@ internal void SpecialNights_LoadStatsPages(void)
 		                       NULL, 0);
 	}
 
+	page = SpecialNights_NewPage("Who Hits");
+	if (page != NULL)
+	{
+		SpecialNights_AddColumn(page, 16, 0, "PLAYER");
+		SpecialNights_AddColumn(page, 250, JUSTIFY_RIGHT, "HITS");
+		SpecialNights_AddColumn(page, 326, JUSTIFY_RIGHT, "TAKEN");
+		SpecialNights_AddColumn(page, 380, JUSTIFY_RIGHT, "OWN");
+		SpecialNights_AddColumn(page, 392, 0, "WITH");
+		SpecialNights_FillPage(db, page, "SELECT player, hits, taken, own_goals, favourite FROM hit_summary ORDER BY hits DESC, taken, player", NULL, 0);
+	}
+
+	page = SpecialNights_NewPage("Who Hits Whom");
+	if (page != NULL)
+	{
+		SpecialNights_AddColumn(page, 16, 0, "FROM");
+		SpecialNights_AddColumn(page, 190, 0, "TO");
+		SpecialNights_AddColumn(page, 382, JUSTIFY_RIGHT, "");
+		SpecialNights_AddColumn(page, 392, 0, "MOSTLY");
+		SpecialNights_FillPage(db, page,
+		                       "SELECT attacker, victim, hits, favourite FROM hit_pairs WHERE attacker NOT IN ('AI', 'THE TRACK') "
+		                       "ORDER BY victim = 'AI', hits DESC, attacker, victim",
+		                       NULL, 0);
+	}
+
 	page = SpecialNights_NewPage("Best Laps");
 	if (page != NULL)
 	{
@@ -475,6 +576,20 @@ internal void SpecialNights_LoadStatsPages(void)
 		SpecialNights_AddColumn(page, 300, JUSTIFY_RIGHT, "SPEED");
 		SpecialNights_AddColumn(page, 316, 0, "BY");
 		SpecialNights_FillPage(db, page, "SELECT track_name, top_speed, top_speed_player FROM track_records ORDER BY level_id", NULL, 0);
+	}
+
+	page = SpecialNights_NewPage("Spessu Nights");
+	if (page != NULL)
+	{
+		SpecialNights_AddColumn(page, 16, 0, "DATE");
+		SpecialNights_AddColumn(page, 220, JUSTIFY_RIGHT, "CUPS");
+		SpecialNights_AddColumn(page, 250, 0, "MOST POINTS");
+		SpecialNights_AddColumn(page, 496, JUSTIFY_RIGHT, "PTS");
+		SpecialNights_FillPage(db, page,
+		                       "SELECT substr(n.started_at, 1, 10), (SELECT COUNT(*) FROM night_cups c JOIN cup_runs r ON r.cup_run = c.cup_run "
+		                       "WHERE c.night = n.night AND r.completed = 1), s.player, MAX(s.total_points) "
+		                       "FROM nights n JOIN night_scores s ON s.night = n.night WHERE s.player <> 'AI' GROUP BY n.night ORDER BY n.night DESC",
+		                       NULL, 0);
 	}
 
 	// One page per player who has played a counted cup.
@@ -528,20 +643,28 @@ internal void SpecialNights_ChartLine(s32 x0, s32 y0, s32 x1, s32 y1, u32 rgb, u
 internal void SpecialNights_DrawChart(const struct SpecialNightsChart *chart, u32 *ot)
 {
 	char label[16];
-	const s32 width = SN_CHART_X1 - SN_CHART_X0;
+	// The scale's numbers stand to the left of the chart: four digits push it a little aside.
+	const s32 digits = snprintf(label, sizeof(label), "%d", chart->maxValue);
+	const s32 x0 = (SN_CHART_X0 > 16 + digits * SN_SMALL_CHAR_W) ? SN_CHART_X0 : 16 + digits * SN_SMALL_CHAR_W;
 	const s32 height = SN_CHART_Y1 - SN_CHART_Y0;
 	const s32 cups = (chart->numCups > 0) ? chart->numCups : 1;
+	const s32 range = (chart->maxValue > chart->minValue) ? chart->maxValue - chart->minValue : 1;
 
-	// Names get whatever the widest total leaves free.
+	// The names and totals beside the chart take what they need of its width.
 	s32 totalChars = 1;
+	s32 nameChars = 1;
 	for (s32 i = 0; i < chart->numPlayers; i++)
 	{
-		if ((s32)strlen(chart->totals[i]) > totalChars)
-		{
-			totalChars = (s32)strlen(chart->totals[i]);
-		}
+		const s32 total = (s32)strlen(chart->totals[i]);
+		const s32 name = (s32)strlen(chart->names[i]);
+		totalChars = (total > totalChars) ? total : totalChars;
+		nameChars = (name > nameChars) ? name : nameChars;
 	}
-	const s32 nameChars = (SN_CHART_TOTAL_X - SN_CHART_LEGEND_X - totalChars * SN_SMALL_CHAR_W - 4) / SN_SMALL_CHAR_W;
+	const s32 needed = SN_CHART_TOTAL_X - 8 - (nameChars + totalChars) * SN_SMALL_CHAR_W;
+	const s32 legendX = (needed >= SN_CHART_LEGEND_X) ? SN_CHART_LEGEND_X : (needed <= SN_CHART_LEGEND_MIN) ? SN_CHART_LEGEND_MIN : needed;
+	const s32 x1 = legendX - 8;
+	const s32 width = x1 - x0;
+	nameChars = (SN_CHART_TOTAL_X - 8 - legendX) / SN_SMALL_CHAR_W - totalChars;
 
 	// Text first: within one OT slot, later primitives are drawn underneath.
 	for (s32 i = 0; i < chart->numPlayers; i++)
@@ -551,15 +674,16 @@ internal void SpecialNights_DrawChart(const struct SpecialNightsChart *chart, u3
 		char name[SN_SCREEN_CELL_BYTES];
 
 		snprintf(name, sizeof(name), "%.*s", (nameChars > 0) ? nameChars : 1, chart->names[p]);
-		DecalFont_DrawLine(name, SN_CHART_LEGEND_X, (s16)y, FONT_SMALL, chart->color[p]);
+		DecalFont_DrawLine(name, (s16)legendX, (s16)y, FONT_SMALL, chart->color[p]);
 		DecalFont_DrawLine((char *)chart->totals[p], SN_CHART_TOTAL_X, (s16)y, FONT_SMALL, JUSTIFY_RIGHT | WHITE);
 	}
 
 	snprintf(label, sizeof(label), "%d", chart->maxValue);
-	DecalFont_DrawLine(label, SN_CHART_X0 - 4, SN_CHART_Y0 - 4, FONT_SMALL, JUSTIFY_RIGHT | WHITE);
-	DecalFont_DrawLine("0", SN_CHART_X0 - 4, SN_CHART_Y1 - 4, FONT_SMALL, JUSTIFY_RIGHT | WHITE);
+	DecalFont_DrawLine(label, (s16)(x0 - 4), SN_CHART_Y0 - 4, FONT_SMALL, JUSTIFY_RIGHT | WHITE);
+	snprintf(label, sizeof(label), "%d", chart->minValue);
+	DecalFont_DrawLine(label, (s16)(x0 - 4), SN_CHART_Y1 - 4, FONT_SMALL, JUSTIFY_RIGHT | WHITE);
 	snprintf(label, sizeof(label), "%d CUPS", chart->numCups);
-	DecalFont_DrawLine(label, (SN_CHART_X0 + SN_CHART_X1) / 2, SN_CHART_Y1 + 4, FONT_SMALL, JUSTIFY_CENTER | PERIWINKLE);
+	DecalFont_DrawLine(label, (s16)((x0 + x1) / 2), SN_CHART_Y1 + 4, FONT_SMALL, JUSTIFY_CENTER | PERIWINKLE);
 
 	// Player lines (each starts at 0 before the year's first cup).
 	for (s32 p = 0; p < chart->numPlayers; p++)
@@ -568,10 +692,10 @@ internal void SpecialNights_DrawChart(const struct SpecialNightsChart *chart, u3
 
 		for (s32 cup = 1; cup <= chart->numCups; cup++)
 		{
-			const s32 xa = SN_CHART_X0 + ((cup - 1) * width) / cups;
-			const s32 xb = SN_CHART_X0 + (cup * width) / cups;
-			const s32 ya = SN_CHART_Y1 - (chart->points[p][cup - 1] * height) / chart->maxValue;
-			const s32 yb = SN_CHART_Y1 - (chart->points[p][cup] * height) / chart->maxValue;
+			const s32 xa = x0 + ((cup - 1) * width) / cups;
+			const s32 xb = x0 + (cup * width) / cups;
+			const s32 ya = SN_CHART_Y1 - ((chart->points[p][cup - 1] - chart->minValue) * height) / range;
+			const s32 yb = SN_CHART_Y1 - ((chart->points[p][cup] - chart->minValue) * height) / range;
 
 			SpecialNights_ChartLine(xa, ya, xb, yb, rgb, ot);
 		}
@@ -581,10 +705,10 @@ internal void SpecialNights_DrawChart(const struct SpecialNightsChart *chart, u3
 	for (s32 q = 1; q < 4; q++)
 	{
 		const s32 y = SN_CHART_Y1 - (q * height) / 4;
-		CTR_Box_DrawWirePrims(SN_CHART_X0, (s16)y, SN_CHART_X1, (s16)y, 70, 70, 90, ot, &GAME_TRACKER->backBuffer->primMem);
+		CTR_Box_DrawWirePrims((s16)x0, (s16)y, (s16)x1, (s16)y, 70, 70, 90, ot, &GAME_TRACKER->backBuffer->primMem);
 	}
-	CTR_Box_DrawWirePrims(SN_CHART_X0, SN_CHART_Y1, SN_CHART_X1, SN_CHART_Y1, 200, 200, 200, ot, &GAME_TRACKER->backBuffer->primMem);
-	CTR_Box_DrawWirePrims(SN_CHART_X0, SN_CHART_Y0, SN_CHART_X0, SN_CHART_Y1, 200, 200, 200, ot, &GAME_TRACKER->backBuffer->primMem);
+	CTR_Box_DrawWirePrims((s16)x0, SN_CHART_Y1, (s16)x1, SN_CHART_Y1, 200, 200, 200, ot, &GAME_TRACKER->backBuffer->primMem);
+	CTR_Box_DrawWirePrims((s16)x0, SN_CHART_Y0, (s16)x0, SN_CHART_Y1, 200, 200, 200, ot, &GAME_TRACKER->backBuffer->primMem);
 }
 
 void MM_SpecialNightsStats_Init(void)
@@ -618,6 +742,15 @@ void MM_SpecialNightsStats_MenuProc(struct RectMenu *menu)
 		return;
 	}
 
+	if ((page != NULL) && page->cups && (page->numRows > 0) && ((taps & BTN_CROSS_one) != 0))
+	{
+		OtherFX_Play(1, 1);
+		RECTMENU_ClearInput();
+		MM_SpecialNight_InitWhoDrove();
+		MM_DESIRED_MENU = MM_SpecialNight_Menu();
+		return;
+	}
+
 	if ((s_snNumPages > 1) && ((taps & (BTN_RIGHT | BTN_R1 | BTN_LEFT | BTN_L1)) != 0))
 	{
 		s_snPage += ((taps & (BTN_RIGHT | BTN_R1)) != 0) ? 1 : -1;
@@ -639,23 +772,23 @@ void MM_SpecialNightsStats_MenuProc(struct RectMenu *menu)
 		}
 	}
 
-	DecalFont_DrawLine("SPESSU STATS", 256, 14, FONT_BIG, JUSTIFY_CENTER | ORANGE);
+	DecalFont_DrawLine("SPESSU STATS", 256, 11, FONT_BIG, JUSTIFY_CENTER | ORANGE);
 
 	if ((page == NULL) || (s_snMessage[0] != 0))
 	{
 		DecalFont_DrawLine((s_snMessage[0] != 0) ? s_snMessage : "NO CUPS RECORDED YET", 256, 100, FONT_SMALL, JUSTIFY_CENTER | WHITE);
-		DecalFont_DrawLine("TRIANGLE BACK", 256, 194, FONT_SMALL, JUSTIFY_CENTER | ORANGE);
+		DecalFont_DrawLine("^ BACK", 256, 194, FONT_SMALL, JUSTIFY_CENTER | ORANGE);
 	}
 	else if (page->chart >= 0)
 	{
-		DecalFont_DrawLine(page->title, 256, 34, FONT_SMALL, JUSTIFY_CENTER | WHITE);
+		DecalFont_DrawLine(page->title, 256, 30, FONT_SMALL, JUSTIFY_CENTER | WHITE);
 		SpecialNights_DrawChart(&s_snCharts[page->chart], ot);
-		snprintf(footer, sizeof(footer), "L1/R1 PAGE %d/%d  TRIANGLE BACK", s_snPage + 1, s_snNumPages);
+		snprintf(footer, sizeof(footer), "L1/R1 PAGE %d/%d  ^ BACK", s_snPage + 1, s_snNumPages);
 		DecalFont_DrawLine(footer, 256, 194, FONT_SMALL, JUSTIFY_CENTER | ORANGE);
 	}
 	else
 	{
-		DecalFont_DrawLine(page->title, 256, 34, FONT_SMALL, JUSTIFY_CENTER | WHITE);
+		DecalFont_DrawLine(page->title, 256, 30, FONT_SMALL, JUSTIFY_CENTER | WHITE);
 
 		for (s32 col = 0; col < page->numCols; col++)
 		{
@@ -678,8 +811,8 @@ void MM_SpecialNightsStats_MenuProc(struct RectMenu *menu)
 			}
 		}
 
-		snprintf(footer, sizeof(footer), "L1/R1 PAGE %d/%d  %sTRIANGLE BACK", s_snPage + 1, s_snNumPages,
-		         (page->numRows > SN_SCREEN_VISIBLE) ? "UP/DOWN  " : "");
+		snprintf(footer, sizeof(footer), "L1/R1 PAGE %d/%d  %s%s", s_snPage + 1, s_snNumPages, (page->numRows > SN_SCREEN_VISIBLE) ? "UP/DOWN  " : "",
+		         page->cups ? "* FIX NAMES  ^ BACK" : "^ BACK");
 		DecalFont_DrawLine(footer, 256, 194, FONT_SMALL, JUSTIFY_CENTER | ORANGE);
 	}
 

@@ -887,6 +887,9 @@ void VehPickupItem_ShootNow(struct Driver *d, s32 weaponID, s32 flags)
 			}
 			if (victim != d)
 			{
+#if defined(CTR_NATIVE)
+				SpecialNights_HitWith(SN_HIT_CLOCK, d);
+#endif
 				if (RB_Hazard_HurtDriver(victim, CLOCK_HURT_REASON, 0, 0) != 0)
 				{
 					if (d->numWumpas >= DRIVER_WUMPA_JUICED_COUNT)
@@ -1540,7 +1543,14 @@ void VehPickupItem_ShootOnCirclePress(struct Driver *d)
 
 	if (d->pendingDamageType != 0)
 	{
+#if defined(CTR_NATIVE)
+		// Special Nights: who hit whom. The damage type is reset by the call.
+		const s32 damageType = d->pendingDamageType;
+		const b32 landed = VehPickState_NewState(d, damageType, d->pendingDamageAttacker, d->pendingDamageReasonByte) != 0;
+		SpecialNights_CountHit(landed, d, d->pendingDamageAttacker, damageType, d->pendingDamageReasonByte, true);
+#else
 		VehPickState_NewState(d, d->pendingDamageType, d->pendingDamageAttacker, d->pendingDamageReasonByte);
+#endif
 	}
 
 	// If you want to fire a weapon

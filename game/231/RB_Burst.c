@@ -84,6 +84,9 @@ static inline void RB_Burst_CollThread(struct ScratchpadStruct *sps, struct Thre
 			attacker = ((struct MineWeapon *)weaponObj)->instParent->thread->object;
 
 			// blast driver
+#if defined(CTR_NATIVE)
+			SpecialNights_HitWith((weaponModel == PU_EXPLOSIVE_CRATE) ? SN_HIT_NITRO : (weaponModel == STATIC_CRATE_TNT) ? SN_HIT_TNT : SN_HIT_BEAKER, NULL);
+#endif
 			RB_Hazard_HurtDriver(t->object, 2, attacker, 2);
 		}
 		else

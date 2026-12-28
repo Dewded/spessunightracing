@@ -213,6 +213,9 @@ void RB_GenericMine_ThTick(struct Thread *t)
 		{
 			struct Instance *attached;
 			// blasted driver
+#if defined(CTR_NATIVE)
+			SpecialNights_HitWith(((s16)model == PU_EXPLOSIVE_CRATE) ? SN_HIT_NITRO : SN_HIT_TNT, mw->instParent->thread->object);
+#endif
 			RB_Hazard_HurtDriver(d, 2, 0, 2);
 
 			// icon damage timer, draw icon as red
@@ -239,6 +242,9 @@ void RB_GenericMine_ThTick(struct Thread *t)
 		// if driver has squished timer
 		if (d->squishTimer != 0)
 		{
+#if defined(CTR_NATIVE)
+			SpecialNights_HitWith(((s16)model == PU_EXPLOSIVE_CRATE) ? SN_HIT_NITRO : SN_HIT_TNT, mw->instParent->thread->object);
+#endif
 			RB_Hazard_HurtDriver(d, 2, 0, 2);
 
 			d->damageColorTimer = 0x1e;
@@ -249,6 +255,9 @@ void RB_GenericMine_ThTick(struct Thread *t)
 		// if model is Nitro
 		if ((s16)model == PU_EXPLOSIVE_CRATE)
 		{
+#if defined(CTR_NATIVE)
+			SpecialNights_HitWith(SN_HIT_NITRO, NULL);
+#endif
 			RB_Hazard_HurtDriver(d, 2, mw->instParent->thread->object, 2);
 
 			// icon damage timer, draw icon as green

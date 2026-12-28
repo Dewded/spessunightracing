@@ -927,6 +927,14 @@ void MM_Characters_MenuProc(struct RectMenu *unused)
 			{
 				MM_Characters_HideDrivers();
 
+#if defined(CTR_NATIVE)
+				// Special Nights: a Spessu Night knows which cup it is.
+				if (MM_SpecialNight_StartCup())
+				{
+					return;
+				}
+#endif
+
 				// if you are in a cup
 				if ((GAME_TRACKER->gameMode2 & CUP_ANY_KIND) != 0)
 				{
@@ -940,6 +948,14 @@ void MM_Characters_MenuProc(struct RectMenu *unused)
 				MM_TrackSelect_Init();
 				return;
 			}
+
+#if defined(CTR_NATIVE)
+			if (MM_SpecialNight_BackFromCharacters())
+			{
+				MM_Characters_HideDrivers();
+				return;
+			}
+#endif
 
 			// if returning to main menu
 			MM_JumpTo_Title_Returning();

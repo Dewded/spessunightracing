@@ -1499,7 +1499,14 @@ void BOTS_ThTick_Drive(struct Thread *botThread)
 	}
 	else
 	{
+#if defined(CTR_NATIVE)
+		// Special Nights: who hit whom. The damage type is reset by the call.
+		const s32 damageType = botDriver->pendingDamageType;
+		const b32 landed = BOTS_ChangeState(botDriver, damageType, botDriver->pendingDamageAttacker, botDriver->pendingDamageReasonByte) != 0;
+		SpecialNights_CountHit(landed, botDriver, botDriver->pendingDamageAttacker, damageType, botDriver->pendingDamageReasonByte, true);
+#else
 		BOTS_ChangeState(botDriver, botDriver->pendingDamageType, botDriver->pendingDamageAttacker, botDriver->pendingDamageReasonByte);
+#endif
 	}
 
 	elapsedMilliseconds = gGT->elapsedTimeMS; // local_34

@@ -216,5 +216,12 @@ if(BUILD_TESTING)
         )
         target_link_options(ctr_gte_gpl_shift_regression PRIVATE -fsanitize=undefined -fno-sanitize-recover=all)
         add_test(NAME ctr_gte_gpl_shift_regression COMMAND $<TARGET_FILE:ctr_gte_gpl_shift_regression>)
+
+        add_executable(special_nights_draw_test tests/special_nights_draw_test.c)
+        set_target_properties(special_nights_draw_test PROPERTIES
+            C_STANDARD 17
+            C_STANDARD_REQUIRED ON
+        )
+        add_test(NAME special_nights_draw COMMAND $<TARGET_FILE:special_nights_draw_test>)
     endif()
 endif()

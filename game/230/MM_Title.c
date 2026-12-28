@@ -150,6 +150,15 @@ HANDLE_EXITING:
 		MM_DESIRED_MENU = MM_SpecialNightsStats_Menu();
 		break;
 
+	// A Spessu Night
+	case MM_EXIT_ROUTE_SPECIAL_NIGHT:
+
+		MM_Title_CameraReset();
+		MM_Title_KillThread();
+		MM_SpecialNight_Init();
+		MM_DESIRED_MENU = MM_SpecialNight_Menu();
+		break;
+
 	// Special Nights settings, over a picture of their own
 	case MM_EXIT_ROUTE_SPECIAL_NIGHTS_SETTINGS:
 

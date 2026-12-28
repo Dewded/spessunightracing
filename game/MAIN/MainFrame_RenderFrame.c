@@ -998,6 +998,11 @@ void RenderAllHUD(struct GameTracker *gGT)
 	hudFlags = gGT->hudFlags;
 	gameMode1 = gGT->gameMode1;
 
+#if defined(CTR_NATIVE)
+	SpecialNights_DrawDriverNames(gGT);
+	SpecialNights_DrawPodiumNames(gGT);
+#endif
+
 	// if drawing intro-race title bars
 	if ((gGT->numPlyrCurrGame == 1) && ((hudFlags & HUD_FLAG_INTRO_RACE_TITLE_BARS) != 0) && ((gameMode1 & START_OF_RACE) != 0))
 	{

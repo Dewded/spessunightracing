@@ -217,6 +217,9 @@ advanceTimer:
 	{
 		// Blow up
 
+#if defined(CTR_NATIVE)
+		SpecialNights_HitWith(SN_HIT_TNT, NULL);
+#endif
 		RB_Hazard_HurtDriver(mw->driverTarget, 2, mw->instParent->thread->object, 0);
 
 		// icon damage timer, draw icon as red

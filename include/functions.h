@@ -469,6 +469,37 @@ void SpecialNights_DrawProfile(s32 playerIndex, s32 posX, s32 posY);
 void SpecialNights_StatsFrame(struct GameTracker *gGT);
 void SpecialNights_StatsRecordRace(struct GameTracker *gGT, const int *pointsPerPosition);
 void SpecialNights_StatsRecordCupEnd(struct GameTracker *gGT);
+// What hit a kart, for the tables of who hits whom.
+enum SpecialNightsHitWeapon
+{
+	SN_HIT_NONE, // go by the game's own reason
+	SN_HIT_BOMB,
+	SN_HIT_ROCKET,
+	SN_HIT_BEAKER,
+	SN_HIT_TNT,
+	SN_HIT_NITRO,
+	SN_HIT_ORB,
+	SN_HIT_MASK,
+	SN_HIT_SHIELD,
+	SN_HIT_TURBO,
+	SN_HIT_CLOCK,
+	SN_HIT_BY_TRACK,
+	SN_HIT_WEAPON_COUNT,
+};
+void SpecialNights_HitWith(s32 weapon, struct Driver *owner);
+void SpecialNights_CountHit(b32 landed, struct Driver *victim, struct Driver *attacker, s32 damageType, s32 reason, b32 crash);
+// A Spessu Night (SpecialNightsEvening.c, 230/MM_SpecialNight.c).
+b32 SpecialNights_EveningCup(void);
+void SpecialNights_DrawDriverNames(struct GameTracker *gGT);
+void SpecialNights_DrawPodiumNames(struct GameTracker *gGT);
+b32 SpecialNights_IsNightModeRow(s32 stringIndex);
+void MM_SpecialNight_Init(void);
+void MM_SpecialNight_InitWhoDrove(void);
+struct RectMenu *MM_SpecialNight_Menu(void);
+void MM_SpecialNight_MenuProc(struct RectMenu *menu);
+b32 MM_SpecialNight_Returning(void);
+b32 MM_SpecialNight_StartCup(void);
+b32 MM_SpecialNight_BackFromCharacters(void);
 void SpecialNights_PatchLanguageStrings(void);
 void SpecialNights_RibbonVramUploaded(void);
 void SpecialNights_RibbonUpdate(void);
@@ -540,6 +571,7 @@ void MM_SpecialNightsStats_MenuProc(struct RectMenu *menu);
 // Title menu exit routes to the stats and settings screens (retail routes are 0-5).
 #define MM_EXIT_ROUTE_SPECIAL_NIGHTS_STATS    0x40
 #define MM_EXIT_ROUTE_SPECIAL_NIGHTS_SETTINGS 0x41
+#define MM_EXIT_ROUTE_SPECIAL_NIGHT           0x42
 struct Model *SpecialNights_GetOxidePreviewModel(void);
 #endif
 #if defined(CTR_NATIVE)
