@@ -774,7 +774,8 @@ void DrawUnpluggedMsg(struct GameTracker *gGT, struct GamepadSystem *gGamepads)
 		return;
 	}
 
-	if (MainFrame_HaveAllPads(gGT->numPlyrNextGame))
+	// A replay is run with the first controller alone.
+	if (MainFrame_HaveAllPads(MAINFRAME_ON_STAGE() ? 1 : gGT->numPlyrNextGame))
 	{
 		return;
 	}
