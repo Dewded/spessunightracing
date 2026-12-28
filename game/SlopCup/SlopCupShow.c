@@ -24,6 +24,7 @@ struct SlopShowSwap
 	struct Level *level;
 	struct VisMem *visMem;
 	u8 players;
+	u32 renderFlags;
 	struct CameraDC camera;
 };
 
@@ -323,10 +324,15 @@ void SlopCup_ShowBegin(struct GameTracker *gGT, s32 middle, float ms)
 	s_slopShow.menu.level = gGT->level1;
 	s_slopShow.menu.visMem = gGT->visMem1;
 	s_slopShow.menu.players = gGT->numPlyrCurrGame;
+	s_slopShow.menu.renderFlags = gGT->renderFlags;
 	s_slopShow.menu.camera = *camera;
 	gGT->level1 = &s_slopShow.level;
 	gGT->visMem1 = &s_slopLevel.visMem;
 	gGT->numPlyrCurrGame = 1;
+	// The main menu draws no level at all, only its models in front of the checkered
+	// flag. A track wants everything a race draws, and no flag.
+	gGT->renderFlags = RENDER_FLAG_DRAW_LEVEL | RENDER_FLAG_RENDER_BUCKET | RENDER_FLAG_EFFECT_BUCKETS | RENDER_FLAG_TIRES | RENDER_FLAG_PARTICLES |
+	                   RENDER_FLAG_SHADOWS | RENDER_FLAG_HEAT_EFFECT | RENDER_FLAG_CLEAR_BACK_BUFFER;
 	camera->visLeafSrc = seen->visLeafSrc;
 	camera->visFaceSrc = seen->visFaceSrc;
 	camera->visInstSrc = s_slopLevel.noInstances;
@@ -351,6 +357,7 @@ void SlopCup_ShowEnd(struct GameTracker *gGT)
 	gGT->level1 = s_slopShow.menu.level;
 	gGT->visMem1 = s_slopShow.menu.visMem;
 	gGT->numPlyrCurrGame = s_slopShow.menu.players;
+	gGT->renderFlags = s_slopShow.menu.renderFlags;
 	gGT->cameraDC[0] = s_slopShow.menu.camera;
 	s_slopCup.active = false;
 	s_slopShow.drawing = false;

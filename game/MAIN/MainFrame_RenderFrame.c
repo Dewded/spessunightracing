@@ -679,8 +679,15 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 			WindowDivsionLines(gGT);
 		}
 
+#if defined(CTR_NATIVE)
+		// Special Nights: nobody races on the settings screen's track.
+		const b32 noRace = MAINFRAME_ON_STAGE() || SlopCup_ShowIsOpen();
+#else
+		const b32 noRace = false;
+#endif
+
 		// if game is not loading
-		if ((sdata->Loading.stage == LOAD_IDLE) && !MAINFRAME_ON_STAGE())
+		if ((sdata->Loading.stage == LOAD_IDLE) && !noRace)
 		{
 			// If game is not paused
 			if ((gGT->gameMode1 & PAUSE_ALL) == 0)
