@@ -277,14 +277,14 @@ internal void SpecialNights_DrawWatch(struct GameTracker *gGT, u32 *ot)
 	SpecialNights_ShowText(text, 256, 216 - SN_SHOW_BAR - 13, FONT_SMALL, JUSTIFY_CENTER | SpecialNights_TapeColor(t, s->who));
 	if (s_snWatch.help > 0)
 	{
-		const Color shade = {.r = 60, .g = 60, .b = 60};
+		const Color shade = {.r = 8, .g = 8, .b = 24};
 		RECT box = {24, 28, 464, 42};
 		s_snShow.text = box;
 		SpecialNights_ShowText("* PAUSE   [ CAMERA   @ DRIVER   ^ BACK", 256, 32, FONT_SMALL, JUSTIFY_CENTER | WHITE);
 		SpecialNights_ShowText("LEFT/RIGHT WIND   UP/DOWN SPEED", 256, 44, FONT_SMALL, JUSTIFY_CENTER | WHITE);
 		SpecialNights_ShowText(t->keep ? "L1/R1 BEST BITS   SELECT DON'T KEEP" : "L1/R1 BEST BITS   SELECT KEEP IT", 256, 56, FONT_SMALL,
 		                       JUSTIFY_CENTER | WHITE);
-		CTR_Box_DrawClearBox(&box, &shade, TRANS_50_DECAL, ot, mem);
+		CTR_Box_DrawClearBox(&box, &shade, TRANS_50, ot, mem);
 	}
 }
 
