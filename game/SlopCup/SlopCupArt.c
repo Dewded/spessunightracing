@@ -2016,6 +2016,9 @@ internal void Slop_WriteLayout(struct TextureLayout *layout, const struct SlopAr
 	layout->clut = t->clut;
 	const s32 y = SLOP_PAGE_Y(t->page[mip]);
 	layout->tpage = (u16)((SLOP_PAGE_X(t->page[mip]) >> 6) | ((y & 256) >> 4) | (1 << 7) | NATIVE_TPAGE_BANK(y >> 9)); // 8 bits a texel
+	// The game draws a polygon with "adds a quarter" as a solid one, and those go to the
+	// graphics card thousands at a time. One that might let something through goes alone.
+	layout->tpage |= (t != &s_slopArt.textures[SLOP_TEX_SHADE]) ? 0x60 : 0;
 }
 
 internal u32 Slop_WindowKey(s32 what, s32 nu, s32 nv, s32 tu, s32 tv)

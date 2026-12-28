@@ -99,7 +99,7 @@ typedef struct
 	const char *debugText;
 } GPUDrawSplit;
 
-#define MAX_DRAW_SPLITS 16384
+#define MAX_DRAW_SPLITS         32768
 // Room for one primitive past a full vertex buffer; ParsePrimitive drops it again.
 #define NATIVE_GPU_VERTEX_SLACK 256
 
