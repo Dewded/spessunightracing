@@ -34,6 +34,7 @@ volatile int gCtrDebugSkipLevelGeometry = 0;
 #include <stdlib.h>
 #include <string.h>
 #include <platform/native_rt.h>
+#include <platform/native_subpixel.h>
 
 // Boost pads: trigger quads whose terrain byte says turbo (bit 0) or super
 // turbo (bit 1), as the collision code reads them.
@@ -485,6 +486,21 @@ static void MainFrame_RtHeadlights(struct GameTracker *gGT)
 	}
 }
 
+// What is projected from here on is seen by this player (NULL: by nobody in
+// particular), see native_subpixel.h. Only does something with three or four players.
+void MainRender_FineCorners(const struct PushBuffer *pb, s32 depthShift)
+{
+	const struct GameTracker *gGT = GAME_TRACKER;
+
+	if (pb == NULL)
+	{
+		NativeSubpixel_End();
+		return;
+	}
+	NativeSubpixel_Begin((s32)(pb - &gGT->pushBuffer[0]), gGT->backBuffer->drawEnv.ofs[0] + pb->rect.x, gGT->backBuffer->drawEnv.ofs[1] + pb->rect.y,
+	                     depthShift);
+}
+
 static void MainFrame_RtBeginCapture(struct GameTracker *gGT, int kind)
 {
 	struct PrimMem *primMem = &gGT->backBuffer->primMem;
@@ -524,6 +540,18 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 #endif
 	struct Level *lev = gGT->level1;
 	struct mesh_info *ptr_mesh_info = 0;
+
+#if defined(CTR_NATIVE)
+	// A quarter of the screen gets corners twice as fine, like everything else in it.
+	if ((gGT->numPlyrCurrGame > 2) && !NativeDisplay_RetailTracks())
+	{
+		NativeSubpixel_NewFrame(gGT->backBuffer->primMem.start, gGT->backBuffer->primMem.end);
+	}
+	else
+	{
+		NativeSubpixel_Off();
+	}
+#endif
 
 	MAINFRAME_PERF_BEGIN(NATIVE_PERF_BUCKET_MAINFRAME_SETUP);
 	DrawUnpluggedMsg(gGT, gGamepads);
@@ -1420,6 +1448,85 @@ static s32 RenderAllLevelGeometry_ScaleDistanceShift8(s32 distToScreen, s32 scal
 	return CTR_MipsSra(product, 8);
 }
 
+#if defined(CTR_NATIVE)
+#define MAIN_RENDER_LEVEL_HAS_SCVERT 4
+#define MAIN_RENDER_LEVEL_HAS_GLOW   1
+
+// Special Nights: split screen, drawn as well as a race alone.
+//
+// Retail draws the track in a way of its own for every number of players. With three
+// or four, coarse textures and big polygons begin some 1600 units away, where one
+// player has them from 10800 on, and there is no sky but its glow. Here every view is
+// drawn as the single player's is, and changes its detail at the same distances.
+internal void MainRender_FullViews(struct GameTracker *gGT, struct Level *level1, struct mesh_info *mesh)
+{
+	struct MainRenderLevelGeometryScratch *scratch = CTR_SCRATCHPAD_PTR(struct MainRenderLevelGeometryScratch, 0);
+	struct VisMem *visMem = gGT->visMem1;
+	const s32 players = gGT->numPlyrCurrGame;
+
+	if ((level1->configFlags & MAIN_RENDER_LEVEL_HAS_SCVERT) != 0)
+	{
+		// Each vertex is worked out from what it was at first: it doesn't matter how many see it.
+		for (s32 i = 0; i < players; i++)
+		{
+			AnimateQuad(gGT->timer << 7, level1->numSCVert, level1->ptrSCVert, visMem->visSCVertList[i]);
+		}
+	}
+	else if (players == 2)
+	{
+		AnimateWater2P(gGT->timer, level1->numWaterVertices, level1->ptr_water, level1->ptr_tex_waterEnvMap, visMem->visOVertList[0], visMem->visOVertList[1]);
+	}
+	else if (players == 3)
+	{
+		AnimateWater3P(gGT->timer, level1->numWaterVertices, level1->ptr_water, level1->ptr_tex_waterEnvMap, visMem->visOVertList[0], visMem->visOVertList[1],
+		               visMem->visOVertList[2]);
+	}
+	else
+	{
+		AnimateWater4P(gGT->timer, level1->numWaterVertices, level1->ptr_water, level1->ptr_tex_waterEnvMap, visMem->visOVertList[0], visMem->visOVertList[1],
+		               visMem->visOVertList[2], visMem->visOVertList[3]);
+	}
+
+	RenderLists_PreInit();
+	gGT->bspLeafsDrawn = 0;
+	for (s32 i = 0; i < players; i++)
+	{
+		struct PushBuffer *pb = &gGT->pushBuffer[i];
+		// A quarter of the screen has half the lens for the same angle of view.
+		const s32 lens = (players > 2) ? (pb->distanceToScreen_PREV * 2) : pb->distanceToScreen_PREV;
+
+		// One view after the other, all with the first one's lists. The draws before
+		// used this scratch memory for something else.
+		CTR_ClearRenderLists_1P2P(gGT, 1);
+		scratch->depthScale = RenderAllLevelGeometry_ScaleDistanceShift8(lens, 0x2080);
+		scratch->bspLodDistanceThreshold = CTR_MipsMulLo(lens, 0x1a);
+		scratch->textureLodDepthThreshold0 = CTR_MipsMulLo(lens, 0x18);
+		scratch->textureLodDepthThreshold1 = CTR_MipsMulLo(lens, 0xc);
+		scratch->topLevelNearDepthThreshold = CTR_MipsMulLo(lens, 7);
+		scratch->recursiveNearDepthThreshold = RenderAllLevelGeometry_ScaleDistanceShift8(lens, 0x380);
+		scratch->fullDynamicFadeDepthStart = CTR_MipsAddLo(scratch->bspLodDistanceThreshold, MAIN_RENDER_LEVEL_GEOMETRY_FULL_DYNAMIC_FADE_OFFSET);
+
+		gGT->bspLeafsDrawn += RenderLists_Init1P2P(mesh->bspRoot, visMem->visLeafList[i], pb, (u32)&gGT->LevRenderLists[0], visMem->bspList[i], 1);
+		if (NativeRt_IsEnabled())
+		{
+			MainFrame_RtBeginCapture(gGT, NATIVE_RT_CAPTURE_LEVEL);
+		}
+		MainRender_FineCorners(pb, 0);
+		DrawLevelOvr1P(&gGT->LevRenderLists[0], pb, (struct BSP *)mesh, &gGT->backBuffer->primMem, visMem->visFaceList[i], level1->ptr_tex_waterEnvMap);
+		MainRender_FineCorners(NULL, 0);
+		NativeRt_EndCapture();
+
+		NativeRt_BeginNightTint(gGT->backBuffer->primMem.cursor, NATIVE_RT_TINT_SKY);
+		DrawSky_Full(level1->ptr_skybox, pb, &gGT->backBuffer->primMem);
+		if (((level1->configFlags & MAIN_RENDER_LEVEL_HAS_GLOW) != 0) || (level1->ptr_skybox == NULL))
+		{
+			CAM_SkyboxGlow(&level1->glowGradient[0], pb, &gGT->backBuffer->primMem, &pb->ptrOT[0x3ff]);
+		}
+		NativeRt_EndNightTint(gGT->backBuffer->primMem.cursor);
+	}
+}
+#endif
+
 void RenderAllLevelGeometry(struct GameTracker *gGT, struct Level *level1, struct mesh_info *ptr_mesh_info)
 {
 	int i;
@@ -1439,6 +1546,14 @@ void RenderAllLevelGeometry(struct GameTracker *gGT, struct Level *level1, struc
 	}
 
 	numPlyrCurrGame = gGT->numPlyrCurrGame;
+
+#if defined(CTR_NATIVE)
+	if ((numPlyrCurrGame > 1) && !NativeDisplay_RetailTracks())
+	{
+		MainRender_FullViews(gGT, level1, ptr_mesh_info);
+		return;
+	}
+#endif
 
 	if (numPlyrCurrGame == 1)
 	{

@@ -5947,8 +5947,12 @@ void RenderBucket_Execute(void *param_1, struct PrimMem *param_2)
 			}
 			NativeRt_SetCaptureOwner(rtViewport, entry->inst, rtOwnerFlags);
 			NativeRt_SetCaptureScale(RenderBucket_RtViewScale(entry->inst, ctx.idpp, ctx.pb));
+			MainRender_FineCorners((rtViewport >= 0) ? ctx.pb : NULL, 2);
 		}
 #endif
 		RenderBucket_DispatchDrawFunc(&ctx);
 	}
+#if defined(CTR_NATIVE)
+	MainRender_FineCorners(NULL, 0);
+#endif
 }

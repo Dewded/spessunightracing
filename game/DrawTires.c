@@ -614,8 +614,12 @@ static int DrawTiresSolid_StagePlayer(struct DrawTiresScratch *scratch, struct D
 	NativeRt_SetCaptureOwner((pb == &GAME_TRACKER->pushBuffer[playerIndex]) ? playerIndex : -1, &driver->wheelSprites,
 	                         NATIVE_RT_OWNER_MODEL | NATIVE_RT_OWNER_FACING);
 	NativeRt_SetCaptureScale(0.25f);
+	MainRender_FineCorners((pb == &GAME_TRACKER->pushBuffer[playerIndex]) ? pb : NULL, 2);
 #endif
 	DrawTiresSolid_ProjectWheelQuads(scratch, primMem, primCount);
+#if defined(CTR_NATIVE)
+	MainRender_FineCorners(NULL, 0);
+#endif
 
 	return 1;
 }
@@ -1177,8 +1181,12 @@ static int DrawTiresReflection_StagePlayer(struct DrawTiresScratch *scratch, str
 	NativeRt_SetCaptureOwner((pb == &GAME_TRACKER->pushBuffer[playerIndex]) ? playerIndex : -1, &driver->wheelSprites,
 	                         NATIVE_RT_OWNER_MODEL | NATIVE_RT_OWNER_FACING);
 	NativeRt_SetCaptureScale(0.25f);
+	MainRender_FineCorners((pb == &GAME_TRACKER->pushBuffer[playerIndex]) ? pb : NULL, 2);
 #endif
 	DrawTiresReflection_ProjectWheelQuads(scratch, primMem, primCount);
+#if defined(CTR_NATIVE)
+	MainRender_FineCorners(NULL, 0);
+#endif
 
 	return 1;
 }

@@ -1054,13 +1054,13 @@ const char *gte_shader_32_rgba = "	uniform sampler2D s_texture;\n"
                                  "		rtWriteGbuffer();\n"
                                  "	}\n";
 
-#define GTE_PERSPECTIVE_CORRECTION "	gl_Position = Projection * vec4(a_position.xy, 0.0, 1.0);\n"
+#define GTE_PERSPECTIVE_CORRECTION "	gl_Position = Projection * vec4(a_position.xy + vec2(mod(a_extra.w, 8.0), floor(a_extra.w / 8.0)) / 8.0, 0.0, 1.0);\n"
 
 #define GTE_VERTEX_SHADER                                                                                         \
 	"	attribute vec4 a_position;\n"                                                                               \
 	"	attribute vec4 a_texcoord; // uv, color multiplier, dither\n"                                               \
 	"	attribute vec4 a_color;\n"                                                                                  \
-	"	attribute vec4 a_extra; // texcoord.xy ofs, tint flag, unused\n"                                            \
+	"	attribute vec4 a_extra; // texcoord.xy ofs, tint flag, part of a pixel\n"                                   \
 	"	attribute vec4 a_rt; // RT: x/z, y/z, 1/z, triangle id\n"                                                   \
 	"	uniform mat4 Projection;\n"                                                                                 \
 	"	const vec2 c_UVFudge = vec2(0.00025, 0.00025);\n"                                                           \

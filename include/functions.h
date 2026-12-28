@@ -531,6 +531,7 @@ void SpecialNights_AssignAiAfterPacks(s32 levelLOD);
 void SpecialNights_PrepareRaceModels(struct GameTracker *gGT);
 struct Model *SpecialNights_FindRaceModel(const char *name);
 s32 SpecialNights_LevelFileLod(s32 lod);
+void MainRender_FineCorners(const struct PushBuffer *pb, s32 depthShift);
 void SpecialNights_ResetBlueFlames(void);
 b32 SpecialNights_BotSeat(s32 seat);
 b32 SpecialNights_BotSeatReady(s32 seat);

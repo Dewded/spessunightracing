@@ -15,6 +15,7 @@
 #include "platform/native_perf.h"
 #include "platform/native_renderer.h"
 #include "platform/native_rt.h"
+#include "platform/native_subpixel.h"
 
 #include <assert.h>
 #include <stdbool.h>
@@ -396,6 +397,17 @@ void MakeLineArray(GrVertex *vertex, VERTTYPE *p0, VERTTYPE *p1)
 	} // TODO diagonal line alignment
 }
 
+// The finer corners of the view that is being drawn, see native_subpixel.h. What is
+// laid over the whole screen starts where the first view does, but has none.
+internal const struct NativeSubpixelView *NativeGpu_FineCorners(const VERTTYPE *corner)
+{
+	if (activeDrawEnv.clip.w > 400)
+	{
+		return NULL;
+	}
+	return NativeSubpixel_FindView(corner, activeDrawEnv.ofs[0], activeDrawEnv.ofs[1]);
+}
+
 void MakeVertexTriangle(GrVertex *vertex, VERTTYPE *p0, VERTTYPE *p1, VERTTYPE *p2)
 {
 	assert(p0);
@@ -415,6 +427,14 @@ void MakeVertexTriangle(GrVertex *vertex, VERTTYPE *p0, VERTTYPE *p1, VERTTYPE *
 
 	vertex[2].x = p2[0] + ofsX;
 	vertex[2].y = p2[1] + ofsY;
+
+	const struct NativeSubpixelView *fine = NativeGpu_FineCorners(p0);
+	if (fine != NULL)
+	{
+		vertex[0]._p1 = NativeSubpixel_Corner(fine, p0);
+		vertex[1]._p1 = NativeSubpixel_Corner(fine, p1);
+		vertex[2]._p1 = NativeSubpixel_Corner(fine, p2);
+	}
 }
 
 void MakeVertexQuad(GrVertex *vertex, VERTTYPE *p0, VERTTYPE *p1, VERTTYPE *p2, VERTTYPE *p3)
@@ -440,6 +460,15 @@ void MakeVertexQuad(GrVertex *vertex, VERTTYPE *p0, VERTTYPE *p1, VERTTYPE *p2, 
 
 	vertex[3].x = p3[0] + ofsX;
 	vertex[3].y = p3[1] + ofsY;
+
+	const struct NativeSubpixelView *fine = NativeGpu_FineCorners(p0);
+	if (fine != NULL)
+	{
+		vertex[0]._p1 = NativeSubpixel_Corner(fine, p0);
+		vertex[1]._p1 = NativeSubpixel_Corner(fine, p1);
+		vertex[2]._p1 = NativeSubpixel_Corner(fine, p2);
+		vertex[3]._p1 = NativeSubpixel_Corner(fine, p3);
+	}
 }
 
 void MakeVertexRect(GrVertex *vertex, VERTTYPE *p0, s16 w, s16 h)

@@ -9,6 +9,7 @@
 #include <psx/libgte.h>
 #if defined(CTR_NATIVE_RT_CAPTURE)
 #include <platform/native_rt.h>
+#include <platform/native_subpixel.h>
 #endif
 
 GTERegisters gteRegs;
@@ -323,6 +324,10 @@ internal int GTE_RotTransPers(int idx, int lm)
 	C2_SY2 = Lm_G2(F((s64)C2_OFY + ((s64)C2_IR2 * h_over_sz3)) >> 16);
 
 #if defined(CTR_NATIVE_RT_CAPTURE)
+	if (g_nativeSubpixelActive)
+	{
+		NativeSubpixel_Record((s64)C2_OFX + ((s64)C2_IR1 * h_over_sz3), (s64)C2_OFY + ((s64)C2_IR2 * h_over_sz3), C2_SZ3);
+	}
 	if (g_nativeRtCaptureActive)
 	{
 		// RT lighting: log the exact camera-space position behind this screen
@@ -362,6 +367,16 @@ int GTE_operator(int op)
 		return 1;
 
 	case 0x06:
+#if defined(CTR_NATIVE_RT_CAPTURE)
+		if (g_nativeSubpixelActive)
+		{
+			// A sliver thinner than a pixel is seen now: it must not count as nothing.
+			const s16 corners[3][2] = {{C2_SX0, C2_SY0}, {C2_SX1, C2_SY1}, {C2_SX2, C2_SY2}};
+			C2_MAC0 = NativeSubpixel_Area(corners);
+			C2_FLAG = 0;
+			return 1;
+		}
+#endif
 		C2_MAC0 = (int)(F((s64)(C2_SX0 * C2_SY1) + (C2_SX1 * C2_SY2) + (C2_SX2 * C2_SY0) - (C2_SX0 * C2_SY2) - (C2_SX1 * C2_SY0) - (C2_SX2 * C2_SY1)));
 		C2_FLAG = 0;
 		return 1;
