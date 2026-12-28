@@ -1636,7 +1636,7 @@ internal void NativeRt_WriteTexRecord(float *out, const u8 *uv, u32 tpageClut)
 	{
 		out[i] = (float)uv[i];
 	}
-	out[6] = (float)((tpageClut & 0x1ffu) | (((tpageClut & NATIVE_TPAGE_BANK_MASK) >> NATIVE_TPAGE_BANK_SHIFT) << 9));
+	out[6] = (float)((tpageClut & 0x1ffu) | ((u32)NATIVE_TPAGE_BANK_OF(tpageClut) << 9));
 	out[7] = (float)(tpageClut >> 16);
 }
 

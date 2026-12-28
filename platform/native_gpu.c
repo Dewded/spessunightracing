@@ -57,13 +57,13 @@ internal short GetTPageBase(int tpage)
 
 	// NOTE(aalhendi): ctr-native local divergence for CTR retail emitters. The
 	// shader wants xPage + yPage * 16, not raw draw-mode bits.
-	return (s16)((page & 0xf) | ((page & 0x10) ? 0x10 : 0) | (((page & NATIVE_TPAGE_BANK_MASK) >> NATIVE_TPAGE_BANK_SHIFT) << 5));
+	return (s16)((page & 0xf) | ((page & 0x10) ? 0x10 : 0) | (NATIVE_TPAGE_BANK_OF(page) << 5));
 }
 
 // The native texture bank starts 512 rows down, which is CLUT bit 15.
 internal s16 NativeGpu_BankClut(int tpage, s16 clut)
 {
-	return ((tpage & NATIVE_TPAGE_BANK_MASK) != 0) ? (s16)((u16)clut | 0x8000u) : clut;
+	return (NATIVE_TPAGE_BANK_OF(tpage) != 0) ? (s16)((u16)clut | 0x8000u) : clut;
 }
 
 internal s16 NativeGpu_SignExtend11(u32 value)
@@ -518,7 +518,7 @@ void MakeTexcoordQuad(GrVertex *vertex, u8 *uv0, u8 *uv1, u8 *uv2, u8 *uv3, s16 
 	    vertex[3].tcy = -1;
 	}*/
 	// Native tint flag (Special Nights blue flames) rides in the spare vertex byte.
-	const s8 tint = ((page & NATIVE_TPAGE_FLAG_TINT_BLUE) == NATIVE_TPAGE_FLAG_TINT_BLUE) ? 1 : 0;
+	const s8 tint = NATIVE_TPAGE_IS_TINTED(page) ? 1 : 0;
 	vertex[0]._p0 = tint;
 	vertex[1]._p0 = tint;
 	vertex[2]._p0 = tint;
@@ -572,7 +572,7 @@ void MakeTexcoordTriangle(GrVertex *vertex, u8 *uv0, u8 *uv1, u8 *uv2, s16 page,
 	    vertex[3].tcy = -1;
 	}*/
 	// Native tint flag (Special Nights blue flames) rides in the spare vertex byte.
-	const s8 tint = ((page & NATIVE_TPAGE_FLAG_TINT_BLUE) == NATIVE_TPAGE_FLAG_TINT_BLUE) ? 1 : 0;
+	const s8 tint = NATIVE_TPAGE_IS_TINTED(page) ? 1 : 0;
 	vertex[0]._p0 = tint;
 	vertex[1]._p0 = tint;
 	vertex[2]._p0 = tint;
@@ -641,7 +641,7 @@ void MakeTexcoordRect(GrVertex *vertex, u8 *uv, s16 page, s16 clut, s16 w, s16 h
 		vertex[3].tcy = -1;
 	}
 	// Native tint flag (Special Nights blue flames) rides in the spare vertex byte.
-	const s8 tint = ((page & NATIVE_TPAGE_FLAG_TINT_BLUE) == NATIVE_TPAGE_FLAG_TINT_BLUE) ? 1 : 0;
+	const s8 tint = NATIVE_TPAGE_IS_TINTED(page) ? 1 : 0;
 	vertex[0]._p0 = tint;
 	vertex[1]._p0 = tint;
 	vertex[2]._p0 = tint;

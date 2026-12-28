@@ -30,18 +30,21 @@ s32 NativeDisplay_GetSideExtension(s32 screenWidth);
 void NativeDisplay_WidenViewport(s16 *x, s16 *w, s32 screenWidth);
 void NativeDisplay_ClampDrawArea(s16 *x, s16 *w, s32 pageX, s32 pageW);
 
-// Native-only texture page flag in bits 14-15, which the PS1 GPU ignores: the
-// renderer recolours textured primitives carrying it light blue (Special
-// Nights super turbo flames).
-#define NATIVE_TPAGE_FLAG_TINT_BLUE 0xC000
-
-// Native-only texture page bits 13 and 14 (also ignored by the PS1 GPU for
-// polygons): not zero means the page is in the native texture bank instead of
-// PS1 VRAM, in the first, second or third 512 rows of it. Its CLUT is always in
-// the first. See NativeRenderer_LockTextureBank.
-#define NATIVE_TPAGE_BANK_SHIFT     13
-#define NATIVE_TPAGE_BANK_MASK      0x6000
+// Native-only texture page bits 12 to 14, which the PS1 GPU ignores for polygons:
+// not zero means the page is in the native texture bank instead of PS1 VRAM, in the
+// first, second... 512 rows of it. Its CLUT is always in the first. See
+// NativeRenderer_LockTextureBank.
+#define NATIVE_TPAGE_BANK_SHIFT       12
+#define NATIVE_TPAGE_BANK_MASK        0x7000
 #define NATIVE_TPAGE_BANK(part)     (((part) + 1) << NATIVE_TPAGE_BANK_SHIFT)
-#define NATIVE_TEXTURE_BANK_PARTS   3
+#define NATIVE_TEXTURE_BANK_PARTS     5
+// Which one a texture page is in, from 1; 0 for PS1 VRAM.
+#define NATIVE_TPAGE_BANK_OF(tpage)   (NATIVE_TPAGE_IS_TINTED(tpage) ? 0 : (((int)(tpage) & NATIVE_TPAGE_BANK_MASK) >> NATIVE_TPAGE_BANK_SHIFT))
+
+// All of bits 12 to 15 are another mark, for pages in PS1 VRAM: the renderer
+// recolours textured primitives carrying it light blue (Special Nights super turbo
+// flames).
+#define NATIVE_TPAGE_FLAG_TINT_BLUE   0xF000
+#define NATIVE_TPAGE_IS_TINTED(tpage) (((int)(tpage) & NATIVE_TPAGE_FLAG_TINT_BLUE) == NATIVE_TPAGE_FLAG_TINT_BLUE)
 
 #endif

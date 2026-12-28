@@ -2116,7 +2116,7 @@ internal b32 NativeRtGl_TexWindow(u32 tpageClut, const u8 *uv, int corners, stru
 	w->depth = (int)((tpage >> 7) & 3u);
 	w->cx = (int)(clut & 63u) * 16;
 	w->cy = (int)((clut >> 6) & 511u);
-	const int bank = (int)((tpageClut & NATIVE_TPAGE_BANK_MASK) >> NATIVE_TPAGE_BANK_SHIFT);
+	const int bank = NATIVE_TPAGE_BANK_OF(tpageClut);
 	if (bank != 0)
 	{
 		w->py += VRAM_HEIGHT * bank;
