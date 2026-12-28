@@ -222,6 +222,9 @@ over the memory card's. The third page goes to `track-lighting.txt`, which is me
   8. Retail Arcade had 1P (8 racers) and 2P (6 racers) only. VS and Battle stay humans only. Each player needs a
   connected controller, and the keyboard counts as one: **F4** moves the keyboard to the next player slot, **F6**
   cycles gamepads. With three or four inputs connected, the game automatically emulates the PS1 multitap.
+- **The computer drives as anybody:** in Arcade races and cups its drivers are drawn at random from all 16 characters,
+  Oxide too, and never as somebody a player drives as. A cup keeps its line-up for all four races. Adventure keeps the
+  drivers it always had.
 - **Detailed karts at any distance:** multiplayer no longer swaps distant karts for sprites. In races and battles
   every racer uses its high-detail (1P) model. `--retail-karts` keeps retail's lower-detail models for 2P-4P (for
   example if their textures look wrong).

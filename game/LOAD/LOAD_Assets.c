@@ -100,7 +100,7 @@ int LOAD_DriverMPK(struct BigHeader *bigfile, int levelLOD, void (*callback)(str
 	struct GameTracker *gGT;
 
 #if defined(CTR_NATIVE)
-	// Special Nights: 3P/4P Arcade has AI racers; pick them before slot 3 chooses a pack.
+	// Special Nights: 3P Arcade has AI racers; one is needed before slot 3 chooses a pack.
 	SpecialNights_AssignAiBeforePacks(levelLOD);
 #endif
 
@@ -114,6 +114,10 @@ int LOAD_DriverMPK(struct BigHeader *bigfile, int levelLOD, void (*callback)(str
 
 		// load 4P MPK of fourth player
 		LOAD_AppendQueue(bigfile, LT_GETADDR, BI_4PARCADEPACK + GAME_CHARACTER_IDS[3], NULL, callback);
+#if defined(CTR_NATIVE)
+		// Special Nights: who the computer really drives as.
+		SpecialNights_AssignAiAfterPacks(levelLOD);
+#endif
 		return sdata->ptrMPK;
 	}
 
@@ -174,6 +178,9 @@ int LOAD_DriverMPK(struct BigHeader *bigfile, int levelLOD, void (*callback)(str
 
 		// arcade mpk
 		LOAD_AppendQueue(bigfile, LT_GETADDR, BI_1PARCADEPACK + GAME_CHARACTER_IDS[0], NULL, callback);
+#if defined(CTR_NATIVE)
+		SpecialNights_AssignAiAfterPacks(levelLOD);
+#endif
 		return sdata->ptrMPK;
 	}
 
@@ -204,7 +211,6 @@ CheckHighAndPack:
 
 		LOAD_Robots2P(bigfile, GAME_CHARACTER_IDS[0], GAME_CHARACTER_IDS[1], callback);
 #if defined(CTR_NATIVE)
-		// Special Nights: two more AI racers beyond the pack's four.
 		SpecialNights_AssignAiAfterPacks(levelLOD);
 #endif
 		return sdata->ptrMPK;

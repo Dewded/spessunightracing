@@ -182,6 +182,21 @@ stage1:
 
 	// === more banks needed ===
 
+#if defined(CTR_NATIVE)
+	// The sound memory is full: retail never gets there, but with more voices than it had it can
+	// happen. The bank's sounds keep no address, which means that they are not played.
+	if ((sdata->bankFlags == 0) && ((u32)(u16)sdata->audioAllocPtr * 8 + (u32)sdata->audioAllocSize >= 0x7e000))
+	{
+		Platform_Log("[Sound] no room for bank %d (%d bytes)\n", (int)sdata->ptrLastBank->bankID, (int)sdata->audioAllocSize);
+		sdata->ptrLastBank->min = sdata->audioAllocPtr;
+		sdata->ptrLastBank->max = 0;
+		sdata->ptrLastBank->flags |= 2;
+		MEMPACK_PopState();
+		sdata->bankLoadStage = 4;
+		return 1;
+	}
+#endif
+
 	numSectors = ((u32)sdata->audioAllocSize + 0x7ff) >> 0xb;
 	roundedSize = numSectors << 0xb;
 	sdata->numAudioSectors = numSectors;

@@ -233,6 +233,16 @@ u32 Music_AsyncParseBanks(void)
 			characterIndex = sdata->bankCount;
 			if (characterIndex >= playerGT->numPlyrCurrGame)
 			{
+#if defined(CTR_NATIVE)
+				// Special Nights: the computer drives as anybody, and they have a voice too.
+				characterIndex = SpecialNights_AiVoiceSlot(characterIndex);
+				if (characterIndex < 8)
+				{
+					sdata->bankCount = characterIndex;
+					Bank_Load(GAME_CHARACTER_IDS[characterIndex] + 0x37, &thisBank);
+					goto CHARACTER_DONE;
+				}
+#endif
 				nextStage = 3;
 				goto STORE_STAGE;
 			}

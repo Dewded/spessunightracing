@@ -531,6 +531,7 @@ void SpecialNights_RibbonUpdate(void);
 b32 SpecialNights_ArcadeFullGrid(struct GameTracker *gGT);
 void SpecialNights_AssignAiBeforePacks(s32 levelLOD);
 void SpecialNights_AssignAiAfterPacks(s32 levelLOD);
+s32 SpecialNights_AiVoiceSlot(s32 slot);
 void SpecialNights_PrepareRaceModels(struct GameTracker *gGT);
 struct Model *SpecialNights_FindRaceModel(const char *name);
 s32 SpecialNights_LevelFileLod(s32 lod);

@@ -233,15 +233,15 @@ internal const char *SpecialNights_CheckOxideModel(const struct Model *model, co
 	return NULL;
 }
 
-// Synchronous read + checked relocation of a racer model file into host memory.
-internal struct Model *SpecialNights_LoadRacerModel(s32 subfileIndex, u8 **bufferOut)
+// Synchronous read + checked relocation of a DRAM file (racer model, kart pack) into host
+// memory. Returns its data, after the word that says where the pointer map is; NULL if it is
+// not what it should be. dataBytes: of the data before the map.
+internal u8 *SpecialNights_LoadDramFile(s32 subfileIndex, u8 **bufferOut, u32 *dataBytes)
 {
 	struct BigHeader *bigfile = sdata->ptrBigfile1;
 	struct BigEntry *entry;
 	struct LoadQueueSlot savedSlot;
 	struct DramPointerMap *dpm;
-	struct Model *model;
-	const char *problem;
 	s32 ptrMapOffset;
 	u32 fileSize;
 	u32 dataSize;
@@ -256,7 +256,7 @@ internal struct Model *SpecialNights_LoadRacerModel(s32 subfileIndex, u8 **buffe
 	fileSize = (u32)entry->size;
 	if ((fileSize < (2 * sizeof(s32) + sizeof(struct Model))) || (fileSize > SPECIAL_NIGHTS_OXIDE_FILE_MAX_BYTES))
 	{
-		Platform_LogWarn("[Special Nights] racer model %d: unexpected file size %u\n", subfileIndex, fileSize);
+		Platform_LogWarn("[Special Nights] file %d: unexpected file size %u\n", subfileIndex, fileSize);
 		return NULL;
 	}
 
@@ -273,7 +273,7 @@ internal struct Model *SpecialNights_LoadRacerModel(s32 subfileIndex, u8 **buffe
 	data.currSlot = savedSlot;
 	if (fileData != buffer)
 	{
-		Platform_LogWarn("[Special Nights] racer model %d: disc read failed\n", subfileIndex);
+		Platform_LogWarn("[Special Nights] file %d: disc read failed\n", subfileIndex);
 		free(buffer);
 		return NULL;
 	}
@@ -284,7 +284,7 @@ internal struct Model *SpecialNights_LoadRacerModel(s32 subfileIndex, u8 **buffe
 	dataSize = fileSize - sizeof(s32);
 	if ((ptrMapOffset < (s32)sizeof(struct Model)) || ((u32)ptrMapOffset > dataSize - sizeof(struct DramPointerMap)))
 	{
-		Platform_LogWarn("[Special Nights] racer model %d: bad pointer map offset %d (size %u)\n", subfileIndex, ptrMapOffset, fileSize);
+		Platform_LogWarn("[Special Nights] file %d: bad pointer map offset %d (size %u)\n", subfileIndex, ptrMapOffset, fileSize);
 		free(buffer);
 		return NULL;
 	}
@@ -293,7 +293,7 @@ internal struct Model *SpecialNights_LoadRacerModel(s32 subfileIndex, u8 **buffe
 	offsets = DRAM_GETOFFSETS(dpm);
 	if ((dpm->numBytes < 0) || ((u32)dpm->numBytes > dataSize - (u32)ptrMapOffset - sizeof(struct DramPointerMap)))
 	{
-		Platform_LogWarn("[Special Nights] racer model %d: bad pointer map size %d\n", subfileIndex, dpm->numBytes);
+		Platform_LogWarn("[Special Nights] file %d: bad pointer map size %d\n", subfileIndex, dpm->numBytes);
 		free(buffer);
 		return NULL;
 	}
@@ -303,7 +303,7 @@ internal struct Model *SpecialNights_LoadRacerModel(s32 subfileIndex, u8 **buffe
 
 		if (slotOffset > (u32)ptrMapOffset - sizeof(u32))
 		{
-			Platform_LogWarn("[Special Nights] racer model %d: pointer slot %u outside data\n", subfileIndex, slotOffset);
+			Platform_LogWarn("[Special Nights] file %d: pointer slot %u outside data\n", subfileIndex, slotOffset);
 			free(buffer);
 			return NULL;
 		}
@@ -311,9 +311,28 @@ internal struct Model *SpecialNights_LoadRacerModel(s32 subfileIndex, u8 **buffe
 
 	LOAD_RunPtrMap((char *)fileData, offsets, dpm->numBytes >> 2);
 
+	*bufferOut = buffer;
+	*dataBytes = (u32)ptrMapOffset;
+	return fileData;
+}
+
+internal struct Model *SpecialNights_LoadRacerModel(s32 subfileIndex, u8 **bufferOut)
+{
+	struct Model *model;
+	const char *problem;
+	u32 dataBytes;
+	u8 *buffer;
+	u8 *fileData = SpecialNights_LoadDramFile(subfileIndex, &buffer, &dataBytes);
+
+	*bufferOut = NULL;
+	if (fileData == NULL)
+	{
+		return NULL;
+	}
+
 	// Same as the race loader: model = raw file + LOAD_MODEL_FILE_HEADER_BYTES (the map offset word).
 	model = (struct Model *)(buffer + LOAD_MODEL_FILE_HEADER_BYTES);
-	problem = SpecialNights_CheckOxideModel(model, fileData, (u32)ptrMapOffset);
+	problem = SpecialNights_CheckOxideModel(model, fileData, dataBytes);
 	if (problem != NULL)
 	{
 		Platform_LogWarn("[Special Nights] racer model %d: %s\n", subfileIndex, problem);
