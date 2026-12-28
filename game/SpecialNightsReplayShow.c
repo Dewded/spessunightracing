@@ -72,7 +72,9 @@ global_variable struct
 	RECT count;  // and there
 	s32 lost;    // places that are counted already
 	s32 lostAt;  // age when the last one was
-	s32 landed;  // age when BLOCKED came down, 0: not yet
+	s32 landed;  // age when the stamp came down, 0: not yet
+	s32 fuse;    // seconds left of a crate on a head, as shown
+	s32 fuseAt;  // age when that number came
 } s_snShow;
 
 internal const char *SpecialNights_TapeName(const struct SpecialNightsTape *t, s32 kart)
@@ -111,6 +113,8 @@ internal float SpecialNights_TrailToGo(const struct SpecialNightsTape *t, float 
 internal b32 SpecialNights_StoryShots(const struct GameTracker *gGT, struct SpecialNightsTape *t, const struct SpecialNightsMoment *m, s32 clip, s32 whom,
                                       float end);
 internal void SpecialNights_BlockShots(const struct GameTracker *gGT, struct SpecialNightsTape *t, const struct SpecialNightsMoment *m, s32 clip);
+internal void SpecialNights_CrateShots(const struct GameTracker *gGT, struct SpecialNightsTape *t, const struct SpecialNightsMoment *m, s32 clip);
+internal void SpecialNights_TogetherShots(const struct GameTracker *gGT, struct SpecialNightsTape *t, const struct SpecialNightsMoment *m, s32 clip);
 
 internal struct SpecialNightsShot *SpecialNights_NewShot(struct SpecialNightsTape *t, const struct SpecialNightsMoment *m, s32 clip, float from, float to)
 {
@@ -447,6 +451,13 @@ internal void SpecialNights_ShotsOf(const struct GameTracker *gGT, struct Specia
 	case SN_MOMENT_STREAK:
 		SpecialNights_StreakShots(gGT, t, m, clip);
 		break;
+	case SN_MOMENT_DELIVERY:
+	case SN_MOMENT_SHAKEN:
+		SpecialNights_CrateShots(gGT, t, m, clip);
+		break;
+	case SN_MOMENT_TOGETHER:
+		SpecialNights_TogetherShots(gGT, t, m, clip);
+		break;
 	case SN_MOMENT_LEAD:
 		s = SpecialNights_NewShot(t, m, clip, (float)m->from - 60.0f, (float)m->to + 50.0f);
 		if (s != NULL)
@@ -490,6 +501,7 @@ internal void SpecialNights_ShowShot(s32 number)
 	s_snShow.stopped = 0;
 	s_snShow.stopDone = false;
 	s_snShow.placed = false;
+	s_snShow.fuse = (number > 0) ? s_snShow.fuse : 0;
 }
 
 internal void SpecialNights_ShowQuiet(void)
@@ -1015,7 +1027,9 @@ internal void SpecialNights_ShowCount(struct GameTracker *gGT, s32 count, s32 st
 internal void SpecialNights_ShowPlacesLost(struct GameTracker *gGT, const struct SpecialNightsShot *s, float at)
 {
 	const struct SpecialNightsMoment *m = &s->moment;
-	const s32 victim = (m->kind == SN_MOMENT_STRIKE) ? m->whom : m->who;
+	const b32 other = (m->kind == SN_MOMENT_STRIKE) ||
+	                  (((m->kind == SN_MOMENT_DELIVERY) || (m->kind == SN_MOMENT_SHAKEN)) && (s->tape->flight[m->flight - 1].carrier == m->who));
+	const s32 victim = other ? m->whom : m->who;
 	const s32 hit = m->linkAt[0];
 	const s32 lost = (s->counts && (at >= (float)hit)) ? SpecialNights_PlacesLost(s->tape, victim, hit - 5, hit, (s32)at) : 0;
 	SpecialNights_ShowCount(gGT, lost, -0xc, "PLACE LOST", "PLACES LOST");
@@ -1029,8 +1043,8 @@ internal const char *SpecialNights_MaskName(const struct SpecialNightsTape *t, s
 	return good ? "AKU AKU" : "UKA UKA";
 }
 
-// Somebody stopped it: that is worth a stamp.
-internal void SpecialNights_ShowBlocked(struct GameTracker *gGT)
+// What is worth a stamp: big letters at the top.
+internal void SpecialNights_ShowStamp(struct GameTracker *gGT, const char *text, s32 look)
 {
 	if (s_snShow.landed == 0)
 	{
@@ -1039,10 +1053,96 @@ internal void SpecialNights_ShowBlocked(struct GameTracker *gGT)
 	}
 	const s32 age = s_snShow.age - s_snShow.landed;
 	const struct SpecialNightsJuice j = SpecialNights_JuiceAt(age, 0.8f);
-	const s32 wide = SpecialNights_JuiceWidth("BLOCKED", FONT_BIG, 1.9f);
+	const s32 wide = SpecialNights_JuiceWidth(text, FONT_BIG, 1.9f);
 	RECT place = {(s16)(256 - wide / 2), 30, (s16)wide, 48};
-	SpecialNights_DrawJuicy(gGT, "BLOCKED", 256, 72, FONT_BIG, 1.9f, LIME_GREEN, &j);
+	SpecialNights_DrawJuicy(gGT, text, 256, 72, FONT_BIG, 1.9f, look, &j);
 	s_snShow.count = place;
+}
+
+// A crate on a head: the seconds until it goes off.
+internal void SpecialNights_ShowFuse(struct GameTracker *gGT, float left)
+{
+	char number[8];
+	RECT place = {226, 24, 60, 54};
+	const s32 seconds = (s32)ceilf(left / 30.0f);
+	if ((seconds < 1) || (seconds > 3))
+	{
+		return;
+	}
+	if (seconds != s_snShow.fuse)
+	{
+		s_snShow.fuse = seconds;
+		s_snShow.fuseAt = s_snShow.age;
+	}
+	const struct SpecialNightsJuice j = SpecialNights_JuiceAt(s_snShow.age - s_snShow.fuseAt, 0.9f);
+	snprintf(number, sizeof(number), "%d", (int)seconds);
+	SpecialNights_DrawJuicy(gGT, number, 256, 76, FONT_BIG, 3.4f - 0.4f * (float)seconds, (seconds == 1) ? RED : ORANGE, &j);
+	s_snShow.count = place;
+}
+
+// How many one thing got.
+internal void SpecialNights_ShowAtOnce(struct GameTracker *gGT, s32 count)
+{
+	static const char *s_stamp[] = {"DOUBLE HIT", "TRIPLE HIT", "FOUR AT ONCE", "FIVE AT ONCE", "SIX AT ONCE", "SEVEN AT ONCE"};
+	if (count > 1)
+	{
+		SpecialNights_ShowStamp(gGT, s_stamp[(count - 2 < (s32)len(s_stamp)) ? (count - 2) : ((s32)len(s_stamp) - 1)], ORANGE);
+	}
+}
+
+// The story of a crate that somebody had on their head.
+internal void SpecialNights_ShowCrate(struct GameTracker *gGT, const struct SpecialNightsShot *s, float at, char *title, u32 titleBytes, char *line,
+                                      u32 lineBytes)
+{
+	const struct SpecialNightsMoment *m = &s->moment;
+	const struct SpecialNightsTape *t = s->tape;
+	const struct SpecialNightsFlight *fl = &t->flight[m->flight - 1];
+	const b32 shaken = m->kind == SN_MOMENT_SHAKEN;
+	const b32 over = at >= (float)m->linkAt[0];
+	const s32 victim = (m->who == fl->carrier) ? m->whom : m->who;
+	const char *carrier = SpecialNights_TapeName(t, fl->carrier);
+	const char *name = SpecialNights_TapeName(t, victim);
+	b32 own = false; // it comes back to the one who left it on the road
+	for (s32 i = 0; i < m->links; i++)
+	{
+		own |= m->link[i] == m->linkBy[i];
+	}
+	snprintf(title, titleBytes, "%s",
+	         own ? "RETURN TO SENDER" : (shaken ? "HOT POTATO" : ((m->who == fl->carrier) ? "SHARING IS CARING" : "SPECIAL DELIVERY")));
+	if (over)
+	{
+		snprintf(line, lineBytes, shaken ? "%s SHOOK IT OFF ONTO %s" : "%s TOOK %s ALONG", carrier, name);
+		s32 people = (!shaken && SpecialNights_IsPerson(t, fl->carrier)) ? 1 : 0;
+		for (s32 i = 0; i < m->links; i++)
+		{
+			people += SpecialNights_IsPerson(t, m->link[i]) ? 1 : 0;
+		}
+		SpecialNights_ShowPlacesLost(gGT, s, at);
+		if (s_snShow.lost <= 0)
+		{
+			// The count takes over from the stamp.
+			SpecialNights_ShowAtOnce(gGT, people);
+		}
+	}
+	else if ((s->camera == SN_CAMERA_DROP) || (s->camera == SN_CAMERA_TRAP))
+	{
+		SpecialNights_StoryLine(s, at, false, line, lineBytes);
+	}
+	else if (shaken)
+	{
+		snprintf(line, lineBytes, (at < (float)fl->off) ? "%s WANTS TO GET RID OF IT" : "%s SHAKES IT OFF", carrier);
+	}
+	else
+	{
+		float a[3], b[3];
+		SpecialNights_KartPlace(t, at, fl->carrier, a);
+		SpecialNights_KartPlace(t, at, victim, b);
+		snprintf(line, lineBytes, "%s: %d M TO %s", carrier, (int)(SpecialNights_Between(a, b) / SN_UNITS_PER_METER), name);
+	}
+	if (!over && !shaken && !s->counts && (at >= (float)fl->caught))
+	{
+		SpecialNights_ShowFuse(gGT, (float)m->linkAt[0] - at);
+	}
 }
 
 // The headline at the bottom and what builds up over it.
@@ -1141,7 +1241,7 @@ internal void SpecialNights_ShowCaption(struct GameTracker *gGT, const struct Sp
 		}
 		if (seen > 0)
 		{
-			SpecialNights_ShowBlocked(gGT);
+			SpecialNights_ShowStamp(gGT, "BLOCKED", LIME_GREEN);
 		}
 		break;
 	case SN_MOMENT_STREAK:
@@ -1160,6 +1260,34 @@ internal void SpecialNights_ShowCaption(struct GameTracker *gGT, const struct Sp
 		snprintf(line, sizeof(line), "%s", SpecialNights_TapeName(t, m->who));
 		SpecialNights_ShowCount(gGT, seen, 0xc, "RUN OVER", "RUN OVER");
 		break;
+	case SN_MOMENT_DELIVERY:
+	case SN_MOMENT_SHAKEN:
+		SpecialNights_ShowCrate(gGT, s, at, title, sizeof(title), line, sizeof(line));
+		break;
+	case SN_MOMENT_TOGETHER:
+	{
+		const char *weapon = s_snHitNames[m->other];
+		if (!SpecialNights_StoryLine(s, at, seen > 0, line, sizeof(line)))
+		{
+			// One of the track's own crates has nobody to thank.
+			snprintf(line, sizeof(line), "%s", (m->linkBy[0] < SN_WORLD_KARTS) ? SpecialNights_TapeName(t, m->linkBy[0]) : "WRONG PLACE, WRONG TIME");
+		}
+		if (seen > 1)
+		{
+			snprintf(title, sizeof(title), "%d WITH ONE %s", (int)seen, weapon);
+			SpecialNights_ShowAtOnce(gGT, seen);
+		}
+		else
+		{
+			snprintf(title, sizeof(title), "ONE %s", weapon);
+		}
+		for (s32 i = 0; i < seen; i++)
+		{
+			// Under the stamp.
+			SpecialNights_ShowRow(SpecialNights_TapeName(t, m->link[i]), 86 + i * 12, SpecialNights_TapeColor(t, m->link[i]));
+		}
+		break;
+	}
 	case SN_MOMENT_PASSES:
 		if (seen > 1)
 		{

@@ -281,6 +281,7 @@
 #include "SpecialNightsReplay.c"
 #include "SpecialNightsReplayFlights.c"
 #include "SpecialNightsReplayMoments.c"
+#include "SpecialNightsReplayBlasts.c"
 #include "SpecialNightsReplayFinish.c"
 #include "SpecialNightsReplayCamera.c"
 #include "SpecialNightsReplayJuice.c"

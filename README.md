@@ -429,7 +429,8 @@ Every Arcade and VS race is recorded while you drive. What you get out of it:
   slow motion from a camera right on the line, with the gaps in thousandths, and only then comes the result. **Cross** skips.
   It is kept for people: computer drivers and the bots of a night with bots don't count, however close they are.
   Without one, everybody in a race with 3 or 4 players sees their place in big letters as soon as they are across.
-- **Best of the cup.** After the podium comes a reel of up to seven clips from all four races: disaster chains (hit by a
+- **Best of the cup.** After the podium comes a reel of up to seven clips from all four races. They are about the people
+  who play; computer drivers only show up as the other one. There are disaster chains (hit by a
   rocket, blown up, and down the hole), good shots, several overtakes in a row, taking the lead, long flights and close
   finishes between players. Long chains, places lost and deep falls count most, and everybody who played should be in it
   once. **Cross** goes to the next clip, **Start** to the main menu.
@@ -437,6 +438,11 @@ Every Arcade and VS race is recorded while you drive. What you get out of it:
     rides behind the rocket, bomb or orb all the way to the victim. For a TNT, nitro or beaker it shows who drops it, and
     then waits behind it for whoever comes along.
   - Whoever stops a rocket or bomb with a crate, a beaker, a bomb of their own or a shield gets a clip for that: BLOCKED.
+  - A TNT on somebody's head is a story of its own: who left it on the road, how it got onto the head, the seconds
+    counting down, and the blast that takes along whoever is near. That is also the one thing a computer driver gets a clip
+    for: bringing its crate to a player. Shaking the crate off so that it lands on somebody behind counts as well, and if it
+    gets the one who dropped it in the first place, that beats nearly everything.
+  - Two or more drivers with one bomb, nitro, TNT or mask at the same moment: DOUBLE HIT, TRIPLE HIT and so on.
   - The places it costs are counted on the screen while they are lost, each one with a thump.
   - A good mask gets a clip too: three or more drivers run over within five seconds, or four or more with one mask. With
     four or more it shows the whole ride, from the moment Aku Aku or Uka Uka comes until they leave, and counts them up.

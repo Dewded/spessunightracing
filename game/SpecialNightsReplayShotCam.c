@@ -11,7 +11,7 @@
 #include <math.h>
 #include <string.h>
 
-#define SN_TRAIL_MOST 300    // frames of a flight that are kept at hand
+#define SN_TRAIL_MOST 400    // frames of a flight that are kept at hand
 #define SN_SHOT_SOON  190.0f // frames from the trigger to the hit that still are one story
 #define SN_SHOT_AIM   46.0f  // frames of the one who takes aim, before
 #define SN_SHOT_AWAY  9.0f   // and after
@@ -29,7 +29,8 @@ internal void SpecialNights_ForgetTrail(void)
 	s_snTrail.tape = NULL;
 }
 
-// The places of a flight: of a rocket the last ones, of what lies on the road the first.
+// The places of a flight: of a rocket the last ones, of what lies on the road the first,
+// unless it got onto a head there.
 internal b32 SpecialNights_LoadTrail(const struct SpecialNightsTape *t, s32 flight)
 {
 	const struct SpecialNightsFlight *fl = &t->flight[flight];
@@ -41,7 +42,8 @@ internal b32 SpecialNights_LoadTrail(const struct SpecialNightsTape *t, s32 flig
 	s_snTrail.flight = flight;
 	s_snTrail.count = 0;
 	s_snTrail.head.frame = -1;
-	s_snTrail.from = (!SpecialNights_LiesInWait(fl->weapon) && (fl->to - fl->from >= SN_TRAIL_MOST)) ? (fl->to - SN_TRAIL_MOST + 1) : fl->from;
+	const b32 lies = SpecialNights_LiesInWait(fl->weapon) && (fl->carrier == SN_HIT_TRACK);
+	s_snTrail.from = (!lies && (fl->to - fl->from >= SN_TRAIL_MOST)) ? (fl->to - SN_TRAIL_MOST + 1) : fl->from;
 	for (s32 f = s_snTrail.from; (f <= fl->to) && (s_snTrail.count < SN_TRAIL_MOST); f++)
 	{
 		if (!SpecialNights_TapeSeek(&s_snTrail.head, t, f))
@@ -230,7 +232,12 @@ internal b32 SpecialNights_RideShots(const struct GameTracker *gGT, struct Speci
 	const float fired = (float)fl->from;
 	float from = fired + SN_SHOT_AWAY;
 	struct SpecialNightsShot *s;
-	if (end - fired <= SN_SHOT_SOON)
+	if (!SpecialNights_IsPerson(t, fl->owner))
+	{
+		// Who of the computer's drivers fired it is not worth a picture; the ride is.
+		from = fmaxf(fminf(from, end - 14.0f), end - 100.0f);
+	}
+	else if (end - fired <= SN_SHOT_SOON)
 	{
 		s = SpecialNights_FlightShot(t, m, clip, m->flight, fl->owner, SN_CAMERA_AIM, fired - SN_SHOT_AIM, fired + SN_SHOT_AWAY);
 		if (s != NULL)
@@ -259,6 +266,13 @@ internal b32 SpecialNights_RideShots(const struct GameTracker *gGT, struct Speci
 	return true;
 }
 
+// How long the camera at a trap stays once it caught somebody. With a crate on their head they
+// drive on, and are past it at once.
+internal float SpecialNights_TrapTail(const struct SpecialNightsFlight *fl)
+{
+	return (fl->weapon == SN_HIT_TNT) ? 3.0f : 14.0f;
+}
+
 // Whoever left it there, if it wasn't long ago, and how `whom` finds it.
 internal b32 SpecialNights_TrapShots(const struct GameTracker *gGT, struct SpecialNightsTape *t, const struct SpecialNightsMoment *m, s32 clip, s32 whom,
                                      float end)
@@ -268,13 +282,13 @@ internal b32 SpecialNights_TrapShots(const struct GameTracker *gGT, struct Speci
 	const float dropped = (float)fl->from;
 	const float found = (float)SpecialNights_CaughtAt(t, fl, whom, (s32)end);
 	b32 shown = false;
-	if ((found - dropped <= SN_SHOT_SOON) && (found - dropped > 12.0f))
+	if ((found - dropped <= SN_SHOT_SOON) && (found - dropped > 12.0f) && SpecialNights_IsPerson(t, fl->owner))
 	{
 		SpecialNights_FlightShot(t, m, clip, m->flight, fl->owner, SN_CAMERA_DROP, dropped - 40.0f, fminf(dropped + 34.0f, found - 4.0f));
 		shown = true;
 	}
 
-	struct SpecialNightsShot *s = SpecialNights_FlightShot(t, m, clip, m->flight, whom, SN_CAMERA_TRAP, found - 46.0f, found + 14.0f);
+	struct SpecialNightsShot *s = SpecialNights_FlightShot(t, m, clip, m->flight, whom, SN_CAMERA_TRAP, found - 46.0f, found + SpecialNights_TrapTail(fl));
 	if (s == NULL)
 	{
 		return shown;
@@ -312,6 +326,88 @@ internal b32 SpecialNights_StoryShots(const struct GameTracker *gGT, struct Spec
 	}
 	return SpecialNights_LiesInWait(t->flight[m->flight - 1].weapon) ? SpecialNights_TrapShots(gGT, t, m, clip, whom, end)
 	                                                                 : SpecialNights_RideShots(gGT, t, m, clip, whom, end);
+}
+
+// All of a crate that went off on a head next to somebody, or after it was shaken off:
+// how it got onto the head, the way there, the blast, and what it cost.
+internal void SpecialNights_CrateShots(const struct GameTracker *gGT, struct SpecialNightsTape *t, const struct SpecialNightsMoment *m, s32 clip)
+{
+	const struct SpecialNightsFlight *fl = &t->flight[m->flight - 1];
+	const float blast = (float)m->linkAt[0];
+	const b32 shaken = m->kind == SN_MOMENT_SHAKEN;
+	const s32 victim = (m->who == fl->carrier) ? m->whom : m->who;
+	const float leaves = shaken ? (float)fl->off : (blast - 36.0f);
+	struct SpecialNightsShot *s;
+
+	SpecialNights_TrapShots(gGT, t, m, clip, fl->carrier, blast);
+	const float on = (float)SpecialNights_CaughtAt(t, fl, fl->carrier, (s32)blast) + SpecialNights_TrapTail(fl);
+	if (leaves + 8.0f - on > 12.0f)
+	{
+		// Behind the one who carries it, so that one sees where it is going. Whoever wants
+		// to get rid of it is seen from the front, with those behind them.
+		s = SpecialNights_FlightShot(t, m, clip, m->flight, fl->carrier, SN_CAMERA_CHASE, on, leaves + (shaken ? 8.0f : 0.0f));
+		if (s != NULL)
+		{
+			s->camera = (u8)(shaken ? SpecialNights_FrontOr(s, SN_CAMERA_CHASE) : SN_CAMERA_CHASE);
+			s->slowest = 0.5f;
+			SpecialNights_Slow(s, shaken ? leaves : -1.0f);
+		}
+	}
+	// Both of them, or the crate and who is under it.
+	s = SpecialNights_FlightShot(t, m, clip, m->flight, victim, SN_CAMERA_ORBIT, leaves + (shaken ? 2.0f : 0.0f), blast + 16.0f);
+	if (s != NULL)
+	{
+		s->group = shaken ? 0 : ((1u << victim) | (1u << fl->carrier));
+		SpecialNights_AimShot(gGT, s, blast - 24.0f, blast + 12.0f, 0.8f, SN_CAMERA_ORBIT);
+		s->slowWide = 16.0f;
+		SpecialNights_Slow(s, blast);
+	}
+	const s32 loss = SpecialNights_LastLoss(t, victim, m->linkAt[0] - 5, m->linkAt[0], m->linkAt[0] + 3 * SN_SECOND);
+	s = SpecialNights_NewShot(t, m, clip, blast - 6.0f, fmaxf(blast + 52.0f, fminf((float)loss + 26.0f, blast + 85.0f)));
+	if (s != NULL)
+	{
+		s->who = (u8)victim;
+		s->camera = SN_CAMERA_ORBIT;
+		s->counts = true;
+		s->speed = 0.85f;
+		s->slowest = 0.5f;
+		SpecialNights_Slow(s, blast);
+	}
+}
+
+// How it came to that, and then all of them in one picture.
+internal void SpecialNights_TogetherShots(const struct GameTracker *gGT, struct SpecialNightsTape *t, const struct SpecialNightsMoment *m, s32 clip)
+{
+	const float hit = (float)m->linkAt[0];
+	const float last = (float)m->linkAt[m->links - 1];
+	struct SpecialNightsShot *s;
+	if (!SpecialNights_StoryShots(gGT, t, m, clip, m->link[0], hit))
+	{
+		s = SpecialNights_NewShot(t, m, clip, hit - 60.0f, last + 14.0f);
+		if (s != NULL)
+		{
+			// With a mask: along behind whoever has it.
+			s->who = (m->linkBy[0] < SN_WORLD_KARTS) && (m->other == SN_HIT_MASK) ? m->linkBy[0] : m->link[0];
+			s->camera = SN_CAMERA_CHASE;
+			s->slowWide = 9.0f;
+			SpecialNights_Slow(s, hit);
+			SpecialNights_Slow(s, last);
+		}
+	}
+	s = SpecialNights_NewShot(t, m, clip, hit - 20.0f, last + 60.0f);
+	if (s == NULL)
+	{
+		return;
+	}
+	s->who = m->link[0];
+	for (s32 i = 0; i < m->links; i++)
+	{
+		s->group |= 1u << m->link[i];
+	}
+	SpecialNights_AimShot(gGT, s, hit - 20.0f, last + 40.0f, 0.4f, SN_CAMERA_ORBIT);
+	s->speed = 0.8f;
+	s->slowWide = 20.0f;
+	SpecialNights_Slow(s, hit);
 }
 
 // Somebody stopped it: the same way, and then how they get away with it.

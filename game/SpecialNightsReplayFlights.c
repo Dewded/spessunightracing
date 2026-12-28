@@ -12,11 +12,13 @@
 #include <math.h>
 #include <string.h>
 
-#define SN_FLIGHT_JUMP 700  // farther than this in a frame is another one
-#define SN_FLIGHT_NEAR 500  // of the one who let go of it
-#define SN_FLIGHT_MEET 320  // units between two that blew each other up
-#define SN_FLIGHT_BODY 170  // from a kart to the middle of its shield
-#define SN_FLIGHT_MOST 2000 // in a race
+#define SN_FLIGHT_JUMP 700    // farther than this in a frame is another one
+#define SN_FLIGHT_NEAR 500    // of the one who let go of it
+#define SN_FLIGHT_MEET 320    // units between two that blew each other up
+#define SN_FLIGHT_BODY 170    // from a kart to the middle of its shield
+#define SN_FLIGHT_HEAD 110.0f // to the side, of a crate that sits on a head
+#define SN_FLIGHT_WORN 8      // frames over a kart: it doesn't just pass
+#define SN_FLIGHT_MOST 2000   // in a race
 
 struct SpecialNightsFlight
 {
@@ -25,6 +27,11 @@ struct SpecialNightsFlight
 	u8 weapon; // SN_HIT_*
 	u8 owner;  // SN_HIT_TRACK: nobody
 	u8 thing;
+	u8 over;    // meanwhile: the kart that a TNT crate is over, and since when
+	u8 carrier; // whose head it was over for a while, SN_HIT_TRACK: nobody's
+	s32 since;
+	s32 caught; // from this frame on
+	s32 off;    // until this one, 0: to the end
 };
 
 // Of the things on a tape, those that a racer can fire or drop.
@@ -83,6 +90,38 @@ internal s32 SpecialNights_NearestKart(const struct SpecialNightsTape *t, s32 fr
 	return nearest;
 }
 
+// A crate that jumped onto a head stays over it, until it goes off or is shaken off.
+internal void SpecialNights_FollowCrate(const struct SpecialNightsTape *t, struct SpecialNightsFlight *fl, s32 frame, const s16 *place)
+{
+	s32 over = SN_HIT_TRACK;
+	float nearest = SN_FLIGHT_HEAD;
+	for (s32 i = 0; i < SN_WORLD_KARTS; i++)
+	{
+		const struct SpecialNightsPathPoint *p = SpecialNights_PathAt(t, frame, i);
+		const float far_ = hypotf((float)(place[0] - p->pos[0]), (float)(place[2] - p->pos[2]));
+		if (((p->flags & SN_PATH_THERE) != 0) && (far_ < nearest) && (place[1] > p->pos[1] - 60) && (place[1] < p->pos[1] + 420))
+		{
+			nearest = far_;
+			over = i;
+		}
+	}
+	if ((fl->carrier != SN_HIT_TRACK) && (fl->off == 0) && (over != fl->carrier))
+	{
+		fl->off = frame;
+	}
+	if (over != fl->over)
+	{
+		fl->over = (u8)over;
+		fl->since = frame;
+	}
+	else if ((over != SN_HIT_TRACK) && (over != fl->carrier) && (frame - fl->since >= SN_FLIGHT_WORN))
+	{
+		fl->carrier = (u8)over;
+		fl->caught = fl->since;
+		fl->off = 0;
+	}
+}
+
 // From SpecialNights_TapePaths, for one frame after the other, when the karts' places are known.
 internal void SpecialNights_FollowFlights(struct SpecialNightsTape *t, s32 frame, const struct SpecialNightsWorld *w)
 {
@@ -124,6 +163,7 @@ internal void SpecialNights_FollowFlights(struct SpecialNightsTape *t, s32 frame
 			fl->from = frame;
 			fl->weapon = (u8)weapon;
 			fl->thing = (u8)i;
+			fl->over = fl->carrier = SN_HIT_TRACK;
 			memcpy(fl->start, place, sizeof(place));
 			// Older tapes don't say whose it is, but it always starts right where its owner is.
 			fl->owner =
@@ -131,6 +171,10 @@ internal void SpecialNights_FollowFlights(struct SpecialNightsTape *t, s32 frame
 		}
 		fl->to = frame;
 		memcpy(fl->end, place, sizeof(place));
+		if (weapon == SN_HIT_TNT)
+		{
+			SpecialNights_FollowCrate(t, fl, frame, place);
+		}
 	}
 }
 
