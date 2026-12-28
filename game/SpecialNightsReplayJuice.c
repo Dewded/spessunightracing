@@ -10,7 +10,9 @@
 
 #include <math.h>
 
-#define SN_JUICE_FALL 3 // frames
+#define SN_JUICE_FALL 3  // frames
+#define SN_PLACE_WAIT 12 // frames, more than SN_CLOSE_TICKS
+#define SN_PLACE_TALL 35 // of the screen's 216 lines
 
 struct SpecialNightsJuice
 {
@@ -85,6 +87,43 @@ internal void SpecialNights_DrawJuicy(struct GameTracker *gGT, const char *text,
 	// What is drawn first is on top.
 	SpecialNights_JuiceLayer(gGT, text, x, foot - (s32)j->up, font, size * j->wide, size * j->tall, colors);
 	SpecialNights_JuiceLayer(gGT, text, x + off, foot + off - (s32)(j->up * 0.4f), font, size * j->wide, size * j->tall, s_dark);
+}
+
+internal const char *SpecialNights_Nth(s32 place)
+{
+	static const char *s_places[SN_WORLD_KARTS] = {"1ST", "2ND", "3RD", "4TH", "5TH", "6TH", "7TH", "8TH"};
+	return s_places[(place < 0) ? 0 : ((place >= SN_WORLD_KARTS) ? (SN_WORLD_KARTS - 1) : place)];
+}
+
+// Does the view of somebody who is over the line say in big letters where they came? age:
+// frames since it says FINISHED. Not before it is certain that no photo finish follows.
+b32 SpecialNights_FinalPlaceShown(const struct Driver *d, s32 age)
+{
+	return (age > SN_PLACE_WAIT) && !SpecialNights_PlaceHidden(d);
+}
+
+// It lands between FINISHED and the time, and knocks the time down to where it stays.
+// x: the middle of the view; top: under FINISHED. Returns where the time goes.
+s32 SpecialNights_DrawFinalPlace(struct GameTracker *gGT, const struct Driver *d, s32 age, s32 x, s32 top)
+{
+	if (!SpecialNights_FinalPlaceShown(d, age))
+	{
+		return top;
+	}
+	const s32 since = age - SN_PLACE_WAIT - 1;
+	const s32 place = d->driverRank;
+	const s32 foot = top + SN_PLACE_TALL;
+	const s32 look = (place == 0) ? PAPU_YELLOW : ((place == 1) ? SILVER : ((place == 2) ? ROO_ORANGE : PERIWINKLE));
+	struct SpecialNightsJuice j = SpecialNights_JuiceAt(since, (place == 0) ? 1.0f : 0.7f);
+	// It stays inside its view.
+	j.up *= 0.2f;
+	j.tall = fminf(j.tall, 1.2f);
+	SpecialNights_DrawJuicy(gGT, SpecialNights_Nth(place), x, foot, FONT_BIG, (place == 0) ? 2.2f : 1.9f, look, &j);
+	if (since < SN_JUICE_FALL)
+	{
+		return top;
+	}
+	return foot + 5 + ((since < SN_JUICE_FALL + 8) ? (SN_JUICE_FALL + 8 - since) / 2 : 0);
 }
 
 #endif

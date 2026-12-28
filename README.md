@@ -419,6 +419,7 @@ Every Arcade and VS race is recorded while you drive. What you get out of it:
   FINISHED and the winner's confetti stay hidden until everybody in that bunch is across. Then the finish is shown again in
   slow motion from a camera right on the line, with the gaps in thousandths, and only then comes the result. **Cross** skips.
   It is kept for people: computer drivers and the bots of a night with bots don't count, however close they are.
+  Without one, everybody in a race with 3 or 4 players sees their place in big letters as soon as they are across.
 - **Best of the cup.** After the podium comes a reel of up to seven clips from all four races: disaster chains (hit by a
   rocket, blown up, and down the hole), good shots, several overtakes in a row, taking the lead, long flights and close
   finishes between players. Long chains, places lost and deep falls count most, and everybody who played should be in it

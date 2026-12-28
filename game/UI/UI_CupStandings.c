@@ -328,6 +328,10 @@ void UI_CupStandings_InputAndDraw(void)
 		                  gGT->pushBuffer_UI.ptrOT, TRANS_50_DECAL, UI_CUP_STANDINGS_ICON_SCALE,
 		                  MakeColorPacked(UI_CUP_STANDINGS_ICON_NEUTRAL_CHANNEL, UI_CUP_STANDINGS_ICON_NEUTRAL_CHANNEL, UI_CUP_STANDINGS_ICON_NEUTRAL_CHANNEL));
 
+#if defined(CTR_NATIVE)
+		SpecialNights_DrawStandingsName(gGT, d, drawPos.x, drawPos.y);
+#endif
+
 		// If this is the first screen of cup standings,
 		// where you see just amount of points added
 		if ((sdata->menuReadyToPass & UI_CUP_STANDINGS_PAGE_TRACK_POINTS) == 0)

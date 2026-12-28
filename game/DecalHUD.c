@@ -8,6 +8,12 @@ enum
 	DECAL_HUD_TPAGE_TRANSPARENCY_MASK = 0xff9fffffu,
 };
 
+// Widescreen has a screen left of 0, where the upper bits of X would spill into the packed Y.
+#if defined(CTR_NATIVE)
+#define DECAL_HUD_PACK_X(x) ((u32)(x) & 0xffffu)
+#else
+#define DECAL_HUD_PACK_X(x) (x)
+#endif
 
 void DecalHUD_DrawPolyFT4(struct Icon *icon, s32 posX, s32 posY, struct PrimMem *primMem, u32 *ot, u8 transparency, s16 scale)
 {
@@ -47,10 +53,10 @@ void DecalHUD_DrawPolyFT4(struct Icon *icon, s32 posX, s32 posY, struct PrimMem 
 	CtrGpu_WritePackedUVWord(&p->u0, uvTopLeft);
 	CtrGpu_WritePackedUV(&p->u2, uvBottomLeft);
 	CtrGpu_WritePackedUV(&p->u3, CTR_ReadU16LE(&icon->texLayout.u3));
-	CtrGpu_WritePackedXY(&p->x0, posX | posY);
-	CtrGpu_WritePackedXY(&p->x1, ((u32)posX + width) | posY);
-	CtrGpu_WritePackedXY(&p->x2, posX | (posY + ((u32)height << 16)));
-	CtrGpu_WritePackedXY(&p->x3, ((u32)posX + width) | (posY + ((u32)height << 16)));
+	CtrGpu_WritePackedXY(&p->x0, DECAL_HUD_PACK_X(posX) | posY);
+	CtrGpu_WritePackedXY(&p->x1, DECAL_HUD_PACK_X((u32)posX + width) | posY);
+	CtrGpu_WritePackedXY(&p->x2, DECAL_HUD_PACK_X(posX) | (posY + ((u32)height << 16)));
+	CtrGpu_WritePackedXY(&p->x3, DECAL_HUD_PACK_X((u32)posX + width) | (posY + ((u32)height << 16)));
 
 	p->tag = *ot | 0x09000000;
 	*ot = CtrGpu_PrimToOTLink24(p);
@@ -101,10 +107,10 @@ void DecalHUD_DrawWeapon(struct Icon *icon, s32 posX, s32 posY, struct PrimMem *
 	{
 		right = (u32)posX + height;
 		bottom = posY + ((u32)width << 16);
-		topLeft = posX | posY;
-		topRight = right | posY;
-		bottomLeft = posX | bottom;
-		bottomRight = right | bottom;
+		topLeft = DECAL_HUD_PACK_X(posX) | posY;
+		topRight = DECAL_HUD_PACK_X(right) | posY;
+		bottomLeft = DECAL_HUD_PACK_X(posX) | bottom;
+		bottomRight = DECAL_HUD_PACK_X(right) | bottom;
 		if (rot == 1)
 		{
 			CtrGpu_WritePackedXY(&p->x1, topLeft);
@@ -124,10 +130,10 @@ void DecalHUD_DrawWeapon(struct Icon *icon, s32 posX, s32 posY, struct PrimMem *
 	{
 		right = (u32)posX + width;
 		bottom = posY + ((u32)height << 16);
-		topLeft = posX | posY;
-		topRight = right | posY;
-		bottomLeft = posX | bottom;
-		bottomRight = right | bottom;
+		topLeft = DECAL_HUD_PACK_X(posX) | posY;
+		topRight = DECAL_HUD_PACK_X(right) | posY;
+		bottomLeft = DECAL_HUD_PACK_X(posX) | bottom;
+		bottomRight = DECAL_HUD_PACK_X(right) | bottom;
 		if (rot == 0)
 		{
 			CtrGpu_WritePackedXY(&p->x0, topLeft);
@@ -198,9 +204,9 @@ void DecalHUD_DrawPolyGT4(struct Icon *icon, s32 posX, s32 inputY, struct PrimMe
 	right = (u32)posX + width;
 	bottom = posY + ((u32)height << 16);
 	xy0 = posX | posY;
-	xy1 = right | posY;
+	xy1 = DECAL_HUD_PACK_X(right) | posY;
 	xy2 = posX | bottom;
-	xy3 = right | bottom;
+	xy3 = DECAL_HUD_PACK_X(right) | bottom;
 	CtrGpu_WritePackedXY(&p->x0, xy0);
 	CtrGpu_WritePackedXY(&p->x1, xy1);
 	CtrGpu_WritePackedXY(&p->x2, xy2);

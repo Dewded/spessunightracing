@@ -1,5 +1,33 @@
 #include <common.h>
 
+#if defined(CTR_NATIVE)
+// Special Nights: the original layout has the weapon and the place of 3 or 4 players in the
+// outer corners of a 4:3 screen. In widescreen the views reach further out, so these follow
+// to where the view really ends. The fruit and the laps are in the inner corners already.
+internal struct UiElement2D *UI_OuterCorners(const struct GameTracker *gGT, struct UiElement2D *hud)
+{
+	static const u8 s_outer[] = {UI_HUD_SLOT_WEAPON, UI_HUD_SLOT_BATTLE_WEAPON_BG, UI_HUD_SLOT_BIG1, UI_HUD_SLOT_RANK};
+	local_persist struct UiElement2D s_wide[4 * UI_HUD_SLOT_COUNT];
+	const s32 players = gGT->numPlyrCurrGame;
+	if (players < 3)
+	{
+		return hud;
+	}
+	memcpy(s_wide, hud, sizeof(s_wide[0]) * UI_HUD_SLOT_COUNT * players);
+	for (s32 i = 0; i < players; i++)
+	{
+		const RECT *view = &gGT->pushBuffer[i].rect;
+		const s32 right = view->x + view->w - SCREEN_WIDTH;
+		const s32 out = (view->x < 0) ? view->x : ((right > 0) ? right : 0);
+		for (u32 k = 0; k < len(s_outer); k++)
+		{
+			s_wide[i * UI_HUD_SLOT_COUNT + s_outer[k]].x += (s16)out;
+		}
+	}
+	return s_wide;
+}
+#endif
+
 // To do: add a header
 
 // CTR_NATIVE only adds an ST1 map-metadata null guard below.
@@ -46,6 +74,9 @@ void UI_RenderFrame_Racing()
 
 	// Get pointer to array of HUD structs
 	hudStructPtr = (struct UiElement2D *)data.hudStructPtr[numPlyr - 1];
+#if defined(CTR_NATIVE)
+	hudStructPtr = UI_OuterCorners(gGT, hudStructPtr);
+#endif
 
 	levPtrMap = 0;
 
@@ -474,6 +505,13 @@ void UI_RenderFrame_Racing()
 					{
 						goto LAB_80053af4;
 					}
+#if defined(CTR_NATIVE)
+					// Special Nights: by now it stands in the middle of the view.
+					if (SpecialNights_FinalPlaceShown(playerStruct, playerStruct->framesSinceRaceEnded_forThisDriver))
+					{
+						goto LAB_80053af4;
+					}
+#endif
 
 					bVar3 = (gGT->timer & 1) == 0;
 					sVar17 = (u16)bVar3 << 2;

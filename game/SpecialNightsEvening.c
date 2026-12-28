@@ -405,6 +405,54 @@ void SpecialNights_DrawDriverNames(struct GameTracker *gGT)
 	}
 }
 
+#define SN_STANDINGS_ROOM   86.0f // for a name, of the 90 or 96 from one icon to the next
+#define SN_STANDINGS_WIDE   0.8f  // times the font's width, at most
+#define SN_STANDINGS_MIDDLE 40    // of the icon and the points, from the icon's left
+#define SN_STANDINGS_FOOT   36    // from the icon's top
+
+// SpecialNightsReplayJuice.c
+internal void SpecialNights_JuiceLayer(struct GameTracker *gGT, const char *text, s32 x, s32 foot, s32 font, float wide, float tall, const Color *colors);
+
+internal void SpecialNights_StandingsName(s32 seat, char *out, u32 bytes)
+{
+	const s32 profile = s_specialNightsProfile[seat];
+	if ((profile != SPECIAL_NIGHTS_PROFILE_NONE) && (profile < s_specialNightsRosterCount))
+	{
+		snprintf(out, bytes, "%s", s_specialNightsRosterDisplay[profile]);
+	}
+	else
+	{
+		snprintf(out, bytes, "P%d", (int)seat + 1);
+	}
+}
+
+// In the standings of a cup the people have their name under their character, in the color
+// of their view. x, y: of the character's icon.
+void SpecialNights_DrawStandingsName(struct GameTracker *gGT, const struct Driver *d, s32 x, s32 y)
+{
+	const s32 people = (gGT->numPlyrCurrGame < SPECIAL_NIGHTS_PLAYER_COUNT) ? gGT->numPlyrCurrGame : SPECIAL_NIGHTS_PLAYER_COUNT;
+	char name[SPECIAL_NIGHTS_DISPLAY_BYTES];
+	float wide = SN_STANDINGS_WIDE;
+	if (!SpecialNights_InStatsCup(gGT) || (d->driverID >= people))
+	{
+		return;
+	}
+	SpecialNights_LoadRoster();
+	// All of them as narrow as the longest one has to be, to fit between its neighbours.
+	for (s32 i = 0; i < people; i++)
+	{
+		SpecialNights_StandingsName(i, name, sizeof(name));
+		const float full = (float)DecalFont_GetLineWidth(name, FONT_SMALL);
+		if (full * wide > SN_STANDINGS_ROOM)
+		{
+			wide = SN_STANDINGS_ROOM / full;
+		}
+	}
+	SpecialNights_StandingsName(d->driverID, name, sizeof(name));
+	SpecialNights_JuiceLayer(gGT, name, x + SN_STANDINGS_MIDDLE, y + SN_STANDINGS_FOOT, FONT_SMALL, wide, 1.0f,
+	                         (const Color *)data.ptrColor[PLAYER_BLUE + d->driverID]);
+}
+
 // Whose karts stand on the podium, on the steps under them.
 void SpecialNights_DrawPodiumNames(struct GameTracker *gGT)
 {

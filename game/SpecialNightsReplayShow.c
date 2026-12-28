@@ -898,12 +898,6 @@ internal const char *SpecialNights_LinkName(const struct SpecialNightsMoment *m,
 	}
 }
 
-internal const char *SpecialNights_Nth(s32 place)
-{
-	static const char *s_places[SN_WORLD_KARTS] = {"1ST", "2ND", "3RD", "4TH", "5TH", "6TH", "7TH", "8TH"};
-	return s_places[(place < 0) ? 0 : ((place >= SN_WORLD_KARTS) ? (SN_WORLD_KARTS - 1) : place)];
-}
-
 // While the camera is with what somebody fired or dropped: what goes on. False: nothing of that.
 internal b32 SpecialNights_StoryLine(const struct SpecialNightsShot *s, float at, b32 over, char *out, u32 bytes)
 {

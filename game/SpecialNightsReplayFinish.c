@@ -228,6 +228,10 @@ void SpecialNights_FinishWatch(struct GameTracker *gGT)
 				group |= both;
 			}
 		}
+		else if (((gGT->drivers[a]->actionsFlagSet & ACTION_RACE_FINISHED) != 0) && ((float)gGT->elapsedEventTime - when[a] > SN_CLOSE_TICKS))
+		{
+			// Too late for the other one to make it close.
+		}
 		else if ((when[b] - (float)gGT->elapsedEventTime < SN_FINISH_SOON) && (gap < (((s_snFinish.group & both) == both) ? SN_FINISH_LOOSE : SN_FINISH_TIGHT)))
 		{
 			group |= both;

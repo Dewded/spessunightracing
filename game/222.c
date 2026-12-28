@@ -665,7 +665,7 @@ race_lost:
 #if defined(CTR_NATIVE)
 // Special Nights: Arcade with 3 or 4 players, which the original doesn't have. Its big
 // numbers, clocks and boxes are made for one or two views; a quarter of the screen gets
-// a line and the time. The place stays where it was during the race.
+// a line, the place in big letters and the time.
 internal b32 AA_EndEvent_DisplayTimeSmall(s16 driverId)
 {
 	struct GameTracker *gGT = GAME_TRACKER;
@@ -677,10 +677,11 @@ internal b32 AA_EndEvent_DisplayTimeSmall(s16 driverId)
 		return (driver == NULL) || (driver->instBigNum == NULL);
 	}
 	driver->framesSinceRaceEnded_forThisDriver++;
-	DecalFont_DrawLine(GAME_LANGUAGE_STRINGS[LNG_FINISHED], (s16)(view->x + view->w / 2), (s16)(view->y + view->h / 2 - 30), FONT_BIG,
-	                   (JUSTIFY_CENTER | ORANGE));
-	DecalFont_DrawLine(RECTMENU_DrawTime(driver->timeElapsedInRace), (s16)(view->x + view->w / 2), (s16)(view->y + view->h / 2 - 12), FONT_SMALL,
-	                   (JUSTIFY_CENTER | WHITE));
+	const s32 x = view->x + view->w / 2;
+	const s32 y = view->y + view->h / 2 - 51;
+	DecalFont_DrawLine(GAME_LANGUAGE_STRINGS[LNG_FINISHED], (s16)x, (s16)y, FONT_BIG, (JUSTIFY_CENTER | ORANGE));
+	const s32 under = SpecialNights_DrawFinalPlace(gGT, driver, driver->framesSinceRaceEnded_forThisDriver, x, y + 17);
+	DecalFont_DrawLine(RECTMENU_DrawTime(driver->timeElapsedInRace), (s16)x, (s16)under, FONT_SMALL, (JUSTIFY_CENTER | WHITE));
 	return true;
 }
 #endif
