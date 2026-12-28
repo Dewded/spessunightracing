@@ -82,6 +82,8 @@
 #include "platform/native_memcard.c"
 #include "platform/native_memcard_adapter.c"
 #include "platform/native_perf.c"
+#include "platform/native_pace.c"
+#include "platform/native_hitch.c"
 #include "platform/native_jobs.c"
 #include "platform/native_platform.c"
 #include "platform/native_replay_scheduler.c"

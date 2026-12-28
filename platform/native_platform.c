@@ -6,8 +6,10 @@
 #include "platform/native_display.h"
 #include "platform/native_glad.h"
 #include "platform/native_gpu.h"
+#include "platform/native_hitch.h"
 #include "platform/native_input.h"
 #include "platform/native_log.h"
+#include "platform/native_pace.h"
 #include "platform/native_perf.h"
 #include "platform/native_renderer.h"
 #include "platform/native_replay_scheduler.h"
@@ -36,6 +38,7 @@ extern int g_windowWidth;
 global_variable int s_hostAltKeyState = 0;
 global_variable int s_platformInitialized = 0;
 global_variable int s_platformBeginScene = 0;
+global_variable u64 s_platformSceneStart;
 global_variable int s_pinnedVramDisplayFrames = 0;
 global_variable int s_pinnedVramDisplayCustomRect = 0;
 global_variable int s_pinnedVramDisplayX = 0;
@@ -283,6 +286,7 @@ void Platform_Shutdown(void)
 	s_platformInitialized = 0;
 #if defined(CTR_INTERNAL)
 	NativeRenderer_FinishGpuMeasurements();
+	NativeHitch_Write();
 	NativePerf_Shutdown();
 	NativeReplayScheduler_Shutdown();
 #endif
@@ -343,11 +347,33 @@ int Platform_BeginScene(void)
 	}
 
 	s_platformBeginScene = 1;
+	s_platformSceneStart = SDL_GetPerformanceCounter();
 
 	Platform_LogFlush();
 
 	NativePerf_EndScope(NATIVE_PERF_BUCKET_PLATFORM_BEGIN_SCENE);
 	return 1;
+}
+
+// When the graphics card will be done with this picture, as far as can be told: it draws
+// while the game still sends, but has the lighting to do after that.
+internal u64 Platform_PictureDone(u64 lightingStart)
+{
+	const u64 now = SDL_GetPerformanceCounter();
+	struct NativeRtTimings t;
+	if (!NativeRt_IsEnabled())
+	{
+		return now;
+	}
+	NativeRt_GetTimings(&t);
+	if (!t.haveGpu)
+	{
+		return now;
+	}
+	const f64 second = (f64)SDL_GetPerformanceFrequency();
+	const u64 all = s_platformSceneStart + (u64)((f64)t.gpu / 1000.0 * second);
+	const u64 lit = lightingStart + (u64)((f64)SDL_max(t.gpu - t.picture, 0.0f) / 1000.0 * second);
+	return SDL_max(now, SDL_max(all, lit));
 }
 
 void Platform_EndScene(void)
@@ -384,7 +410,10 @@ void Platform_EndScene(void)
 	}
 
 	// RT lighting first, so the VRAM copy (the pause screen's backdrop) is lit too.
+	const u64 lightingStart = SDL_GetPerformanceCounter();
+	NativePerf_BeginScope(NATIVE_PERF_BUCKET_LIGHTING);
 	NativeRenderer_ResolveMainTarget();
+	NativePerf_EndScope(NATIVE_PERF_BUCKET_LIGHTING);
 	NativeRenderer_ApplyScreenBlur();
 
 	// NOTE(aalhendi): Keep the displayed VRAM region current for screen-copy
@@ -393,6 +422,7 @@ void Platform_EndScene(void)
 	NativeRenderer_PresentMainTarget();
 	NativeRenderer_EndGpuFrame();
 	NativeRenderer_SwapWindow();
+	NativePace_Presented(Platform_PictureDone(lightingStart));
 	NativePerf_EndScope(NATIVE_PERF_BUCKET_PLATFORM_END_SCENE);
 }
 
@@ -560,8 +590,10 @@ void Platform_PollHostEvents(void)
 
 int Platform_PollInput(void)
 {
+	NativePerf_BeginScope(NATIVE_PERF_BUCKET_INPUT);
 	Platform_PollHostEvents();
 	Platform_InputUpdate();
+	NativePerf_EndScope(NATIVE_PERF_BUCKET_INPUT);
 	return 1;
 }
 
@@ -601,7 +633,7 @@ internal void Native_AdvanceVBlankTarget(void)
 	// running remainder. freq*897619 fits u64 for any realistic QPC frequency.
 	const u64 numer = freq * NATIVE_VBLANK_GPU_CYCLES;
 
-	s_nextVBlankCounter += numer / NATIVE_GPU_CLOCK_HZ;
+	s_nextVBlankCounter += NativePace_Step(numer / NATIVE_GPU_CLOCK_HZ);
 	s_vblankRemainder += numer % NATIVE_GPU_CLOCK_HZ;
 	if (s_vblankRemainder >= NATIVE_GPU_CLOCK_HZ)
 	{

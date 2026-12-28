@@ -1106,9 +1106,11 @@ internal GLuint NativeRtGl_InitTraceTarget(GLuint light, GLuint *geometry, GLuin
 
 internal void NativeRtGl_SizeTexture(GLuint texture, s32 w, s32 h, GLint internalFormat, GLenum format, GLenum type)
 {
+	NativePerf_BeginScope(NATIVE_PERF_BUCKET_LIGHTING_SIZE);
 	glBindTexture(GL_TEXTURE_2D, texture);
 	glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, w, h, 0, format, type, NULL);
 	glBindTexture(GL_TEXTURE_2D, 0);
+	NativePerf_EndScope(NATIVE_PERF_BUCKET_LIGHTING_SIZE);
 	s_lastBoundTexture = (TextureID)-1;
 }
 

@@ -1,4 +1,5 @@
 #include "platform/native_display.h"
+#include "platform/native_pace.h"
 
 #include <macros.h>
 
@@ -60,6 +61,11 @@ int NativeDisplay_ConfigureFromArgs(int argc, char **argv)
 	if (NativeDisplay_ArgPresent(argc, argv, "--retail-karts"))
 	{
 		s_displayRetailKarts = true;
+	}
+
+	if (NativeDisplay_ArgPresent(argc, argv, "--retail-clock"))
+	{
+		NativePace_SetFree(true);
 	}
 
 	if (NativeDisplay_ArgPresent(argc, argv, "--retail-tracks"))

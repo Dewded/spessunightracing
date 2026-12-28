@@ -184,12 +184,16 @@ saved settings, for that start only.
 | `--scale N` | Render at N× PS1 resolution (`1`–`8`); `0` (default) picks the smallest scale that fills the window height |
 | `--retail-karts` | Retail's per-player-count kart models in 2P-4P instead of high detail for all |
 | `--retail-tracks` | Retail's reduced multiplayer track versions in 2P-4P instead of the 1P track |
+| `--retail-clock` | Exactly the PS1's 59.8 pictures a second. Otherwise the game keeps in step with a 60, 120 or 240 Hz screen (Windows), so that no picture stays on it for too long |
 
 `--scale 1 --4x3` reproduces the original presentation.
 
 **F12** takes a screenshot at any time. The pictures go to `screenshots/` in the game's base folder, named after the time, the
 track and the number of players. The log notes where each player's camera was and which things were drawn where in each
 view, which helps when reporting a glitch.
+
+**If the game stutters**: after each race the log has a few lines that begin with `[Frames]`. They say how many pictures came
+late, when, and which part of the game took longer than usual.
 
 ## SETTINGS in the main menu
 

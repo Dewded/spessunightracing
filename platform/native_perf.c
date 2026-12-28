@@ -4,6 +4,7 @@
 #include <macros.h>
 
 #include "platform/native_audio.h"
+#include "platform/native_hitch.h"
 #include "platform/native_log.h"
 #include "platform/native_path.h"
 
@@ -83,12 +84,19 @@ global_variable const struct NativePerfBucketInfo s_bucketInfo[NATIVE_PERF_BUCKE
     {"swap_window_ms", 1},
     {"vsync_wait_ms", 0},
     {"audio_vblank_ms", 1},
+    {"replay_record_ms", 1},
+    {"input_ms", 1},
+    {"audio_lock_ms", 1},
+    {"disc_read_ms", 1},
+    {"lighting_ms", 1},
+    {"lighting_size_ms", 1},
 };
 
 global_variable FILE *s_csvFile;
 global_variable FILE *s_gpuCsvFile;
 global_variable s32 s_enabled;
 global_variable s32 s_frameOpen;
+global_variable SDL_ThreadID s_frameThread; // others use some of the same code
 global_variable s32 s_rowsSinceFlush;
 global_variable u32 s_frameIndex;
 global_variable u32 s_framesOverBudget;
@@ -504,7 +512,8 @@ void NativePerf_RecordGpuFrame(u32 frameIndex, f64 gpuMs)
 
 void NativePerf_BeginFrame(const struct NativePerfFrameInfo *info)
 {
-	if (!s_enabled || (info == NULL))
+	// The time is taken always, for the log of late frames. Files are only written if asked for.
+	if (info == NULL)
 	{
 		return;
 	}
@@ -519,7 +528,11 @@ void NativePerf_BeginFrame(const struct NativePerfFrameInfo *info)
 	memset(s_scopeStartCounter, 0, sizeof(s_scopeStartCounter));
 
 	s_frameBeginInfo = *info;
-	NativeAudio_GetOutputStats(&s_beginUnderrunFrames, &s_beginOverflowFrames, &s_beginQueuedFrames);
+	s_frameThread = SDL_GetCurrentThreadID();
+	if (s_enabled)
+	{
+		NativeAudio_GetOutputStats(&s_beginUnderrunFrames, &s_beginOverflowFrames, &s_beginQueuedFrames);
+	}
 	s_frameStartCounter = SDL_GetPerformanceCounter();
 	s_frameOpen = 1;
 }
@@ -532,12 +545,20 @@ void NativePerf_EndFrame(const struct NativePerfFrameInfo *info)
 	s32 endQueuedFrames = 0;
 	struct NativePerfWorstFrame worstFrame;
 
-	if (!s_enabled || !s_frameOpen)
+	if (!s_frameOpen)
 	{
 		return;
 	}
 
-	f64 totalMs = NativePerf_CounterToMs(SDL_GetPerformanceCounter() - s_frameStartCounter);
+	const u64 now = SDL_GetPerformanceCounter();
+	NativeHitch_Frame((info != NULL) ? info : &s_frameBeginInfo, s_frameBucketMs, now);
+	if (!s_enabled)
+	{
+		s_frameOpen = 0;
+		return;
+	}
+
+	f64 totalMs = NativePerf_CounterToMs(now - s_frameStartCounter);
 	f64 workMs = totalMs - s_frameBucketMs[NATIVE_PERF_BUCKET_VSYNC_WAIT];
 	if (workMs < 0.0)
 	{
@@ -618,7 +639,7 @@ void NativePerf_EndFrame(const struct NativePerfFrameInfo *info)
 
 void NativePerf_BeginScope(enum NativePerfBucket bucket)
 {
-	if (!s_enabled || !s_frameOpen || (bucket < 0) || (bucket >= NATIVE_PERF_BUCKET_COUNT))
+	if (!s_frameOpen || (bucket < 0) || (bucket >= NATIVE_PERF_BUCKET_COUNT) || (SDL_GetCurrentThreadID() != s_frameThread))
 	{
 		return;
 	}
@@ -631,7 +652,7 @@ void NativePerf_BeginScope(enum NativePerfBucket bucket)
 
 void NativePerf_EndScope(enum NativePerfBucket bucket)
 {
-	if (!s_enabled || !s_frameOpen || (bucket < 0) || (bucket >= NATIVE_PERF_BUCKET_COUNT))
+	if (!s_frameOpen || (bucket < 0) || (bucket >= NATIVE_PERF_BUCKET_COUNT) || (SDL_GetCurrentThreadID() != s_frameThread))
 	{
 		return;
 	}

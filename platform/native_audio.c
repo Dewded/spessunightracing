@@ -375,7 +375,9 @@ internal void NativeAudio_LockOutput(void)
 {
 	if (s_audio.output.stream != NULL)
 	{
+		NativePerf_BeginScope(NATIVE_PERF_BUCKET_AUDIO_LOCK);
 		SDL_LockAudioStream(s_audio.output.stream);
+		NativePerf_EndScope(NATIVE_PERF_BUCKET_AUDIO_LOCK);
 	}
 }
 

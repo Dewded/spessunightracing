@@ -1,4 +1,5 @@
 #include <common.h>
+#include <platform/native_hitch.h>
 #include <platform/native_screenshot.h>
 
 // Special Nights: what a screenshot (F12) says about where it was taken (native builds only).
@@ -87,6 +88,7 @@ void SpecialNights_ScreenshotLog(void)
 	Platform_LogWarn("[CTR Native]   HUD\n");
 	SpecialNights_ScreenshotThings(gGT, 0, &gGT->pushBuffer_UI);
 	SpecialNights_ScreenshotThings(gGT, 0, (const struct PushBuffer *)(u32)sdata->ptrPushBufferUI);
+	NativeHitch_Write();
 }
 
 // Says so on the screen for a moment.

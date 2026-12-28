@@ -1,6 +1,9 @@
 #include "platform/native_disc_image.h"
 
 #include <platform/native_path.h>
+#include <platform/native_perf.h>
+
+#include <SDL3/SDL.h>
 
 #include <limits.h>
 #if !defined(_WIN32)
@@ -114,10 +117,12 @@ internal int NativeDiscImage_ReadRawSector(u32 lba, u8 *sector)
 		return 0;
 	}
 
+	NativePerf_BeginScope(NATIVE_PERF_BUCKET_DISC_READ);
 	SDL_LockMutex(s_nativeDiscImageLock);
 	const b32 read = (fseek(s_nativeDiscImageFile, (long)offset, SEEK_SET) == 0) &&
 	                 (fread(sector, 1, NATIVE_DISC_IMAGE_RAW_SECTOR_SIZE, s_nativeDiscImageFile) == NATIVE_DISC_IMAGE_RAW_SECTOR_SIZE);
 	SDL_UnlockMutex(s_nativeDiscImageLock);
+	NativePerf_EndScope(NATIVE_PERF_BUCKET_DISC_READ);
 
 	return read && NativeDiscImage_CheckRawSectorHeader(sector);
 }
