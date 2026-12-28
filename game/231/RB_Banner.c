@@ -38,6 +38,17 @@ static inline union RBBannerScratchVertex *RB_Banner_TempVertex(void)
 	return RB_Banner_VertexSlot(RB_BANNER_TEMP_VERTEX_SCRATCH_OFFSET);
 }
 
+static inline b32 RB_Banner_HangsStill(void)
+{
+#if defined(CTR_NATIVE)
+	if (SpecialNights_FullTrack())
+	{
+		return false;
+	}
+#endif
+	return GAME_TRACKER->numPlyrCurrGame >= 4;
+}
+
 int RB_Banner_Animate_Init(struct ModelHeader *mh)
 {
 	union RBBannerScratchVertex *temp = RB_Banner_TempVertex();
@@ -127,7 +138,7 @@ int RB_Banner_Animate_Init(struct ModelHeader *mh)
 		}
 	}
 
-	if (GAME_TRACKER->numPlyrCurrGame >= 4)
+	if (RB_Banner_HangsStill())
 	{
 		u32 end;
 
@@ -226,7 +237,7 @@ void RB_Banner_LInB(struct Instance *inst)
 		return;
 	}
 
-	if (GAME_TRACKER->numPlyrCurrGame >= 4)
+	if (RB_Banner_HangsStill())
 	{
 		t->funcThTick = NULL;
 	}
@@ -271,7 +282,7 @@ void RB_Banner_LInB(struct Instance *inst)
 			}
 			value = (value >> 6) + 0x80;
 
-			if (GAME_TRACKER->numPlyrCurrGame >= 4)
+			if (RB_Banner_HangsStill())
 			{
 				value = 0x80;
 			}

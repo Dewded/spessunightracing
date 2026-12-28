@@ -315,7 +315,12 @@ void RB_FlameJet_Particles(struct Instance *inst, struct FlameJet *fjObj)
 	}
 
 	// heat particle is 1P only
+#if defined(CTR_NATIVE)
+	// Or for all, as long as the karts still have enough for their smoke.
+	if ((GAME_TRACKER->numPlyrCurrGame > 1) && (!SpecialNights_FullTrack() || (GAME_TRACKER->JitPools.particle.free.count < 48)))
+#else
 	if (GAME_TRACKER->numPlyrCurrGame > 1)
+#endif
 	{
 		return;
 	}

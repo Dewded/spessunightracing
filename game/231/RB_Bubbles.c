@@ -21,7 +21,11 @@ void RB_Bubbles_RoosTubes(void)
 
 	// 1P mode Roo's Tubes only
 	gGT = GAME_TRACKER;
+#if defined(CTR_NATIVE)
+	if ((gGT->numPlyrCurrGame > 1) && !SpecialNights_FullTrack())
+#else
 	if (gGT->numPlyrCurrGame > 1)
+#endif
 	{
 		return;
 	}
@@ -46,6 +50,14 @@ void RB_Bubbles_RoosTubes(void)
 	numFreeParticles = gGT->JitPools.particle.free.count;
 	numSpawnPosCoords = spawnType2->numCoords - 1;
 	d = gGT->drivers[0];
+#if defined(CTR_NATIVE)
+	if (gGT->numPlyrCurrGame > 1)
+	{
+		// One player after the other, and the karts keep enough for their smoke.
+		d = gGT->drivers[(gGT->timer >> 3) % gGT->numPlyrCurrGame];
+		numFreeParticles -= 28;
+	}
+#endif
 
 	timer = gGT->timer;
 	// NOTE(aalhendi): Capture the projected driver position once for this pass.

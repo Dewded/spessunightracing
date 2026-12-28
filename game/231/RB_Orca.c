@@ -157,7 +157,11 @@ void RB_Orca_ThTick(struct Thread *t)
 	{
 		gGT = GAME_TRACKER;
 
+#if defined(CTR_NATIVE)
+		if (((gGT->numPlyrCurrGame < 2) || SpecialNights_FullTrack()) && ((nextFrame == 5) || (nextFrame == 0x31)))
+#else
 		if ((gGT->numPlyrCurrGame < 2) && ((nextFrame == 5) || (nextFrame == 0x31)))
+#endif
 		{
 			RB_Orca_SpawnSplash(orcaInst);
 		}

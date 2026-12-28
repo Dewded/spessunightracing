@@ -160,16 +160,47 @@ void SpecialNights_PrepareRaceModels(struct GameTracker *gGT)
 // Track files (geometry, textures, pointer map) for a level LOD: 2P-4P races and
 // battles use the full 1P track unless --retail-tracks. The kart pack keeps the
 // player count's LOD.
+global_variable b32 s_snFullTrack;
+
 s32 SpecialNights_LevelFileLod(s32 lod)
 {
 	struct GameTracker *gGT = GAME_TRACKER;
 
+	s_snFullTrack = false;
 	if (!NativeDisplay_RetailTracks() && (lod >= LOAD_LEVEL_LOD_2P) && (lod <= LOAD_LEVEL_LOD_4P) && (gGT->levelID < GEM_STONE_VALLEY) &&
 	    ((gGT->gameMode1 & (ADVENTURE_MODE | MAIN_MENU | GAME_CUTSCENE)) == 0))
 	{
+		s_snFullTrack = true;
 		return LOAD_LEVEL_LOD_1P;
 	}
 	return lod;
+}
+
+// Whether two or more players race on a single player's track: they get all of it.
+b32 SpecialNights_FullTrack(void)
+{
+	return s_snFullTrack;
+}
+
+// Each thing that stands on a track says for how many players it is there, and the
+// single player's tracks have some that are only for one, like a mushroom at the end
+// of Roo's Tubes. On such a track everybody sees what one player would.
+void SpecialNights_FullTrackThings(struct InstDef *things, s32 count)
+{
+	const u32 one = 1, more = 2 | 4;
+	s32 changed = 0;
+
+	if (!s_snFullTrack)
+	{
+		return;
+	}
+	for (s32 i = 0; i < count; i++)
+	{
+		const u32 flags = ((things[i].flags & one) != 0) ? (things[i].flags | more) : (things[i].flags & ~more);
+		changed += (flags != things[i].flags) ? 1 : 0;
+		things[i].flags = flags;
+	}
+	Platform_Log("[Track] %d of its %d things were not the same for one player and for more; now they are\n", (int)changed, (int)count);
 }
 
 // VehBirth_GetModelByName: karts prepared for this race win over the packs.
