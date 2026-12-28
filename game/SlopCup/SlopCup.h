@@ -444,11 +444,12 @@ struct SlopCourse
 	s32 actors;
 	const struct SlopSitter *sitter;
 	s32 sitters;
-	void (*dress)(struct SlopActor *a);          // to its mark
-	void (*play)(struct SlopActor *a, float ms); // what it does
-	void (*tick)(float ms);                      // everything that is not somebody's
-	void (*stir)(float ms);                      // and what moves by itself, in replays too; NULL for nothing
-	float (*stature)(const struct SlopActor *a); // how much of a picture it fills; 0 when it can't be in the way
+	void (*dress)(struct SlopActor *a);                           // to its mark
+	void (*play)(struct SlopActor *a, float ms);                  // what it does
+	void (*tick)(float ms);                                       // everything that is not somebody's
+	void (*stir)(float ms);                                       // and what moves by itself, in replays too; NULL for nothing
+	void (*glow)(struct PushBuffer *pb, struct PrimMem *primMem); // light that is added to a picture; may be missing
+	float (*stature)(const struct SlopActor *a);                  // how much of a picture it fills; 0 when it can't be in the way
 
 	const u16 (*pictureColors)[64];
 	const char *const (*pictureRows)[107];

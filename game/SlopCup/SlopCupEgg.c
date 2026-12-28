@@ -607,6 +607,9 @@ internal struct SlopV3 Slop_StringPoint(s32 string, float part)
 	return p;
 }
 
+// Where they are while nobody touches them.
+global_variable struct SlopV3 s_slopStringRest[SLOP_STRINGS][SLOP_STRING_PIECES * 3];
+
 internal void Slop_GuitarStrings(void)
 {
 	for (s32 k = 0; k < SLOP_STRINGS; k++)
@@ -623,6 +626,7 @@ internal void Slop_GuitarStrings(void)
 			{
 				// The first row is the far one.
 				const struct SlopV3 at = Slop_StringPoint(k, ((float)i + (float)(2 - y) * 0.5f) / (float)SLOP_STRING_PIECES);
+				s_slopStringRest[k][i * 3 + y] = at;
 				for (s32 x = 0; x < 3; x++)
 				{
 					p[y * 3 + x] = Slop_Add(at, Slop_V3((float)(x - 1) * half * SLOP_GUITAR_DZ, 0.0f, (float)(x - 1) * half * -SLOP_GUITAR_DX));

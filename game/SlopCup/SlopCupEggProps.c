@@ -341,6 +341,8 @@ internal void Slop_Outhouse(float node, float side, float out)
 
 // Big stones the ice left behind.
 // deep: how far it goes into the ground.
+#define SLOP_BURROW_OUT 112.0f // that far from the edge of the road
+
 internal void Slop_Boulder(struct SlopV3 foot, float size, float deep, s32 seed, s32 segment)
 {
 	const struct SlopMaterial rock = Slop_Material(SLOP_TEX_GRANITE, 2, 2, 0.95f);
@@ -357,6 +359,84 @@ internal void Slop_Boulder(struct SlopV3 foot, float size, float deep, s32 seed,
 		}
 	}
 	Slop_Sheet(p, 9, 5, &rock, segment);
+}
+
+// How high the rock beside the road is, that far from its middle.
+internal float Slop_BankAt(float node, float across)
+{
+	const struct SlopTrack *t = SlopCup_Track();
+	const struct SlopRibbon *r = &t->ribbon[0];
+	const s32 row = SLOP_MIN((s32)(SlopCup_NodeToRow(node) + 0.5f), r->rows - 1);
+	const struct SlopRow *at = &r->row[row];
+	float before = 0.0f, low = 0.0f;
+	for (s32 c = 0; c < r->perRow; c++)
+	{
+		const struct SlopV3 p = t->pos[Slop_RowVertex(r, row, c)], d = Slop_Sub(p, at->center);
+		const float out = d.x * at->right.x + d.z * at->right.z;
+		if (out >= across)
+		{
+			return (c == 0) ? p.y : Slop_Lerp(low, p.y, (across - before) / SLOP_MAX(out - before, 1.0f));
+		}
+		before = out;
+		low = p.y;
+	}
+	return low;
+}
+
+// Where an adder lives: a hole under a stone in the bank.
+internal void Slop_Burrow(float node, float side, s32 seed)
+{
+	struct SlopSpot s = SlopCup_SpotAt(node, 0.0f);
+	const struct SlopMaterial rock = Slop_Material(SLOP_TEX_GRANITE, 2, 2, 0.95f);
+	struct SlopMaterial lip = Slop_Material(SLOP_TEX_GRANITE, 2, 1, 0.90f), dark = Slop_Material(SLOP_TEX_GRANITE, 1, 1, 0.06f);
+	const float size = 215.0f, middle = side * (s.half + SLOP_BURROW_OUT + 225.0f), foot = Slop_BankAt(node, side * (s.half + SLOP_BURROW_OUT));
+	struct SlopV3 p[5 * 9];
+	s.forward = Slop_Flatten(s.forward);
+	for (s32 r = 0; r < 5; r++)
+	{
+		for (s32 k = 0; k < 9; k++)
+		{
+			local_persist const float shape[5][2] = {{0.05f, 1.08f}, {0.60f, 0.98f}, {0.92f, 0.62f}, {1.02f, 0.26f}, {1.02f, 0.0f}};
+			const s32 at = k % 8;
+			const float a = (float)k / 8.0f * 6.2831853f, rough = 0.86f + 0.26f * Slop_Hash(at + seed * 9, r, 917);
+			const float x = cosf(a) * shape[r][0] * rough * size, z = sinf(a) * shape[r][0] * rough * size;
+			struct SlopV3 q = Slop_Add(s.pos, Slop_Add(Slop_Mul(s.right, middle + x), Slop_Mul(s.forward, z)));
+			const float bank = Slop_BankAt(node + z / 1630.0f, middle + x);
+			q.y = (r == 4) ? (bank - 24.0f) : SLOP_MAX(foot + shape[r][1] * rough * size, bank + 6.0f);
+			p[r * 9 + k] = q;
+		}
+	}
+	Slop_Sheet(p, 9, 5, &rock, s.segment);
+
+	lip.flags |= SLOP_BLOCK_DOUBLE_SIDED;
+	for (s32 r = 0; r < 3; r++)
+	{
+		for (s32 k = 0; k < 5; k++)
+		{
+			local_persist const float in[3] = {-12.0f, 20.0f, 170.0f}, wide[3] = {116.0f, 142.0f, 150.0f};
+			const float a = (float)((side > 0.0f) ? (4 - k) : k) / 4.0f * 3.1415927f, rough = 0.92f + 0.18f * Slop_Hash(k + seed * 5, r, 919);
+			const float across = side * (s.half + SLOP_BURROW_OUT + in[r]);
+			struct SlopV3 q = Slop_Add(s.pos, Slop_Add(Slop_Mul(s.right, across), Slop_Mul(s.forward, cosf(a) * wide[r] * rough)));
+			q.y = SLOP_MAX(foot - 14.0f + sinf(a) * wide[r] * rough * ((r == 2) ? 1.3f : 1.0f),
+			               Slop_BankAt(node + cosf(a) * wide[r] * rough / 1630.0f, across) - 10.0f);
+			p[r * 5 + k] = q;
+		}
+	}
+	Slop_Sheet(p, 5, 3, &lip, s.segment);
+
+	// And dark inside.
+	dark.flags |= SLOP_BLOCK_DOUBLE_SIDED | SLOP_BLOCK_NO_SHADOW;
+	for (s32 r = 0; r < 3; r++)
+	{
+		for (s32 k = 0; k < 5; k++)
+		{
+			const float a = (float)k / 4.0f * 3.1415927f, wide = 122.0f * (1.0f - 0.49f * (float)r);
+			struct SlopV3 q = Slop_Add(s.pos, Slop_Add(Slop_Mul(s.right, side * (s.half + SLOP_BURROW_OUT)), Slop_Mul(s.forward, cosf(a) * wide)));
+			q.y = foot - 14.0f + sinf(a) * wide;
+			p[r * 5 + k] = q;
+		}
+	}
+	Slop_Sheet(p, 5, 3, &dark, s.segment);
 }
 
 // Water that stands on the road once it has rained for a while. Drawn as large as it
@@ -507,13 +587,10 @@ internal void Slop_EggVillage(void)
 	// ---- for the ones in SlopCupEggCast.c
 	for (s32 i = 0; i < 4; i++)
 	{
-		// Adders come out from under a stone, and go under another.
 		local_persist const float home[4] = {11.55f, 41.75f, 42.60f, 44.95f};
 		for (s32 side = -1; side <= 1; side += 2)
 		{
-			const struct SlopV3 foot = Slop_Beside(home[i], (float)side, 270.0f, 0.0f);
-			segment = SlopCup_SpotAt(home[i], 0.0f).segment;
-			Slop_Boulder(foot, 210.0f, 280.0f, 20 + i * 2 + side, segment);
+			Slop_Burrow(home[i], (float)side, 20 + i * 2 + side);
 		}
 	}
 	Slop_LilyPads(37.25f, 1.0f, 1);

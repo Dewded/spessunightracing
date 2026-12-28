@@ -377,49 +377,53 @@ void SlopCup_ReplayWeather(float at, float ms)
 
 // ------------------------------------------------------------------ in the picture
 
+internal void Slop_DrawAdded(struct PushBuffer *pb, struct PrimMem *primMem, const struct SlopSeen *seen, const u32 *color)
+{
+	POLY_G4 *poly = (POLY_G4 *)primMem->cursor;
+	CtrGpu_WriteColorCode(&poly->r0, 0x3a000000u | color[0]);
+	CtrGpu_WriteColorCode(&poly->r1, color[1]);
+	CtrGpu_WriteColorCode(&poly->r2, color[2]);
+	CtrGpu_WriteColorCode(&poly->r3, color[3]);
+	CtrGpu_WritePackedXY(&poly->x0, seen[0].xy);
+	CtrGpu_WritePackedXY(&poly->x1, seen[1].xy);
+	CtrGpu_WritePackedXY(&poly->x2, seen[2].xy);
+	CtrGpu_WritePackedXY(&poly->x3, seen[3].xy);
+	u32 *ot = &pb->ptrOT[SLOP_MIN(SLOP_MAX((SLOP_MIN(seen[0].z, seen[2].z) >> 6) - 2, 1), 0x3fe)];
+	CtrGpu_LinkPacket24(ot, &poly->tag, poly, 0x08000000);
+	struct CtrGpuDrawModePacket *mode = (struct CtrGpuDrawModePacket *)(poly + 1);
+	mode->drawMode = 0xe1000220u; // adds
+	mode->terminator = 0;
+	CtrGpu_LinkPacket24(ot, &mode->tag, mode, 0x02000000);
+	primMem->cursor = mode + 1;
+}
+
 // A line as wide as it says, facing the camera, that adds its light to the picture.
-internal void Slop_DrawRibbon(struct PushBuffer *pb, struct PrimMem *primMem, const struct SlopV3 *line, s32 points, float wide, struct SlopRgb c)
+// thin: how much of its width is gone at the end. soft: it fades towards its sides.
+internal void Slop_DrawRibbon(struct PushBuffer *pb, struct PrimMem *primMem, const struct SlopV3 *line, const struct SlopRgb *c, s32 points, float wide,
+                              float thin, b32 soft)
 {
 	const struct SlopV3 eye = {(float)pb->pos.x, (float)pb->pos.y, (float)pb->pos.z};
-	const u32 color = 0x3a000000u | Slop_ClearWord(c);
-	struct SlopV3 side[2] = {{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}};
+	struct SlopSeen seen[2][3];
 	SlopCup_LoadCamera(pb);
-	for (s32 i = 0; i + 1 < points; i++)
+	for (s32 i = 0; i < points; i++)
 	{
-		for (s32 k = 0; k < 2; k++)
+		const struct SlopV3 way = Slop_Sub(line[SLOP_MIN(i + 1, points - 1)], line[SLOP_MAX(i - 1, 0)]), off = Slop_Sub(line[i], eye);
+		const struct SlopV3 side = Slop_Mul(Slop_Unit(Slop_Cross(way, off)), wide * (1.0f - thin * (float)i / (float)points));
+		seen[1][0] = SlopCup_Project(Slop_Sub(off, side));
+		seen[1][1] = SlopCup_Project(off);
+		seen[1][2] = SlopCup_Project(Slop_Add(off, side));
+		const u32 near = Slop_ClearWord(c[SLOP_MAX(i - 1, 0)]) & 0xffffffu, far = Slop_ClearWord(c[i]) & 0xffffffu;
+		for (s32 k = 0; (k < (soft ? 2 : 1)) && (i > 0); k++)
 		{
-			const s32 at = i + k;
-			const struct SlopV3 way = Slop_Sub(line[SLOP_MIN(at + 1, points - 1)], line[SLOP_MAX(at - 1, 0)]);
-			side[k] = Slop_Mul(Slop_Unit(Slop_Cross(way, Slop_Sub(line[at], eye))), wide * (1.0f - 0.6f * (float)at / (float)points));
+			const s32 last = soft ? (k + 1) : 2;
+			const struct SlopSeen quad[4] = {seen[0][k], seen[0][last], seen[1][k], seen[1][last]};
+			const u32 color[4] = {(soft && (k == 0)) ? 0u : near, (soft && (k == 1)) ? 0u : near, (soft && (k == 0)) ? 0u : far, (soft && (k == 1)) ? 0u : far};
+			if (quad[0].ok && quad[1].ok && quad[2].ok && quad[3].ok)
+			{
+				Slop_DrawAdded(pb, primMem, quad, color);
+			}
 		}
-		const struct SlopV3 p[4] = {Slop_Sub(line[i], side[0]), Slop_Add(line[i], side[0]), Slop_Sub(line[i + 1], side[1]), Slop_Add(line[i + 1], side[1])};
-		struct SlopSeen seen[4];
-		b32 whole = true;
-		for (s32 k = 0; k < 4; k++)
-		{
-			seen[k] = SlopCup_Project(Slop_Sub(p[k], eye));
-			whole = whole && seen[k].ok;
-		}
-		if (!whole)
-		{
-			continue;
-		}
-		POLY_G4 *poly = (POLY_G4 *)primMem->cursor;
-		CtrGpu_WriteColorCode(&poly->r0, color);
-		CtrGpu_WriteColorCode(&poly->r1, color & 0xffffffu);
-		CtrGpu_WriteColorCode(&poly->r2, color & 0xffffffu);
-		CtrGpu_WriteColorCode(&poly->r3, color & 0xffffffu);
-		CtrGpu_WritePackedXY(&poly->x0, seen[0].xy);
-		CtrGpu_WritePackedXY(&poly->x1, seen[1].xy);
-		CtrGpu_WritePackedXY(&poly->x2, seen[2].xy);
-		CtrGpu_WritePackedXY(&poly->x3, seen[3].xy);
-		u32 *ot = &pb->ptrOT[SLOP_MIN(SLOP_MAX(seen[0].z, seen[2].z) >> 6, 0x3fe)];
-		CtrGpu_LinkPacket24(ot, &poly->tag, poly, 0x08000000);
-		struct CtrGpuDrawModePacket *mode = (struct CtrGpuDrawModePacket *)(poly + 1);
-		mode->drawMode = 0xe1000220u; // adds
-		mode->terminator = 0;
-		CtrGpu_LinkPacket24(ot, &mode->tag, mode, 0x02000000);
-		primMem->cursor = mode + 1;
+		memcpy(seen[0], seen[1], sizeof(seen[0]));
 	}
 }
 
@@ -430,8 +434,14 @@ internal void Slop_DrawBolt(struct PushBuffer *pb, struct PrimMem *primMem)
 	{
 		return;
 	}
-	Slop_DrawRibbon(pb, primMem, s_slopWeather.bolt, SLOP_BOLT_POINTS, 120.0f, Slop_Scale(Slop_Rgb(0.26f, 0.30f, 0.62f), flash));
-	Slop_DrawRibbon(pb, primMem, s_slopWeather.bolt, SLOP_BOLT_POINTS, 34.0f, Slop_Scale(Slop_Rgb(1.0f, 1.0f, 1.0f), flash));
+	struct SlopRgb halo[SLOP_BOLT_POINTS], core[SLOP_BOLT_POINTS];
+	for (s32 i = 0; i < SLOP_BOLT_POINTS; i++)
+	{
+		halo[i] = Slop_Scale(Slop_Rgb(0.26f, 0.30f, 0.62f), flash);
+		core[i] = Slop_Scale(Slop_Rgb(1.0f, 1.0f, 1.0f), flash);
+	}
+	Slop_DrawRibbon(pb, primMem, s_slopWeather.bolt, halo, SLOP_BOLT_POINTS, 190.0f, 0.6f, true);
+	Slop_DrawRibbon(pb, primMem, s_slopWeather.bolt, core, SLOP_BOLT_POINTS, 34.0f, 0.6f, false);
 }
 
 internal void Slop_DrawRain(struct GameTracker *gGT, s32 view)

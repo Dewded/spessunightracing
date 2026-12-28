@@ -282,6 +282,30 @@ internal void Slop_SortFlat(void)
 			}
 		}
 	}
+
+	// A pad right before a jump: the ground below the edge goes back as far as the ramp did, or it would
+	// be drawn over the end of the ramp.
+	const struct SlopRibbon *r = &t->ribbon[0];
+	b32 below[SLOP_MAX_ROWS / 2 + 4] = {0};
+	for (s32 i = 0; i < t->blockCount; i++)
+	{
+		const struct SlopBlock *road = &t->block[i];
+		const s32 edge = road->segment * 2 + 3;
+		if ((road->ribbon == 0) && ((road->quadFlags & QUADBLOCK_FLAG_GROUND) != 0) && (road->sort == SLOP_UNDER_FLAT) && (edge + 2 < r->rows) &&
+		    r->row[edge].upright)
+		{
+			below[road->segment + 2] = true;
+		}
+	}
+	for (s32 i = 0; i < t->blockCount; i++)
+	{
+		struct SlopBlock *b = &t->block[i];
+		if ((b->ribbon == 0) && below[b->segment] && ((b->flags & (SLOP_BLOCK_FLAT | SLOP_BLOCK_HIDDEN | SLOP_BLOCK_LANDMARK)) == 0) && (b->sort >= 0) &&
+		    (b->sort < SLOP_UNDER_FLAT))
+		{
+			b->sort = SLOP_UNDER_FLAT;
+		}
+	}
 }
 
 // Something painted on the road: it bends with the road under it.

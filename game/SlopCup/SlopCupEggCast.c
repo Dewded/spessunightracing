@@ -175,12 +175,14 @@ internal void Slop_PlayFlight(struct SlopActor *a, float size, float ms)
 #define SLOP_VIPER_SIZE  1.35f
 #define SLOP_VIPER_SPEED 0.42f   // units in a millisecond
 #define SLOP_VIPER_REST  1700.0f // in its hole
-#define SLOP_VIPER_HOLE  480.0f  // that far from the edge of the road
+#define SLOP_VIPER_FRONT 330.0f  // from its middle to its nose
+#define SLOP_VIPER_BACK  420.0f  // and to the tip of its tail
 
 internal void Slop_PlayViper(struct SlopActor *a, float ms)
 {
 	const struct SlopSpot home = SlopCup_SpotAt(a->node, 0.0f);
-	const float reach = home.half + SLOP_VIPER_HOLE, trip = reach * 2.0f / SLOP_VIPER_SPEED;
+	const float hole = home.half + SLOP_BURROW_OUT;
+	const float reach = hole + SLOP_VIPER_BACK, trip = reach * 2.0f / SLOP_VIPER_SPEED;
 	if (s_slopStage.clock <= ms)
 	{
 		a->clock = a->phase * (trip + SLOP_VIPER_REST);
@@ -198,16 +200,24 @@ internal void Slop_PlayViper(struct SlopActor *a, float ms)
 		a->hitNow = 0;
 		return;
 	}
-	const float way = ((a->state & 1) != 0) ? -1.0f : 1.0f, across = way * (a->clock * SLOP_VIPER_SPEED - reach);
-	a->pos = Slop_Across(a->node, across);
-	// Into the ground under the stones at both ends.
-	a->pos.y -= 90.0f * Slop_Smooth((fabsf(across) - home.half - 240.0f) / 200.0f);
+	// Only as long as what is out of its holes.
+	const float way = ((a->state & 1) != 0) ? -1.0f : 1.0f, middle = a->clock * SLOP_VIPER_SPEED - reach;
+	const float tail = SLOP_MAX(middle - SLOP_VIPER_BACK, -hole), nose = SLOP_MIN(middle + SLOP_VIPER_FRONT, hole);
+	const float part = (nose - tail) / (SLOP_VIPER_FRONT + SLOP_VIPER_BACK);
+	if (part < 0.04f)
+	{
+		a->away = true;
+		a->hitNow = 0;
+		return;
+	}
+	a->pos = Slop_Across(a->node, way * (tail + SLOP_VIPER_BACK * part));
 	a->yaw = atan2f(way * home.right.x, way * home.right.z);
 	a->size = SLOP_VIPER_SIZE;
 	const float cycle = 240.0f * SLOP_VIPER_SIZE / SLOP_VIPER_SPEED, turn = fmodf(a->clock / cycle, 1.0f);
 	a->inst->animFrame = (u16)((s32)(turn * SLOP_VIPER_FRAMES) % SLOP_VIPER_FRAMES);
 	// Flat on the rock, uphill or down.
 	Slop_SetStage(a, 0.0f, asinf(Slop_Clamp(home.forward.y, -0.5f, 0.5f)) * way);
+	a->inst->scale.z = Slop_ToS16(a->size * part * 4096.0f);
 	const struct SlopV3 along = Slop_Mul(home.right, way), aside = Slop_Mul(Slop_Flatten(home.forward), -way);
 	for (s32 i = 0; i < 8; i++)
 	{
@@ -215,7 +225,7 @@ internal void Slop_PlayViper(struct SlopActor *a, float ms)
 		for (s32 k = 0; (k < 6) && !touching; k++)
 		{
 			const float z = -230.0f + 80.0f * (float)k + ((k == 5) ? 30.0f : 0.0f), x = sinf(z * 0.0262f - turn * 6.2831853f) * 50.0f;
-			const struct SlopV3 bit = Slop_Add(a->pos, Slop_Mul(Slop_Add(Slop_Mul(along, z), Slop_Mul(aside, x)), a->size));
+			const struct SlopV3 bit = Slop_Add(a->pos, Slop_Mul(Slop_Add(Slop_Mul(along, z * part), Slop_Mul(aside, x)), a->size));
 			touching = Slop_KartTouches(i, bit, 27.0f * a->size, 80.0f, 50.0f * a->size);
 		}
 		if (Slop_Bump(a, i, touching, 1))
@@ -626,6 +636,13 @@ internal s32 Slop_StringUnder(struct SlopV3 p, float *part)
 	return -1;
 }
 
+// How bright a live string is there, from 0 to 1.
+internal float Slop_StringLight(s32 k, float part)
+{
+	const float run = fmodf(part * 2.0f - s_slopGuitar.liveFor * 0.0011f + (float)k * 0.37f + 400.0f, 1.0f);
+	return (0.35f + 0.65f * powf(run, 5.0f)) * Slop_Clamp(s_slopGuitar.liveFor / 300.0f, 0.0f, 1.0f);
+}
+
 // Moves the strings, and lets light run along them once they have power.
 internal void Slop_ShowStrings(float ms)
 {
@@ -647,7 +664,7 @@ internal void Slop_ShowStrings(float ms)
 				{
 					const float part = ((float)i + (float)(2 - y) * 0.5f) / (float)SLOP_STRING_PIECES;
 					// The whole string, and a little of its first overtone.
-					const float up = shake * (sinf(part * 3.1415927f) + 0.4f * sinf(part * 6.2831853f + s_slopGuitar.at[k])) + Slop_StringPoint(k, part).y;
+					const float up = shake * (sinf(part * 3.1415927f) + 0.4f * sinf(part * 6.2831853f + s_slopGuitar.at[k])) + s_slopStringRest[k][i * 3 + y].y;
 					for (s32 x = 0; x < 3; x++)
 					{
 						const s32 v = first + i * 9 + y * 3 + x;
@@ -683,6 +700,32 @@ internal void Slop_ShowStrings(float ms)
 		}
 	}
 	s_slopGuitar.shownLive = s_slopGuitar.live;
+}
+
+// And the shine around them.
+internal void Slop_EggGlow(struct PushBuffer *pb, struct PrimMem *primMem)
+{
+	const struct SlopV3 from = s_slopStringRest[0][2], to = s_slopStringRest[SLOP_STRINGS - 1][SLOP_STRING_PIECES * 3 - 3];
+	const struct SlopV3 middle = Slop_LerpV3(from, to, 0.5f), eye = {(float)pb->pos.x, (float)pb->pos.y, (float)pb->pos.z};
+	const float reach = 0.5f * Slop_Length(Slop_Sub(to, from));
+	if (!s_slopGuitar.live || !Slop_SphereSeen(pb, middle, reach) || (Slop_Length(Slop_Sub(middle, eye)) > reach + 6000.0f))
+	{
+		return;
+	}
+	for (s32 k = 0; k < SLOP_STRINGS; k++)
+	{
+		struct SlopV3 line[SLOP_STRING_PIECES];
+		struct SlopRgb c[SLOP_STRING_PIECES];
+		for (s32 i = 0; i < SLOP_STRING_PIECES; i++)
+		{
+			const float part = ((float)i + 0.5f) / (float)SLOP_STRING_PIECES;
+			line[i] = Slop_Add(s_slopStringRest[k][i * 3 + 1], Slop_V3(0.0f, 6.0f, 0.0f));
+			// None right at the camera, where pieces leave the picture.
+			const float close = Slop_Clamp((Slop_Length(Slop_Sub(line[i], eye)) - 420.0f) / 900.0f, 0.0f, 1.0f);
+			c[i] = Slop_Scale(Slop_Rgb(0.62f, 0.46f, 0.16f), Slop_StringLight(k, part) * close);
+		}
+		Slop_DrawRibbon(pb, primMem, line, c, SLOP_STRING_PIECES, 74.0f, 0.0f, true);
+	}
 }
 
 internal void Slop_ShowPuddles(void)

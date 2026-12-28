@@ -613,8 +613,8 @@ void NativeRt_DefaultLook(s32 levelId, int night, struct NativeRtLook *out)
 		// As on the first lap; its weather changes it from there.
 		out->azimuth = NativeRt_EnvFloat("CTR_RT_SUN_AZIMUTH", 150.0f);
 		out->elevation = NativeRt_EnvFloat("CTR_RT_SUN_ELEVATION", 48.0f);
-		out->sun = 0.62f;
-		out->sky *= 0.95f;
+		out->sun = 0.44f;
+		out->sky *= 0.84f;
 	}
 }
 

@@ -476,6 +476,10 @@ void SlopCup_DrawExtras(struct GameTracker *gGT)
 	{
 		Slop_DrawBolt(&gGT->pushBuffer[i], &gGT->backBuffer->primMem);
 		Slop_DrawRain(gGT, i);
+		if (SlopCup_Course()->glow != NULL)
+		{
+			SlopCup_Course()->glow(&gGT->pushBuffer[i], &gGT->backBuffer->primMem);
+		}
 	}
 }
 

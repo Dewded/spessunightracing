@@ -118,6 +118,7 @@ global_variable const struct SlopCourse s_slopCourses[SLOP_COURSES] = {
         .play = Slop_EggPlay,
         .tick = Slop_EggTick,
         .stir = Slop_EggStir,
+        .glow = Slop_EggGlow,
         .stature = Slop_EggStature,
         .pictureColors = s_slopFactoryColors,
         .pictureRows = s_slopFactoryRows,
