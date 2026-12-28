@@ -259,6 +259,20 @@ internal b32 Slop_ShoreFrom(float node, float side, struct SlopV3 *out, s32 *seg
 	return false;
 }
 
+internal b32 Slop_UnderJetty(struct SlopV3 p, float room)
+{
+	const struct SlopRibbon *r = &SlopCup_Track()->ribbon[2];
+	for (s32 i = 0; i < r->rows; i++)
+	{
+		const struct SlopV3 to = Slop_Sub(p, r->row[i].center), way = Slop_Flatten(r->row[i].forward);
+		if ((fabsf(to.x * way.x + to.z * way.z) < 200.0f) && (fabsf(to.x * way.z - to.z * way.x) < r->row[i].half + room))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 internal void Slop_Reeds(float from, float to, float side, float step)
 {
 	struct SlopMaterial reed = Slop_Material(SLOP_TEX_REED, 2, 2, 1.0f);
@@ -268,7 +282,7 @@ internal void Slop_Reeds(float from, float to, float side, float step)
 	{
 		struct SlopV3 p;
 		s32 segment;
-		if (!Slop_ShoreFrom(t, side, &p, &segment))
+		if (!Slop_ShoreFrom(t, side, &p, &segment) || Slop_UnderJetty(p, 110.0f))
 		{
 			continue;
 		}

@@ -102,12 +102,13 @@ global_variable const struct SlopLook s_slopEggLooks[] = {
 // The long way round, through somebody's greenhouse.
 global_variable const struct SlopHeight s_slopGreenhouseHeights[] = {{0.25f, -20, 0.00f}, {0.75f, -20, 0.00f}};
 
-// Straight across the bay, on what is left of a jetty.
-global_variable const struct SlopHeight s_slopJettyHeights[] = {{0.20f, 30, 0.02f}, {6.0f / 16.0f, 190, 0.32f}, {8.0f / 16.0f, 40, -0.02f}, {0.80f, 40, 0.02f}};
+// Straight across the bay, on what is left of a jetty. One stretch of planks is
+// missing: full speed carries a kart over it, less does not.
+global_variable const struct SlopHeight s_slopJettyHeights[] = {{0.20f, 30, 0.02f}, {7.0f / 18.0f, 200, 0.32f}, {8.0f / 18.0f, 30, -0.02f}, {0.80f, 40, 0.02f}};
 
 global_variable const struct SlopBranchPlan s_slopEggBranches[] = {
     {4.15f, 6.45f, 1, 3, 16, false, 350, SLOP_SIDE_HEDGE, SLOP_ROAD_GRAVEL, s_slopGreenhouseHeights, len(s_slopGreenhouseHeights), 0.0f, 0.0f, 2.1f, false},
-    {10.55f, 15.55f, -1, 3, 18, false, 340, SLOP_SIDE_PIER, SLOP_ROAD_PLANK, s_slopJettyHeights, len(s_slopJettyHeights), 6.0f / 16.0f, 8.0f / 16.0f, 0.55f,
+    {10.55f, 15.55f, -1, 3, 18, false, 340, SLOP_SIDE_PIER, SLOP_ROAD_PLANK, s_slopJettyHeights, len(s_slopJettyHeights), 7.0f / 18.0f, 8.0f / 18.0f, 0.55f,
      false},
 };
 
@@ -378,6 +379,10 @@ internal void Slop_EggLake(void)
 
 // Along the verge: slanted poles between two rows of stakes, and nobody gets past.
 // end: how far from the road it stops, so that it leads into what comes there.
+// Next to a side road it keeps to the middle between the two, and where they part
+// there is none: it would stand across the way in.
+#define SLOP_FENCE_ROOM 80.0f
+
 internal void Slop_EggFence(float from, float to, float side, float end, b32 seen)
 {
 	const struct SlopRibbon *r = &SlopCup_Track()->ribbon[0];
@@ -392,12 +397,19 @@ internal void Slop_EggFence(float from, float to, float side, float end, b32 see
 			continue;
 		}
 		struct SlopV3 foot[2];
+		b32 tight = false;
 		for (s32 k = 0; k < 2; k++)
 		{
 			const struct SlopRow *row = &r->row[i + k * 2];
 			const float out = Slop_Lerp(end, 150.0f, Slop_Clamp((to - row->t) / 1.3f, 0.0f, 1.0f));
-			foot[k] = Slop_Add(row->center, Slop_Mul(row->right, side * (row->half + out)));
+			const float room = row->room[(side > 0.0f) ? 1 : 0];
+			foot[k] = Slop_Add(row->center, Slop_Mul(row->right, side * (row->half + ((room > 0.0f) ? SLOP_MIN(out, room) : out))));
 			foot[k].y += row->dish;
+			tight = tight || ((room > 0.0f) && (room < SLOP_FENCE_ROOM));
+		}
+		if (tight)
+		{
+			continue;
 		}
 		const struct SlopV3 left = foot[(side > 0.0f) ? 1 : 0], right = foot[(side > 0.0f) ? 0 : 1];
 		const struct SlopV3 low = {0.0f, -10.0f, 0.0f}, top = {0.0f, 178.0f, 0.0f}, high = {0.0f, 1200.0f, 0.0f};
@@ -406,6 +418,50 @@ internal void Slop_EggFence(float from, float to, float side, float end, b32 see
 			Slop_Board(Slop_Add(left, top), Slop_Add(right, top), Slop_Add(left, low), Slop_Add(right, low), &poles, i / 2);
 		}
 		Slop_Board(Slop_Add(left, high), Slop_Add(right, high), Slop_Add(left, low), Slop_Add(right, low), &air, i / 2);
+	}
+}
+
+// Where the jetty leaves the road: grass fills the corner between its rail and the
+// verge, so that whoever turns in late rolls over it instead of into a hole.
+internal void Slop_JettyCorner(void)
+{
+	enum
+	{
+		ROWS = 7
+	};
+	struct SlopTrack *t = SlopCup_Track();
+	const struct SlopRibbon *m = &t->ribbon[0], *r = &t->ribbon[2];
+	const s32 first = (r->leaves + r->width) * 2, rail = r->perRow - SLOP_SIDE_POINTS + 1;
+	struct SlopV3 p[ROWS * 3];
+	for (s32 i = 0; i < ROWS; i++)
+	{
+		const struct SlopV3 near = t->pos[Slop_RowVertex(m, first + i, SLOP_SIDE_POINTS - 2)];
+		struct SlopV3 far = near;
+		float best = 1e9f;
+		for (s32 k = 0; k < 12 * 8; k++)
+		{
+			const struct SlopV3 at = Slop_LerpV3(t->pos[Slop_RowVertex(r, k / 8, rail)], t->pos[Slop_RowVertex(r, k / 8 + 1, rail)], (float)(k % 8) / 8.0f);
+			const float gap = hypotf(at.x - near.x, at.z - near.z);
+			if (gap < best)
+			{
+				best = gap;
+				far = at;
+			}
+		}
+		// It runs out into the lake.
+		const float sinks = Slop_Step(3.0f, (float)(ROWS - 1), (float)i);
+		struct SlopV3 *row = &p[(ROWS - 1 - i) * 3];
+		row[0] = Slop_Sub(far, Slop_V3(0.0f, 4.0f + 130.0f * sinks, 0.0f));
+		row[1] = Slop_Sub(Slop_LerpV3(far, near, 0.5f), Slop_V3(0.0f, 170.0f * sinks, 0.0f));
+		row[2] = near;
+	}
+	struct SlopMaterial grass = Slop_Material(SLOP_TEX_LAWN_A, 2, 2, 1.0f);
+	grass.quadFlags = QUADBLOCK_FLAG_GROUND | QUADBLOCK_FLAG_COLLISION_SURFACE | QUADBLOCK_FLAG_NO_CAMERA_RESPAWN_PROBE;
+	const s32 firstBlock = t->blockCount;
+	Slop_Sheet(p, 3, ROWS, &grass, r->leaves + r->width);
+	for (s32 i = firstBlock; i < t->blockCount; i++)
+	{
+		t->block[i].terrain = TERRAIN_GRASS;
 	}
 }
 
@@ -883,6 +939,7 @@ internal void Slop_EggScenery(void)
 	Slop_EggFence(0.0f, 4.20f, -1.0f, 90.0f, true);
 	Slop_EggFence(9.05f, 10.50f, -1.0f, 150.0f, true);
 	Slop_EggFence(10.80f, 15.50f, -1.0f, 150.0f, false);
+	Slop_JettyCorner();
 	Slop_EggFence(16.10f, SLOP_GUITAR_FROM, -1.0f, -56.0f, true);
 	Slop_EggFence(16.00f, SLOP_GUITAR_FROM, 1.0f, -56.0f, true);
 	Slop_EggFence(SLOP_GUITAR_TO, 39.60f, -1.0f, 150.0f, true);
@@ -898,6 +955,8 @@ internal void Slop_EggScenery(void)
 	// ---- boosts
 	Slop_BoostPads(4.62f, 1);
 	Slop_BoostPads(12.40f, 1);
+	// On the jetty for whoever makes the jump, on the half the serpent leaves alone.
+	Slop_BoostPad(SLOP_ON_SIDE_ROAD(2, 0.58f), 0.42f, 1);
 	Slop_BoostPads(20.45f, 1);
 	Slop_BoostPads(29.95f, 1);
 	Slop_BoostPads(40.75f, 1);

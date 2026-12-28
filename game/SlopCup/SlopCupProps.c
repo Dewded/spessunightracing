@@ -225,8 +225,9 @@ internal void Slop_CrateStack(const struct SlopSpot *s, float right, float forwa
 
 struct SlopV3 SlopCup_Drape(float node, float side, float across, float along, float lift)
 {
-	const struct SlopRibbon *r = &SlopCup_Track()->ribbon[0];
-	const float row = SlopCup_NodeToRow(node), perRow = SLOP_MAX(r->row[SLOP_MIN((s32)row + 1, r->rows - 1)].along - r->row[(s32)row].along, 50.0f);
+	float row;
+	const struct SlopRibbon *r = SlopCup_RoadOf(node, &row);
+	const float perRow = SLOP_MAX(r->row[SLOP_MIN((s32)row + 1, r->rows - 1)].along - r->row[(s32)row].along, 50.0f);
 	const float at = Slop_Clamp(row + along / perRow, 0.0f, (float)(r->rows - 1) - 0.01f);
 	const float wide = Slop_Clamp(side + across / SlopCup_SpotAt(node, side).half, -1.0f, 1.0f);
 	struct SlopV3 p = Slop_LerpV3(SlopCup_RoadPoint(r, (s32)at, wide), SlopCup_RoadPoint(r, (s32)at + 1, wide), at - floorf(at));
@@ -241,8 +242,9 @@ global_variable const u8 s_slopCorner[9] = {0, 2, 6, 8, 1, 3, 4, 5, 7};
 // to one piece, so that the two never disagree about which is nearer.
 internal float Slop_PieceMiddle(float node)
 {
-	const struct SlopRibbon *r = &SlopCup_Track()->ribbon[0];
-	return r->row[SLOP_MIN((s32)(SlopCup_NodeToRow(node) * 0.5f) * 2 + 1, r->rows - 2)].t;
+	float row;
+	const struct SlopRibbon *r = SlopCup_RoadOf(node, &row);
+	return SLOP_ON_SIDE_ROAD(r - SlopCup_Track()->ribbon, r->row[SLOP_MIN((s32)(row * 0.5f) * 2 + 1, r->rows - 2)].t);
 }
 
 // The road goes behind what lies on it. (Pulling that forward instead would put it before the karts.)
@@ -265,7 +267,7 @@ internal void Slop_SortFlat(void)
 		for (s32 k = 0; k < t->blockCount; k++)
 		{
 			struct SlopBlock *road = &t->block[k];
-			if (((road->quadFlags & QUADBLOCK_FLAG_GROUND) == 0) || (road->ribbon != 0) || (abs(road->segment - flat->segment) > 1) ||
+			if (((road->quadFlags & QUADBLOCK_FLAG_GROUND) == 0) || (road->ribbon != flat->ribbon) || (abs(road->segment - flat->segment) > 1) ||
 			    (road->sort >= SLOP_UNDER_FLAT))
 			{
 				continue;
@@ -319,7 +321,9 @@ internal struct SlopBlock *Slop_Decal(float node, float side, float halfWidth, f
 		const float x = (float)(s_slopCorner[i] % 3 - 1), y = (float)(1 - s_slopCorner[i] / 3);
 		v[i] = (u16)SlopCup_AddVertex(SlopCup_Drape(node, side, x * halfWidth, y * halfLength, lift), Slop_Rgb(1.0f, 1.0f, 1.0f));
 	}
-	struct SlopBlock *b = SlopCup_AddBlock(v, tex, quadFlags, terrain, SlopCup_SpotAt(node, side).segment, flags);
+	const struct SlopSpot spot = SlopCup_SpotAt(node, side);
+	struct SlopBlock *b = SlopCup_AddBlock(v, tex, quadFlags, terrain, spot.segment, flags);
+	b->ribbon = spot.ribbon;
 	b->flags |= SLOP_BLOCK_FLAT;
 	return b;
 }

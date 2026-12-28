@@ -309,6 +309,7 @@
 #include "SlopCup/SlopCupShow.c"
 #include "SlopCup/SlopCupPreview.c"
 #include "SlopCup/SlopCupFactoryPreview.c"
+#include "SlopCup/SlopCupEggPreview.c"
 #include "SlopCup/SlopCupCourses.c"
 #include "SlopCup/SlopCupMenu.c"
 

@@ -91,7 +91,7 @@ void NativeSynth_Pluck(float hz, float loud, float pan)
 		s->loop[i] -= middle;
 	}
 	// High ones do not ring as long.
-	s->keep = powf(0.001f, 1.0f / (hz * (3.4f - 1.6f * SDL_min(hz / 700.0f, 1.0f))));
+	s->keep = powf(0.001f, 1.0f / (hz * (5.2f - 2.4f * SDL_min(hz / 700.0f, 1.0f))));
 	s->loud = SDL_min(loud, 1.0f);
 	pan = SDL_clamp(pan, -1.0f, 1.0f);
 	s->left = s->loud * sqrtf(0.5f - 0.42f * pan);

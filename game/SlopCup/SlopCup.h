@@ -522,6 +522,7 @@ struct SlopSpot
 	struct SlopV3 forward, right;
 	float half;
 	s32 segment;
+	u8 ribbon;
 };
 
 // The Shutter: a wall that opens for a moment.
@@ -586,6 +587,9 @@ struct SlopTrack *SlopCup_Track(void);
 // from -1 (left edge) to 1 (right edge).
 struct SlopSpot SlopCup_SpotAt(float node, float side);
 float SlopCup_NodeToRow(float node);
+// A place on a side road, for all that asks for a node: how far along it is, 0 to 1.
+#define SLOP_ON_SIDE_ROAD(ribbon, part) ((float)(ribbon) * 1000.0f + (part))
+const struct SlopRibbon *SlopCup_RoadOf(float node, float *row);
 struct SlopV3 SlopCup_RoadPoint(const struct SlopRibbon *r, s32 row, float side);
 float SlopCup_SlopMiddle(float node);
 b32 SlopCup_StreamPoint(const struct SlopRibbon *r, s32 row, float part, struct SlopV3 *out);

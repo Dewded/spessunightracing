@@ -42,7 +42,7 @@ enum SlopEggJob
 };
 
 #define SLOP_JETTY        2 // which ribbon
-#define SLOP_JETTY_GAP    0.4375f
+#define SLOP_JETTY_GAP    0.4167f
 #define SLOP_JETTY_BITE   0.72f
 
 #define SLOP_JOG_FROM     4.98f

@@ -780,7 +780,7 @@ internal void Slop_FactoryScenery(void)
 		for (s32 i = 5; i < ribbon->rows - 4; i += 10)
 		{
 			const struct SlopRow *row = &ribbon->row[i];
-			s = (struct SlopSpot){row->center, row->forward, row->right, row->half, 0};
+			s = (struct SlopSpot){row->center, row->forward, row->right, row->half, 0, 0};
 			if (!row->upright && (row->pit == NULL) && (Slop_RoomAround(row->center, true) > 300.0f))
 			{
 				Slop_Trestle(&s, row->half * 0.9f, -210.0f, (r == 0) ? (i / 2) : SlopCup_SpotAt((r == 1) ? 22.3f : 30.0f, 0.0f).segment);

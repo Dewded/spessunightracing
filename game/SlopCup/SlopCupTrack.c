@@ -1307,10 +1307,18 @@ struct SlopV3 SlopCup_RoadPoint(const struct SlopRibbon *r, s32 row, float side)
 	                   across - (float)p);
 }
 
+const struct SlopRibbon *SlopCup_RoadOf(float node, float *row)
+{
+	const s32 side = (s32)(node / SLOP_ON_SIDE_ROAD(1, 0.0f));
+	const struct SlopRibbon *r = &s_slopTrack.ribbon[side];
+	*row = (side > 0) ? (Slop_Clamp(node - SLOP_ON_SIDE_ROAD(side, 0.0f), 0.0f, 1.0f) * (float)(r->rows - 1)) : SlopCup_NodeToRow(node);
+	return r;
+}
+
 struct SlopSpot SlopCup_SpotAt(float node, float side)
 {
-	const struct SlopRibbon *r = &s_slopTrack.ribbon[0];
-	const float at = SlopCup_NodeToRow(node);
+	float at;
+	const struct SlopRibbon *r = SlopCup_RoadOf(node, &at);
 	const s32 i = SLOP_MIN((s32)at, r->rows - 2);
 	const float f = at - (float)i;
 	const struct SlopRow *a = &r->row[i], *b = &r->row[i + 1];
@@ -1320,6 +1328,7 @@ struct SlopSpot SlopCup_SpotAt(float node, float side)
 	spot.right = Slop_Unit(Slop_LerpV3(a->right, b->right, f));
 	spot.half = Slop_Lerp(a->half, b->half, f);
 	spot.segment = i / 2;
+	spot.ribbon = (u8)(r - s_slopTrack.ribbon);
 	return spot;
 }
 
