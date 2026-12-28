@@ -329,6 +329,7 @@ internal void SpecialNights_StreakShots(const struct GameTracker *gGT, struct Sp
 			return;
 		}
 		s->camera = SN_CAMERA_CHASE;
+		s->counts = true;
 		if ((k & 1) != 0)
 		{
 			SpecialNights_AimShot(gGT, s, from, cut - 15.0f, 1.2f, SpecialNights_FrontOr(s, SN_CAMERA_ORBIT));

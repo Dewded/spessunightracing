@@ -110,6 +110,8 @@ internal b32 Slop_KartTouches(s32 i, struct SlopV3 middle, float radius, float b
 	return along * along + across * across < radius * radius;
 }
 
+#define SLOP_UNHURT (-1)
+
 // Hurts a driver once for each time they touch something; now has those that do. True
 // when it was the first contact.
 internal b32 Slop_Slip(u32 *now, s32 driver, b32 touching, s32 damage)
@@ -126,7 +128,7 @@ internal b32 Slop_Slip(u32 *now, s32 driver, b32 touching, s32 damage)
 		struct Driver *d = GAME_TRACKER->drivers[driver];
 		// The computer's karts don't look out, so every other time they are lucky.
 		const b32 lucky = ((d->actionsFlagSet & ACTION_BOT) != 0) && (damage == 1) && ((++s_slopStage.luck & 1) != 0);
-		if (!lucky)
+		if (!lucky && (damage >= 0))
 		{
 			RB_Hazard_HurtDriver(d, damage, 0, 0);
 		}
@@ -137,6 +139,58 @@ internal b32 Slop_Slip(u32 *now, s32 driver, b32 touching, s32 damage)
 internal b32 Slop_Bump(struct SlopActor *a, s32 driver, b32 touching, s32 damage)
 {
 	return Slop_Slip(&a->hitNow, driver, touching, damage);
+}
+
+// Puts something on a driver's head: it comes flying from there, or up out of the kart.
+// From here on it is a TNT in all but its looks.
+internal b32 Slop_PutOnHead(struct Driver *d, s32 role, const struct SlopV3 *from)
+{
+	if (s_slopStage.quiet || (d->instTntRecv != NULL) || (s_slopStage.model[role] == NULL))
+	{
+		return false;
+	}
+	// Shields and masks keep it off.
+	if (RB_Hazard_HurtDriver(d, 0, 0, 2) == 0)
+	{
+		return false;
+	}
+	struct Instance *inst = INSTANCE_BirthWithThread(STATIC_CRATE_TNT, "slop head", SMALL, MINE, RB_TNT_ThTick_ThrowOnHead, sizeof(struct MineWeapon), 0);
+	if (inst == NULL)
+	{
+		return false;
+	}
+	struct MineWeapon *mw = inst->thread->object;
+	memset(mw, 0, sizeof(*mw));
+	inst->model = s_slopStage.model[role];
+	inst->model->id = STATIC_CRATE_TNT; // blows up like one, too
+	inst->matrix = d->instSelf->matrix;
+	inst->thread->funcThDestroy = PROC_DestroyInstance;
+	inst->thread->funcThCollide = (void *)RB_Hazard_ThCollide_Generic;
+	inst->compressedNormalAndDriverIndex = 0;
+	inst->flags |= PIXEL_LOD;
+	mw->instParent = d->instSelf;
+	mw->driverTarget = d;
+	mw->parentSafetyFrames = 10;
+	mw->velocity.y = 0x30;
+	mw->stopFallAtY = 0x3fff;
+	if (from != NULL)
+	{
+		// As the kart sees it.
+		const MATRIX *m = &d->instSelf->matrix;
+		const struct SlopV3 off = Slop_Sub(*from, Slop_V3((float)m->t[0], (float)m->t[1], (float)m->t[2]));
+		float local[3];
+		for (s32 i = 0; i < 3; i++)
+		{
+			local[i] = ((float)m->m[0][i] * off.x + (float)m->m[1][i] * off.y + (float)m->m[2][i] * off.z) / 4096.0f;
+		}
+		mw->deltaPos.x = Slop_ToS16(local[0]);
+		mw->deltaPos.y = Slop_ToS16(local[1]);
+		mw->deltaPos.z = Slop_ToS16(local[2]);
+		mw->velocity.y = 0x18;
+	}
+	d->instTntRecv = inst;
+	d->damageColorTimer = 0x1e;
+	return true;
 }
 
 internal void Slop_Sound(s32 sound, struct Instance *inst)

@@ -16,6 +16,8 @@
 #define SLOP_PRIEST_FRAMES                                   8
 #define SLOP_BARD_FRAMES                                     8 // down and up over the strings
 #define SLOP_BEARER_FRAMES                                   8
+#define SLOP_BEARER_BARE                                     SLOP_BEARER_FRAMES // one more: without its egg
+#define SLOP_WORN_EGG_FRAMES                                 4
 #define SLOP_CHICK_FRAMES                                    4 // awake, blinks
 
 #define SLICE(x, y, z, wide, front, back, box, belly, spine) {x, y, z, wide, front, back, box, belly, spine}
@@ -585,10 +587,13 @@ internal void Slop_ShapeBard(struct SlopSculpt *s, s32 frame)
 	s->pose = ground;
 }
 
+#define SLOP_BEARER_EGG 206.0f // how high
+
 // It brings an egg, both hands on it, and looks neither left nor right.
 internal void Slop_ShapeBearer(struct SlopSculpt *s, s32 frame)
 {
-	const float a = (float)frame / SLOP_BEARER_FRAMES * 6.2831853f;
+	const b32 bare = frame == SLOP_BEARER_BARE;
+	const float a = (bare ? 0.25f : ((float)frame / SLOP_BEARER_FRAMES)) * 6.2831853f;
 	const struct SlopRgb white = {1.10f, 1.08f, 1.05f};
 	const struct SlopPose ground = s->pose;
 	const struct SlopPlantMood mood = {0.20f, -0.30f, 9.0f, -4.0f, -9.0f};
@@ -611,7 +616,7 @@ internal void Slop_ShapeBearer(struct SlopSculpt *s, s32 frame)
 	s->lift = 30.0f;
 	Slop_Limb(s, ring, 9, 5, Slop_V3(0.0f, 1.0f, 0.0f), white, white, false, false);
 	s->lift = 32.0f;
-	Slop_EggIn(s, Slop_V3(5.0f, 206.0f, -10.0f), 58.0f, 150.0f, 10);
+	Slop_EggIn(s, Slop_V3(5.0f, SLOP_BEARER_EGG, -10.0f), bare ? 0.2f : 58.0f, bare ? 0.2f : 150.0f, 10);
 	for (s32 side = -1; side <= 1; side += 2)
 	{
 		const float x = (float)side;
@@ -619,6 +624,59 @@ internal void Slop_ShapeBearer(struct SlopSculpt *s, s32 frame)
 		Slop_PlantArm(s, body, x, Slop_V3(116.0f * x, 148.0f, 6.0f), Slop_V3(76.0f * x, 216.0f, 2.0f), -14.0f * x, 66.0f, 0.0f, 0.15f);
 	}
 	s->pose = ground;
+}
+
+// How wide an egg of 1 is at this height.
+internal float Slop_EggWide(float at)
+{
+	local_persist const float cut[7][2] = {{0.42f, 0.00f}, {0.84f, 0.13f}, {1.00f, 0.36f}, {0.92f, 0.58f}, {0.68f, 0.80f}, {0.36f, 0.95f}, {0.10f, 1.00f}};
+	s32 i = 0;
+	while ((i < 5) && (at > cut[i + 1][1]))
+	{
+		i++;
+	}
+	return Slop_Lerp(cut[i][0], cut[i + 1][0], Slop_Clamp((at - cut[i][1]) / (cut[i + 1][1] - cut[i][1]), 0.0f, 1.0f));
+}
+
+// The egg on somebody's head, which goes by the rules for TNT and is drawn at half its
+// size like one. Somebody wants to get out: with every frame it is cracked further open.
+internal void Slop_ShapeWornEgg(struct SlopSculpt *s, s32 frame)
+{
+	enum
+	{
+		TEETH = 18
+	};
+	local_persist const float gape[SLOP_WORN_EGG_FRAMES] = {0.05f, 2.5f, 7.0f, 13.0f};
+	const float wide = 92.0f, high = 236.0f, open = gape[frame];
+	const struct SlopRgb glow = {2.00f, 1.05f, 0.22f}, deep = {1.70f, 0.42f, 0.10f}, lid = {1.72f, 1.34f, 0.50f}, rim = {0.36f, 0.22f, 0.10f};
+	const struct SlopPose root = s->pose;
+	s->lift = 0.0f;
+	Slop_EggIn(s, Slop_V3(0.0f, -8.0f, 0.0f), wide, high, 12);
+	Slop_Brush(s, SLOP_FLAT, 0.0f);
+	s->lift = 14.0f;
+	for (s32 i = 0; i < TEETH; i++)
+	{
+		struct SlopV3 mid[2], out[2];
+		for (s32 k = 0; k < 2; k++)
+		{
+			const float turn = (float)((i + k) % TEETH) / TEETH * 6.2831853f, at = 0.54f + ((((i + k) & 1) != 0) ? 0.055f : -0.055f);
+			const float far = Slop_EggWide(at) * wide * 1.045f;
+			out[k] = Slop_V3(sinf(turn), 0.1f, cosf(turn));
+			mid[k] = Slop_V3(sinf(turn) * far, high * at - 8.0f, cosf(turn) * far);
+		}
+		const struct SlopV3 up = {0.0f, open, 0.0f};
+		Slop_Panel(s, Slop_Add(mid[0], up), Slop_Add(mid[1], up), Slop_Sub(mid[0], up), Slop_Sub(mid[1], up), Slop_Add(out[0], out[1]), glow, deep);
+	}
+	// It looks back, at whoever is behind that kart.
+	s->lift = 20.0f;
+	const float size = (frame == SLOP_WORN_EGG_FRAMES - 1) ? 24.0f : 0.05f;
+	for (s32 side = -1; side <= 1; side += 2)
+	{
+		const float x = (float)side;
+		Slop_Eye(s, Slop_Joint(root, 30.0f * x, high * 0.54f - 8.0f, -84.0f, 180.0f - 19.0f * x, 0.0f, 0.0f), size, 0.34f, -0.10f, 0.12f, side > 0, true, lid,
+		         rim);
+	}
+	s->pose = root;
 }
 
 // ------------------------------------------------------------------ in the egg

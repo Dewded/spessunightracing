@@ -11,6 +11,8 @@
 //   runners     go round and round on the road past the nursery. When it rains some
 //               of them come rolling down the road around the nest as well.
 //   bearers     carry eggs across the road, there and back. In the rain they hurry.
+//               Whoever runs into one has the egg on their head, and it goes off like a
+//               TNT unless they hop it off.
 //   the priest  polishes the egg.
 //   the bard    plays to it, on a drum by the road.
 //   small ones  cross the warm stones of the temple, back and forth. Not in the rain.
@@ -34,6 +36,7 @@ enum SlopEggRole
 	SLOP_ROLE_BEARER,
 	SLOP_ROLE_LEAF,
 	SLOP_ROLE_CHICK,
+	SLOP_ROLE_WORN_EGG,
 };
 
 enum SlopEggJob
@@ -89,9 +92,10 @@ global_variable const struct SlopSitter s_slopEggSitters[] = {
     {"eggplant", Slop_ShapeEggplant, SLOP_PLANT_FRAMES, true, SLOP_ROLE_PLANT, {1.0f, 1.0f, 1.0f}},
     {"priest", Slop_ShapePriest, SLOP_PRIEST_FRAMES, true, SLOP_ROLE_PRIEST, {1.0f, 1.0f, 1.0f}},
     {"bard", Slop_ShapeBard, SLOP_BARD_FRAMES, true, SLOP_ROLE_BARD, {1.0f, 1.0f, 1.0f}},
-    {"bearer", Slop_ShapeBearer, SLOP_BEARER_FRAMES, true, SLOP_ROLE_BEARER, {1.0f, 1.0f, 1.0f}},
+    {"bearer", Slop_ShapeBearer, SLOP_BEARER_FRAMES + 1, true, SLOP_ROLE_BEARER, {1.0f, 1.0f, 1.0f}},
     {"leaf", Slop_ShapeLeaf, 1, false, SLOP_ROLE_LEAF, {1.0f, 1.0f, 1.0f}},
     {"chick", Slop_ShapeChick, SLOP_CHICK_FRAMES, false, SLOP_ROLE_CHICK, {1.0f, 1.0f, 1.0f}},
+    {"worn egg", Slop_ShapeWornEgg, SLOP_WORN_EGG_FRAMES, false, SLOP_ROLE_WORN_EGG, {1.0f, 1.0f, 1.0f}},
 };
 
 // ------------------------------------------------------------------ helpers
@@ -447,10 +451,39 @@ internal void Slop_PlayBearer(struct SlopActor *a, float ms)
 	Slop_SetStage(a, 0.0f, 0.0f);
 	for (s32 i = 0; i < 8; i++)
 	{
-		if (Slop_Bump(a, i, Slop_KartTouches(i, a->pos, 74.0f, 80.0f, 200.0f), 1) && !a->aloft)
+		// One egg is all that fits on a head: the second one bowls them over.
+		struct Driver *d = GAME_TRACKER->drivers[i];
+		const b32 wears = (d != NULL) && (d->instTntRecv != NULL);
+		if (Slop_Bump(a, i, Slop_KartTouches(i, a->pos, 74.0f, 80.0f, 200.0f), wears ? 1 : SLOP_UNHURT) && !a->aloft)
 		{
+			const struct SlopV3 egg = Slop_Add(a->pos, Slop_V3(0.0f, SLOP_BEARER_EGG * a->size, 0.0f));
+			// The computer's karts don't look out, so every other time they are lucky.
+			const b32 lucky = ((d->actionsFlagSet & ACTION_BOT) != 0) && ((++s_slopStage.luck & 1) != 0);
 			Slop_SendOff(a, i);
+			if (!wears && !lucky && Slop_PutOnHead(d, SLOP_ROLE_WORN_EGG, &egg))
+			{
+				a->inst->animFrame = SLOP_BEARER_BARE;
+			}
 		}
+	}
+}
+
+// What they have on their heads: it comes in from the side, and then it hatches.
+internal void Slop_PlayWornEggs(float ms)
+{
+	for (s32 i = 0; i < 8; i++)
+	{
+		const struct Driver *d = GAME_TRACKER->drivers[i];
+		struct Instance *inst = (d != NULL) ? d->instTntRecv : NULL;
+		if ((inst == NULL) || (inst->model != s_slopStage.model[SLOP_ROLE_WORN_EGG]) || (inst->thread == NULL))
+		{
+			continue;
+		}
+		struct MineWeapon *mw = inst->thread->object;
+		const float stays = (inst->thread->funcThTick == RB_TNT_ThTick_ThrowOnHead) ? powf(0.80f, ms / 32.0f) : 0.0f;
+		mw->deltaPos.x = Slop_ToS16((float)mw->deltaPos.x * stays);
+		mw->deltaPos.z = Slop_ToS16((float)mw->deltaPos.z * stays);
+		inst->animFrame = (u16)SLOP_MIN(mw->numFramesOnHead * SLOP_WORN_EGG_FRAMES / 0x5a, SLOP_WORN_EGG_FRAMES - 1);
 	}
 }
 
@@ -758,6 +791,10 @@ internal void Slop_EggTick(float ms)
 		memset(s_slopGuitar.swing, 0, sizeof(s_slopGuitar.swing));
 	}
 	u32 on[SLOP_STRINGS] = {0};
+	if (!s_slopStage.quiet)
+	{
+		Slop_PlayWornEggs(ms);
+	}
 	for (s32 i = 0; (i < 8) && !s_slopStage.quiet; i++)
 	{
 		struct SlopV3 p;

@@ -726,42 +726,6 @@ internal void Slop_PlayBarber(struct SlopActor *a)
 	a->state = done ? 1 : 0;
 }
 
-// Puts a goose's head on a driver. From here on it is a TNT in all but its looks.
-internal b32 Slop_PutHead(struct Driver *d)
-{
-	if (s_slopStage.quiet || (d->instTntRecv != NULL) || (s_slopStage.model[SLOP_ROLE_WORN_HEAD] == NULL))
-	{
-		return false;
-	}
-	// Shields and masks keep it off.
-	if (RB_Hazard_HurtDriver(d, 0, 0, 2) == 0)
-	{
-		return false;
-	}
-	struct Instance *inst = INSTANCE_BirthWithThread(STATIC_CRATE_TNT, "slop head", SMALL, MINE, RB_TNT_ThTick_ThrowOnHead, sizeof(struct MineWeapon), 0);
-	if (inst == NULL)
-	{
-		return false;
-	}
-	struct MineWeapon *mw = inst->thread->object;
-	memset(mw, 0, sizeof(*mw));
-	inst->model = s_slopStage.model[SLOP_ROLE_WORN_HEAD];
-	inst->model->id = STATIC_CRATE_TNT; // blows up like one, too
-	inst->matrix = d->instSelf->matrix;
-	inst->thread->funcThDestroy = PROC_DestroyInstance;
-	inst->thread->funcThCollide = (void *)RB_Hazard_ThCollide_Generic;
-	inst->compressedNormalAndDriverIndex = 0;
-	inst->flags |= PIXEL_LOD;
-	mw->instParent = d->instSelf;
-	mw->driverTarget = d;
-	mw->parentSafetyFrames = 10;
-	mw->velocity.y = 0x30;
-	mw->stopFallAtY = 0x3fff;
-	d->instTntRecv = inst;
-	d->damageColorTimer = 0x1e;
-	return true;
-}
-
 #define SLOP_CLAW_TIME 2300.0f
 #define SLOP_CLAW_HIGH 420.0f
 
@@ -814,7 +778,7 @@ internal void Slop_PlayClaw(struct SlopActor *a)
 	a->clock = at;
 	for (s32 i = 0; (i < 8) && lands && (a->state == 0); i++)
 	{
-		if (Slop_KartTouches(i, floor, 58.0f, 60.0f, 100.0f) && Slop_PutHead(GAME_TRACKER->drivers[i]))
+		if (Slop_KartTouches(i, floor, 58.0f, 60.0f, 100.0f) && Slop_PutOnHead(GAME_TRACKER->drivers[i], SLOP_ROLE_WORN_HEAD, NULL))
 		{
 			a->state = 1;
 		}

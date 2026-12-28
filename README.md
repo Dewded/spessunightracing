@@ -281,6 +281,8 @@ test: `--track "Kiiltava muna"` or `--track shinyegg`.
   mirrors all of it. Take a good look at it on the last lap.
 - **Eggplants** run laps on the road past the nursery, and carry eggs across it further on. In the rain some come rolling
   down the road around the nest. One polishes the egg, and one plays to it by the start.
+- **Hit one that carries an egg** and the egg lands on your head. It works like a TNT: hop until it falls off, or it goes
+  off after three seconds. It cracks further open all the while. Shields and masks keep it off.
 - **Snakes** cross the warm stones of the temple from hole to hole while it is dry. In the rain they stay in, and puddles
   spread instead.
 - **The guitar** is the bridge over the bay. Its strings sound when you drive over them, each with its own note. Once
