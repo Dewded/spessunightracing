@@ -681,6 +681,9 @@ void MainInit_FinalizeInit(struct GameTracker *gGT)
 				BOTS_Driver_Convert(gGT->drivers[i]);
 			}
 		}
+#if defined(CTR_NATIVE)
+		SpecialNights_BotSeatsStart(gGT);
+#endif
 	}
 
 	// execute all camera thread update functions

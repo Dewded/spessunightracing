@@ -20,6 +20,8 @@
 # Special Nights stats (keep your own backups; never commit the group's data).
 /special_nights.db
 /special_nights.db-journal
+/special_nights_bots.db
+/special_nights_bots.db-journal
 /special_nights_players.txt
 
 # Replays of our races (made by the game; no game data in them, but they are ours).

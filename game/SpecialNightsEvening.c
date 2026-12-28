@@ -398,9 +398,10 @@ void SpecialNights_DrawDriverNames(struct GameTracker *gGT)
 	for (s32 i = 0; i < gGT->numPlyrCurrGame; i++)
 	{
 		const RECT *view = &gGT->pushBuffer[i].rect;
-		DecalFont_DrawLine(s_specialNightsRosterDisplay[s_specialNightsProfile[i]], (s16)(view->x + view->w / 2),
-		                   (s16)(view->y + view->h * ((gGT->numPlyrCurrGame == 1) ? 5 : 4) / 6), (gGT->numPlyrCurrGame > 2) ? FONT_SMALL : FONT_BIG,
-		                   (s16)(JUSTIFY_CENTER | (PLAYER_BLUE + i)));
+		char name[SPECIAL_NIGHTS_DISPLAY_BYTES + 4];
+		snprintf(name, sizeof(name), "%s%s", SpecialNights_BotSeat(i) ? "BOT " : "", s_specialNightsRosterDisplay[s_specialNightsProfile[i]]);
+		DecalFont_DrawLine(name, (s16)(view->x + view->w / 2), (s16)(view->y + view->h * ((gGT->numPlyrCurrGame == 1) ? 5 : 4) / 6),
+		                   (gGT->numPlyrCurrGame > 2) ? FONT_SMALL : FONT_BIG, (s16)(JUSTIFY_CENTER | (PLAYER_BLUE + i)));
 	}
 }
 

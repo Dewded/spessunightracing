@@ -96,6 +96,7 @@ void PlayLevel_UpdateLapStats(void)
 	// Special Nights: whoever crosses the line first within a frame is looked at first.
 	s32 distances[PLAYLEVEL_DRIVER_COUNT];
 	s32 lookOrder[PLAYLEVEL_DRIVER_COUNT];
+	SpecialNights_BotSeatsClock(gGT);
 	SpecialNights_FinishOrder(gGT, distances, lookOrder);
 	for (int look = 0; look < PLAYLEVEL_DRIVER_COUNT; look++)
 	{
@@ -281,6 +282,17 @@ void PlayLevel_UpdateLapStats(void)
 					// turn driver into robotcar
 					BOTS_Driver_Convert(currDriver);
 				}
+#if defined(CTR_NATIVE)
+				// Special Nights: a bot in a player's seat is a robotcar already, the rest is the same.
+				else if (SpecialNights_BotSeat(driverIndex))
+				{
+					if ((currDriver->driverRank == PLAYLEVEL_FIRST_PLACE_RANK) && SpecialNights_CrownNow(currDriver))
+					{
+						PlayLevel_CrownWinner(gGT, currDriver);
+					}
+					CAM_EndOfRace(&gGT->cameraDC[driverIndex], currDriver);
+				}
+#endif
 				goto UpdateFinishedDriverRank;
 			}
 		}

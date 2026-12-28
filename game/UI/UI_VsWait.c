@@ -60,6 +60,14 @@ void UI_VsWaitForPressX(void)
 				*pressState = *pressState ^ UI_VS_WAIT_PLAYER_READY;
 			}
 
+#if defined(CTR_NATIVE)
+			// Special Nights: nobody has to wait for a bot.
+			if (((*pressState & UI_VS_WAIT_PLAYER_READY) == 0) && SpecialNights_BotSeatReady(playerIndex))
+			{
+				readyCount++;
+			}
+#endif
+
 			// If you're in Battle Mode
 			if ((gGT->gameMode1 & BATTLE_MODE) != 0)
 			{

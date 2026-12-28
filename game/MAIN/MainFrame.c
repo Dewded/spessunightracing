@@ -572,6 +572,14 @@ b32 MainFrame_HaveAllPads(s16 numPlyrNextGame)
 		{
 			struct ControllerPacket *packet = gb->ptrControllerPacket;
 
+#if defined(CTR_NATIVE)
+			// Special Nights: a bot needs none.
+			if (SpecialNights_BotSeat(i))
+			{
+				gb++;
+				continue;
+			}
+#endif
 			if (packet == NULL)
 			{
 				return false;

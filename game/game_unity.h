@@ -267,6 +267,7 @@
 #include "SpecialNightsHighlights.c"
 #include "SpecialNightsDraw.c"
 #include "SpecialNightsEvening.c"
+#include "SpecialNightsBots.c"
 #include "SpecialNightsRibbon.c"
 #include "SpecialNightsRacers.c"
 #include "SpecialNightsTurbo.c"

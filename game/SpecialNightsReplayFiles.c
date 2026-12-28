@@ -3,7 +3,7 @@
 // Special Nights replays, part 8: on disk (native builds only).
 //
 // Every race that is driven to its end goes to a file in replays/, next to the game.
-// The latest SN_FILE_RECENT stay there by themselves, and those somebody chose to
+// The latest SN_FILE_RECENT stay there by themselves (SN_FILE_RECENT_BOTS of nights with bots), and those somebody chose to
 // keep for good. A file holds the tape as it is, without the whole worlds in
 // between (they are worked out again when it is read), and nothing of the game's
 // own data: models and pictures are only numbers in it. Writing is spread over many
@@ -18,15 +18,17 @@
 #include <string.h>
 #include <time.h>
 
-#define SN_FILE_FOLDER     "replays"
-#define SN_FILE_PATTERN    "*.snr"
-#define SN_FILE_WRITING    SN_FILE_FOLDER "/writing.tmp"
-#define SN_FILE_MAGIC      "SPESSU-R"
-#define SN_FILE_VERSION    1
-#define SN_FILE_PER_FRAME  (256 * 1024) // bytes
-#define SN_FILE_RECENT     16
-#define SN_FILE_MOST       256
-#define SN_FILE_MOST_BYTES (512u * 1024 * 1024)
+#define SN_FILE_FOLDER      "replays"
+#define SN_FILE_PATTERN     "*.snr"
+#define SN_FILE_BOTS        "-bots.snr" // how the names of races on a night with bots end
+#define SN_FILE_WRITING     SN_FILE_FOLDER "/writing.tmp"
+#define SN_FILE_MAGIC       "SPESSU-R"
+#define SN_FILE_VERSION     1
+#define SN_FILE_PER_FRAME   (256 * 1024) // bytes
+#define SN_FILE_RECENT      16
+#define SN_FILE_RECENT_BOTS 8 // counted for themselves: they push out nobody's real race
+#define SN_FILE_MOST        256
+#define SN_FILE_MOST_BYTES  (512u * 1024 * 1024)
 
 struct SpecialNightsFileHead
 {
@@ -101,7 +103,7 @@ internal void SpecialNights_FileTidy(void)
 {
 	local_persist char s_names[SN_FILE_MOST][NATIVE_FOLDER_NAME_BYTES];
 	const s32 count = NativeFolder_List(SN_FILE_FOLDER, SN_FILE_PATTERN, s_names, SN_FILE_MOST);
-	s32 recent = 0;
+	s32 recent[2] = {0};
 	// Their names are dates: the last one is the latest.
 	for (s32 i = count - 1; i >= 0; i--)
 	{
@@ -115,7 +117,8 @@ internal void SpecialNights_FileTidy(void)
 		}
 		const b32 ours = SpecialNights_ReadHead(file, &head);
 		fclose(file);
-		if (ours && (head.keep == 0) && (++recent > SN_FILE_RECENT))
+		const b32 bots = strstr(s_names[i], SN_FILE_BOTS) != NULL;
+		if (ours && (head.keep == 0) && (++recent[bots ? 1 : 0] > (bots ? SN_FILE_RECENT_BOTS : SN_FILE_RECENT)))
 		{
 			remove(path);
 		}
@@ -207,7 +210,7 @@ internal void SpecialNights_FileStart(struct SpecialNightsTape *t)
 		Platform_LogError("[Special Nights] Can't write replays into " SN_FILE_FOLDER "\n");
 		return;
 	}
-	strftime(s_snFileWriting.name, sizeof(s_snFileWriting.name), "%Y-%m-%d_%H-%M-%S.snr", date);
+	strftime(s_snFileWriting.name, sizeof(s_snFileWriting.name), s_snBotNight ? "%Y-%m-%d_%H-%M-%S" SN_FILE_BOTS : "%Y-%m-%d_%H-%M-%S.snr", date);
 	s_snFileWriting.tape = t;
 	struct SpecialNightsFileHead *head = &s_snFileWriting.head;
 	memcpy(head->magic, SN_FILE_MAGIC, sizeof(head->magic));

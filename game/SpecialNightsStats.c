@@ -15,6 +15,7 @@
 #include <time.h>
 
 #define SPECIAL_NIGHTS_DB_FILE          "special_nights.db"
+#define SPECIAL_NIGHTS_BOTS_DB_FILE     "special_nights_bots.db" // nights with bots, see SpecialNightsBots.c
 #define SPECIAL_NIGHTS_PLAYERS_FILE     "special_nights_players.txt"
 #define SPECIAL_NIGHTS_ROSTER_MAX       16
 #define SPECIAL_NIGHTS_NAME_BYTES       48
@@ -47,7 +48,7 @@ global_variable s32 s_specialNightsProfile[SPECIAL_NIGHTS_PLAYER_COUNT] = {
 internal void SpecialNights_FoldDisplayName(const char *name, char *out, u32 outBytes)
 {
 	static const char latin1Fold[65] = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYTSAAAAAAACEEEEIIIIDNOOOOO/OUUUUYTY";
-	const u8 *src = (const u8 *)name;
+	const u8 *src = (const u8 *)((name != NULL) ? name : "");
 	u32 length = 0;
 
 	while ((*src != 0) && (length + 1 < outBytes))
@@ -269,6 +270,7 @@ struct SpecialNightsDriverStats
 
 global_variable struct SpecialNightsDriverStats s_specialNightsDriverStats[SPECIAL_NIGHTS_STATS_DRIVERS];
 global_variable b32 s_specialNightsCupRecording;
+global_variable b32 s_snBotNight; // the night on the screen is one with bots: other database
 global_variable char s_specialNightsCupRun[32];
 
 internal b32 SpecialNights_InStatsCup(struct GameTracker *gGT)
@@ -395,11 +397,12 @@ internal b32 SpecialNights_DbExec(sqlite3 *db, const char *sql, const char *what
 // other programs can read it while the game runs.
 internal sqlite3 *SpecialNights_DbOpen(void)
 {
+	const char *file = s_snBotNight ? SPECIAL_NIGHTS_BOTS_DB_FILE : SPECIAL_NIGHTS_DB_FILE;
 	sqlite3 *db = NULL;
 
-	if (sqlite3_open_v2(SPECIAL_NIGHTS_DB_FILE, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL) != SQLITE_OK)
+	if (sqlite3_open_v2(file, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL) != SQLITE_OK)
 	{
-		SpecialNights_DbLogError(db, "open " SPECIAL_NIGHTS_DB_FILE);
+		SpecialNights_DbLogError(db, s_snBotNight ? "open " SPECIAL_NIGHTS_BOTS_DB_FILE : "open " SPECIAL_NIGHTS_DB_FILE);
 		sqlite3_close(db);
 		return NULL;
 	}

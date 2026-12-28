@@ -347,6 +347,20 @@ SETTINGS, switches to night: moonlight and headlights. The last choice is rememb
   closing the game. An evening nobody touched for 12 hours is over.
 - A cup that is quit doesn't count, and the same people are up again.
 
+### On your own: a night with bots
+
+**TRY WITH BOTS** on the same pages runs the same evening, on the same four-way split screen, with bots in the empty
+seats. One controller is enough.
+
+- Every seat without a controller is driven by the game's own AI under one of the names. With more controllers plugged in
+  than people, press **Start** once you are ready and bots take the rest.
+- **Square** gives your own seat to a bot too: then all four are bots and you watch.
+- Draws, highlights, scores, Elo, who hit whom and the reel after the podium all work as on a real night. They are kept in
+  a database of their own (`special_nights_bots.db`), so nothing of it ends up in your real statistics. Delete the file to
+  start over.
+- **WITH PEOPLE** goes back to the real night, which is where you left it.
+- Races of nights with bots keep their 8 latest replays. Those don't push out the replays of real races.
+
 ## Special Nights Stats
 
 Arcade and VS cups are recorded for the stats tables when every human player has picked a player name.
