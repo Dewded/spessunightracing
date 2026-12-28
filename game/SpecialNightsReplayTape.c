@@ -130,7 +130,7 @@ struct SpecialNightsTapeEvent
 
 struct SpecialNightsTapeInfo
 {
-	s32 level; // SLOP_LEVEL_ID for a Slop Cup track
+	s32 level; // SLOP_LEVEL_ID and up for a Slop Cup track
 	s32 humans, karts, laps;
 	s32 cup;      // -1: none
 	s32 cupRace;  // from 0

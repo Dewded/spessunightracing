@@ -178,12 +178,12 @@ void MM_TrackSelect_Video_Draw(RECT *r, struct MainMenu_LevelRow *selectMenu, s1
 	videoFileIndex = selectedMenu->previewVideoFileIndex;
 
 #ifdef CTR_NATIVE
-	const b32 ownTrack = SlopCup_IsTrackRow(selectedMenu);
-	if (ownTrack)
+	const s32 ownTrack = SlopCup_RowLevel(selectedMenu);
+	if (ownTrack != 0)
 	{
 		MM_TRACK_VIDEO_STATE_CURR = MM_TRACK_VIDEO_ICON;
 	}
-	if (!ownTrack)
+	if (ownTrack == 0)
 #endif
 		if ((bigfileEntries[videoFileIndex].size != 0) && (r->x >= 0) && (r->y >= 0) && ((r->x + r->w) < (MM_TRACK_VIDEO_SCREEN_W + 1)) &&
 		    ((r->y + r->h) < (MM_TRACK_VIDEO_SCREEN_H + 1)))
@@ -326,10 +326,10 @@ void MM_TrackSelect_Video_Draw(RECT *r, struct MainMenu_LevelRow *selectMenu, s1
 	}
 
 #ifdef CTR_NATIVE
-	// Special Nights: our own track shows pictures of it.
-	if (ownTrack)
+	// Special Nights: our own tracks show pictures of them.
+	if (ownTrack != 0)
 	{
-		SlopCup_DrawPreview(r->x + MM_TRACK_VIDEO_FRAME_SRC_OFFSET_X, r->y + MM_TRACK_VIDEO_FRAME_SRC_OFFSET_Y, MM_TRACK_VIDEO_FRAME_WIDTH,
+		SlopCup_DrawPreview(ownTrack, r->x + MM_TRACK_VIDEO_FRAME_SRC_OFFSET_X, r->y + MM_TRACK_VIDEO_FRAME_SRC_OFFSET_Y, MM_TRACK_VIDEO_FRAME_WIDTH,
 		                    MM_TRACK_VIDEO_FRAME_HEIGHT, MM_FRAME_COUNTER);
 	}
 	else
@@ -442,7 +442,7 @@ void MM_TrackSelect_Init(void)
 		selectMenu = MM_ARCADE_TRACKS;
 		numTracks = MM_TRACK_SELECT_ARCADE_TRACK_COUNT;
 #ifdef CTR_NATIVE
-		// Special Nights: our own track comes last.
+		// Special Nights: our own tracks come last.
 		selectMenu = SlopCup_TrackRows(selectMenu, numTracks, &numTracks);
 #endif
 	}
@@ -601,7 +601,7 @@ void MM_TrackSelect_MenuProc(struct RectMenu *menu)
 #endif
 		currTrack = MM_TRACK_SELECT_ARCADE_TRACK_COUNT;
 #ifdef CTR_NATIVE
-		// Special Nights: our own track comes last.
+		// Special Nights: our own tracks come last.
 		selectMenu = SlopCup_TrackRows(selectMenu, currTrack, &currTrack);
 #endif
 		trackCountValue = currTrack;
@@ -886,7 +886,7 @@ trackSelectionMenuDone:
 #endif
 		scanTracker->currLEV = selectMenu[selectedTrack].levID;
 #ifdef CTR_NATIVE
-		SlopCup_Request(SlopCup_IsTrackRow(&selectMenu[selectedTrack]));
+		SlopCup_Request(SlopCup_RowLevel(&selectMenu[selectedTrack]));
 #endif
 		currTrack = selectedTrack;
 		do
@@ -1167,9 +1167,9 @@ trackSelectionMenuDone:
 				asm("sra %0,%0,16" : "+r"(rowNameY));
 #endif
 #ifdef CTR_NATIVE
-				if (SlopCup_IsTrackRow(trackEntry))
+				if (SlopCup_RowLevel(trackEntry) != 0)
 				{
-					MM_DRAW_LINE_WIDE_FLAGS((char *)SlopCup_Name(), rowNameX, rowNameY, FONT_BIG, ORANGE);
+					MM_DRAW_LINE_WIDE_FLAGS((char *)SlopCup_LevelName(SlopCup_RowLevel(trackEntry)), rowNameX, rowNameY, FONT_BIG, ORANGE);
 				}
 				else
 #endif
@@ -1438,10 +1438,11 @@ trackSelectionMenuDone:
 								iconMap0 = mapTracker->ptrIcons[mapID + 0];
 								iconMap1 = mapTracker->ptrIcons[mapID + 1];
 #ifdef CTR_NATIVE
-								if (SlopCup_IsTrackRow(&selectMenu[mapMenu->rowSelected]))
+								const s32 ownMap = SlopCup_RowLevel(&selectMenu[mapMenu->rowSelected]);
+								if (ownMap != 0)
 								{
-									iconMap0 = SlopCup_MapIcon(0);
-									iconMap1 = SlopCup_MapIcon(1);
+									iconMap0 = SlopCup_MapIcon(ownMap, 0);
+									iconMap1 = SlopCup_MapIcon(ownMap, 1);
 								}
 #endif
 							}

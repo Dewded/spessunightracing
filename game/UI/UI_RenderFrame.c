@@ -803,7 +803,8 @@ void UI_RenderFrame_Racing()
 			UI_Map_DrawMap(
 			// top half and bottom half
 #ifdef CTR_NATIVE
-			    SlopCup_Active() ? SlopCup_MapIcon(0) : gGT->ptrIcons[3], SlopCup_Active() ? SlopCup_MapIcon(1) : gGT->ptrIcons[4],
+			    SlopCup_Active() ? SlopCup_MapIcon(SlopCup_LevelID(0), 0) : gGT->ptrIcons[3],
+			    SlopCup_Active() ? SlopCup_MapIcon(SlopCup_LevelID(0), 1) : gGT->ptrIcons[4],
 #else
 			    gGT->ptrIcons[3], gGT->ptrIcons[4],
 #endif

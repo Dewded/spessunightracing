@@ -134,11 +134,13 @@ global_variable struct
 	s32 page;
 	s32 at[SN_SET_PAGE_COUNT]; // the chosen row of each page
 	s32 track;                 // on the TRACKS page
+	s32 shown;                 // the track of ours that is in the picture
 	s32 held;                  // frames a direction has been held
+	b32 change;                // another track is to be shown
 	b32 paused;
 	b32 saveFailed;
 	b32 soundSet;
-} s_snSet = {.track = SLOP_LEVEL_ID};
+} s_snSet = {.track = SLOP_LEVEL_ID, .shown = SLOP_LEVEL_ID};
 
 global_variable struct RectMenu s_snSetMenu = {
     .stringIndexTitle = RECTMENU_STRING_NONE,
@@ -251,10 +253,10 @@ internal s32 SpecialNights_SetRow(void)
 // battle tracks, the hubs, the title screen.
 internal s32 SpecialNights_NextTrack(s32 track, s32 direction)
 {
-	const s32 last = CITADEL_CITY + 2, count = last + 1;
-	s32 at = (track == SLOP_LEVEL_ID) ? 0 : ((track == MAIN_MENU_LEVEL) ? last : track + 1);
+	const s32 last = CITADEL_CITY + SLOP_COURSES + 1, count = last + 1;
+	s32 at = SlopCup_IsLevel(track) ? (track - SLOP_LEVEL_ID) : ((track == MAIN_MENU_LEVEL) ? last : track + SLOP_COURSES);
 	at = (at + direction + count) % count;
-	return (at == 0) ? SLOP_LEVEL_ID : ((at == last) ? MAIN_MENU_LEVEL : at - 1);
+	return (at < SLOP_COURSES) ? (SLOP_LEVEL_ID + at) : ((at == last) ? MAIN_MENU_LEVEL : at - SLOP_COURSES);
 }
 
 // Whether a row does anything as things are.
@@ -295,6 +297,11 @@ internal void SpecialNights_StepSetRow(s32 row, s32 direction)
 	case SN_SET_ROW_TRACK:
 		s_snSet.track = SpecialNights_NextTrack(s_snSet.track, direction);
 		SpecialNights_LightAsTrack(s_snSet.track);
+		if (SlopCup_IsLevel(s_snSet.track) && (s_snSet.track != s_snSet.shown))
+		{
+			s_snSet.shown = s_snSet.track;
+			s_snSet.change = true;
+		}
 		break;
 	case SN_SET_ROW_RT:
 		SpecialNights_StepRayTracing(direction);
@@ -431,7 +438,7 @@ internal const char *SpecialNights_SetHelp(s32 row)
 	{
 		return "DAY AND NIGHT HAVE SETTINGS OF THEIR OWN";
 	}
-	return (s_snSet.track == SLOP_LEVEL_ID) ? "" : "THIS TRACK'S LIGHT, SEEN ON DEREK'S";
+	return SlopCup_IsLevel(s_snSet.track) ? "" : "THIS TRACK'S LIGHT, SEEN ON ONE OF OURS";
 }
 
 // Text on a dark strip: what is behind it moves. at: its middle, or its right end.
@@ -666,7 +673,7 @@ internal void SpecialNights_OpenShow(struct GameTracker *gGT)
 			model = (oxide != NULL) ? oxide : model;
 		}
 	}
-	SlopCup_ShowOpen(gGT, model, character != NITROS_OXIDE);
+	SlopCup_ShowOpen(gGT, s_snSet.shown, model, character != NITROS_OXIDE);
 }
 
 // Around everything a frame draws: the track goes in and out again.
@@ -689,6 +696,13 @@ void SpecialNights_SettingsBeginFrame(struct GameTracker *gGT)
 		s_snSet.state = gone ? SN_SET_CLOSED : SN_SET_LEAVE;
 		return;
 	}
+	if ((s_snSet.state == SN_SET_OPEN) && s_snSet.change)
+	{
+		SlopCup_ShowClose(gGT);
+		s_snSet.state = SN_SET_OPENING;
+		s_snSet.frames = 0;
+	}
+	s_snSet.change = false;
 	if ((s_snSet.state == SN_SET_OPENING) && (s_snSet.frames > 3))
 	{
 		// The panel has been on the screen; building the track the first time takes a moment.

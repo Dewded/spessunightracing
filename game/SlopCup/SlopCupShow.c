@@ -19,9 +19,6 @@
 #define SLOP_SHOW_BEHIND 330.0f
 #define SLOP_SHOW_ABOVE  215.0f
 
-// Stops along the lap worth looking at, in checkpoints.
-global_variable const float s_slopShowPlaces[] = {0.4f, 4.4f, 8.0f, 15.2f, 19.0f, 22.0f, 26.2f};
-
 struct SlopShowSwap
 {
 	struct Level *level;
@@ -96,7 +93,7 @@ internal float Slop_ShowHeading(float at)
 // Goes to the next of the places (or the one before) from where the kart is.
 void SlopCup_ShowJump(s32 direction)
 {
-	const s32 count = Slop_ShowFrames(), places = (s32)len(s_slopShowPlaces);
+	const s32 count = Slop_ShowFrames(), places = SlopCup_Course()->shows;
 	float best = 0.0f, bestAway = 1e30f;
 	if (!s_slopShow.open)
 	{
@@ -104,7 +101,7 @@ void SlopCup_ShowJump(s32 direction)
 	}
 	for (s32 i = 0; i < places; i++)
 	{
-		const struct SlopV3 want = SlopCup_SpotAt(s_slopShowPlaces[i], 0.0f).pos;
+		const struct SlopV3 want = SlopCup_SpotAt(SlopCup_Course()->show[i], 0.0f).pos;
 		float place = 0.0f, closest = 1e30f;
 		for (s32 f = 0; f < count; f++)
 		{
@@ -199,11 +196,11 @@ internal void Slop_ShowTick(struct Thread *t)
 	(void)t; // the cast moves with the picture
 }
 
-b32 SlopCup_ShowOpen(struct GameTracker *gGT, struct Model *kart, b32 wheels)
+b32 SlopCup_ShowOpen(struct GameTracker *gGT, s32 levelID, struct Model *kart, b32 wheels)
 {
 	static const struct SlopLoan s_noLoans[SLOP_ITEM_KINDS];
 	struct Driver *d = gGT->drivers[0];
-	if (s_slopShow.open || (gGT->level1 == NULL) || !SlopCup_Build())
+	if (s_slopShow.open || (gGT->level1 == NULL) || !SlopCup_Build(levelID))
 	{
 		return s_slopShow.open;
 	}
@@ -258,12 +255,12 @@ void SlopCup_ShowClose(struct GameTracker *gGT)
 		return;
 	}
 	SlopCup_ShowEnd(gGT);
-	for (s32 i = 0; i < (s32)len(s_slopCast); i++)
+	for (s32 i = 0; i < s_slopStage.actors; i++)
 	{
-		if (s_slopCast[i].inst != NULL)
+		if (s_slopActor[i].inst != NULL)
 		{
-			INSTANCE_Death(s_slopCast[i].inst);
-			s_slopCast[i].inst = NULL;
+			INSTANCE_Death(s_slopActor[i].inst);
+			s_slopActor[i].inst = NULL;
 		}
 	}
 	if (s_slopShow.thread != NULL)

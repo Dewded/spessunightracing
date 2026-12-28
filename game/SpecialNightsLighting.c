@@ -28,7 +28,7 @@
 #define SN_LIGHT_FILE         "track-lighting.txt"
 #define SN_LIGHT_FILE_TEMP    "track-lighting.tmp"
 
-#define SN_LIGHT_MAX_LEVELS   (SLOP_LEVEL_ID + 1)
+#define SN_LIGHT_MAX_LEVELS   (SLOP_LEVEL_ID + SLOP_COURSES)
 #define SN_LIGHT_VIS_WORDS    1024 // one bit per track quad or BSP node
 #define SN_LIGHT_MAX_HIDDEN   64
 
@@ -196,9 +196,9 @@ internal void SpecialNights_LightLevelName(s32 level, char *out, s32 outBytes)
 	{
 		name = "TITLE SCREEN";
 	}
-	else if (level == SLOP_LEVEL_ID)
+	else if (SlopCup_IsLevel(level))
 	{
-		name = SlopCup_Name();
+		name = SlopCup_LevelName(level);
 	}
 	else if ((GAME_LANGUAGE_STRINGS != NULL) && (index > 0) && (index < GAME_LANGUAGE_STRING_COUNT))
 	{

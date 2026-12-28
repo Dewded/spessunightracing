@@ -29,7 +29,7 @@ global_variable struct
 	b32 saved;
 	u32 gameMode1, gameMode2;
 	s16 character[SN_WORLD_KARTS];
-	b32 slopCup;
+	s32 slopCup;
 	s32 laps, players, difficulty, currLevel, bots, podium;
 	u8 cup[sizeof(((struct GameTracker *)0)->cup)];
 } s_snSession;
@@ -37,7 +37,7 @@ global_variable struct
 internal s16 SpecialNights_SessionTrack(void)
 {
 	const s32 level = s_snSession.pick[s_snSession.next].tape->info.level;
-	return (s16)((level == SLOP_LEVEL_ID) ? SLOP_DONOR_LEVEL : level);
+	return (s16)(SlopCup_IsLevel(level) ? SLOP_DONOR_LEVEL : level);
 }
 
 internal b32 SpecialNights_SessionBegin(s32 kind)
@@ -144,7 +144,7 @@ void SpecialNights_SessionLoad(struct GameTracker *gGT)
 	gGT->numLaps = (s8)t->info.laps;
 	gGT->podiumRewardID = NOFUNC;
 	GAME_CHARACTER_IDS[0] = t->info.character[0];
-	SlopCup_Request(t->info.level == SLOP_LEVEL_ID);
+	SlopCup_Request(t->info.level);
 }
 
 // From the start of every race: is it one of ours?

@@ -211,7 +211,7 @@ static void MainFrame_RtUploadLevel(struct GameTracker *gGT)
 		return;
 	}
 
-	const u32 key = (u32)(uintptr_t)mesh ^ ((u32)mesh->numQuadBlock << 16) ^ ((u32)gGT->levelID << 8) ^ 0x5u;
+	const u32 key = (u32)(uintptr_t)mesh ^ ((u32)mesh->numQuadBlock << 16) ^ ((u32)SlopCup_LevelID(gGT->levelID) << 8) ^ 0x5u;
 	if (!NativeRt_WantsStaticGeometry(key))
 	{
 		return;

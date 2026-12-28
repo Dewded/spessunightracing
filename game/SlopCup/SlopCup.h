@@ -26,7 +26,37 @@ struct SlopRgb
 // One painted texture in the native texture bank, with its smaller versions.
 enum SlopTexture
 {
-	SLOP_TEX_DIRT_A,
+	// On every track.
+	SLOP_TEX_FLOOR_A,
+	SLOP_TEX_FLOOR_B,
+	SLOP_TEX_KERB,
+	SLOP_TEX_BRICK_A,
+	SLOP_TEX_BRICK_B,
+	SLOP_TEX_PLATE,
+	SLOP_TEX_WINDOW,
+	SLOP_TEX_TOOTH,
+	SLOP_TEX_PLANK,
+	SLOP_TEX_FLUFF,
+	SLOP_TEX_TIN,
+	SLOP_TEX_IRON,
+	SLOP_TEX_CHECKER,
+	SLOP_TEX_BANNER,
+	SLOP_TEX_SHUTTER,
+	SLOP_TEX_CRATE,
+	SLOP_TEX_SLOP_0, // and the next seven
+	SLOP_TEX_BELT_0 = SLOP_TEX_SLOP_0 + 8,
+	SLOP_TEX_BELT_1,
+	SLOP_TEX_BELT_2,
+	SLOP_TEX_BELT_3,
+	SLOP_TEX_PAD_0,
+	SLOP_TEX_PAD_1,
+	SLOP_TEX_EYE,
+	SLOP_TEX_TEETH,
+	SLOP_TEX_SHADE,
+	SLOP_TEX_SHARED,
+
+	// Derek's Gullet.
+	SLOP_TEX_DIRT_A = SLOP_TEX_SHARED,
 	SLOP_TEX_DIRT_B,
 	SLOP_TEX_DIRT_C,
 	SLOP_TEX_DIRT_D,
@@ -37,34 +67,18 @@ enum SlopTexture
 	SLOP_TEX_GRASS,
 	SLOP_TEX_TALL_GRASS,
 	SLOP_TEX_BLADES,
-	SLOP_TEX_FLOOR_A,
-	SLOP_TEX_FLOOR_B,
-	SLOP_TEX_KERB,
-	SLOP_TEX_BRICK_A,
-	SLOP_TEX_BRICK_B,
-	SLOP_TEX_PLATE,
-	SLOP_TEX_WINDOW,
 	SLOP_TEX_PEEK,
 	SLOP_TEX_GULLET,
 	SLOP_TEX_TONGUE,
 	SLOP_TEX_STOMACH,
 	SLOP_TEX_FEATHER,
 	SLOP_TEX_BEAK,
-	SLOP_TEX_TOOTH,
 	SLOP_TEX_ROCK,
 	SLOP_TEX_CAVE_FLOOR,
-	SLOP_TEX_PLANK,
-	SLOP_TEX_FLUFF,
 	SLOP_TEX_HIDE,
-	SLOP_TEX_TIN,
-	SLOP_TEX_IRON,
 	SLOP_TEX_APRON,
-	SLOP_TEX_CHECKER,
-	SLOP_TEX_BANNER,
-	SLOP_TEX_SHUTTER,
 	SLOP_TEX_BARK,
 	SLOP_TEX_LEAF,
-	SLOP_TEX_CRATE,
 	SLOP_TEX_SIGN_SLOP,
 	SLOP_TEX_SIGN_FINGERS,
 	SLOP_TEX_SIGN_STARS,
@@ -76,18 +90,10 @@ enum SlopTexture
 	SLOP_TEX_SIGN_EXIT,
 	SLOP_TEX_SIGN_KIDS,
 	SLOP_TEX_SIGN_ARROW,
-	SLOP_TEX_SLOP_0, // and the next seven
-	SLOP_TEX_SHORE_0 = SLOP_TEX_SLOP_0 + 8,
-	SLOP_TEX_BELT_0 = SLOP_TEX_SHORE_0 + 8,
-	SLOP_TEX_BELT_1,
-	SLOP_TEX_BELT_2,
-	SLOP_TEX_BELT_3,
-	SLOP_TEX_PAD_0,
-	SLOP_TEX_PAD_1,
-	SLOP_TEX_EYE,
-	SLOP_TEX_TEETH,
-	SLOP_TEX_SHADE,
-	SLOP_TEX_COUNT,
+	SLOP_TEX_SHORE_0, // and the next seven
+	SLOP_TEX_DEREK_END = SLOP_TEX_SHORE_0 + 8,
+
+	SLOP_TEX_COUNT = SLOP_TEX_DEREK_END,
 	SLOP_TEX_SIGN_FIRST = SLOP_TEX_SIGN_SLOP,
 	SLOP_TEX_SIGN_LAST = SLOP_TEX_SIGN_ARROW,
 };
@@ -171,7 +177,178 @@ struct SlopBlock
 	void *texLow;
 };
 
-struct SlopPit;
+// ------------------------------------------------------------------ what a track is made of
+
+struct SlopPlace
+{
+	s16 x, z, half;
+};
+
+struct SlopHeight
+{
+	float t;
+	s16 y;
+	float grade;
+};
+
+// Holes in the road, to be jumped: narrow enough for a kart at half speed. The floor runs from one depth to the other.
+struct SlopPit
+{
+	float from, to;
+	s16 floorFrom, floorTo;
+	b32 slop; // or nothing at all, a long way down
+};
+
+// What the road looks like from here on. A blend of 0 is a hard edge, closed by
+// an upright face.
+struct SlopLook
+{
+	float from;
+	u8 left, right, road;
+	float blend;
+	u8 face;
+};
+
+// Side roads: slip roads that peel off the main road at an angle a kart can take
+// without lifting, run in one bend, and slip back in.
+struct SlopBranchPlan
+{
+	float from, to; // control nodes of the main road where it leaves and joins
+	s8 side;        // -1 left, 1 right
+	u8 width;       // quadblocks across, and segments of wall it opens
+	u8 segments;    // quadblocks on the way
+	b32 roofed;
+	s16 half;
+	u8 wall, road;
+	const struct SlopHeight *height; // on the way, by the part of it that is done
+	s32 heights;
+	float gapFrom, gapTo; // part of the way with nothing underneath
+	float swing;          // how wide the bend is
+	b32 open;             // no walls towards the main road: a slope down to it
+};
+
+enum SlopItemKind
+{
+	SLOP_ITEM_WEAPON,
+	SLOP_ITEM_FRUIT_CRATE,
+	SLOP_ITEM_FRUIT,
+	SLOP_ITEM_BANNER,
+	SLOP_ITEM_KINDS,
+};
+
+struct SlopItemPlan
+{
+	u8 kind;
+	u8 ribbon; // 0 the main road, by control node; else a side road, by how far along (0 to 1)
+	float at, side;
+	s16 lift;
+};
+
+struct SlopActor
+{
+	u8 role;
+	u8 state;
+	b32 aloft;        // off somewhere else
+	b32 landmark;     // seen from anywhere
+	float node, side; // home
+	float turn;       // which way it looks, away from facing the karts
+	float phase;
+	// While racing:
+	struct Instance *inst;
+	struct SlopV3 pos;
+	float yaw, size;
+	struct SlopV3 speed;
+	float clock; // milliseconds in this state
+	s32 leaf;
+	u32 hitNow; // drivers that are touching it
+};
+
+struct SlopSculpt;
+typedef void (*SlopShape)(struct SlopSculpt *s, s32 frame);
+
+// What an actor looks like: one model for each role. Without a shape it looks like
+// the role in frames.
+struct SlopSitter
+{
+	const char *name;
+	SlopShape shape;
+	s32 frames;
+	b32 stands; // on the ground, which keeps light from it
+	u8 role;
+	struct SlopRgb light;
+};
+
+// The light a track is baked in, and its sky.
+#define SLOP_SKY_STEPS 7
+struct SlopDaylight
+{
+	struct SlopRgb below, horizon, zenith; // what comes from the open sky
+	struct SlopRgb close, away;            // and off the rock around, near and further off
+	struct SlopRgb sun;
+	float azimuth, elevation;           // of the sun, in degrees, as the ray tracer counts them
+	struct SlopRgb sky[SLOP_SKY_STEPS]; // from the ground up
+	struct SlopRgb cloud;
+	float clouds;
+	struct SlopRgb hillLit, hillDark;
+	float hills;                             // how high they are; 0 for none
+	struct SlopRgb top, middle, low, ground; // in split screens, which get no dome
+};
+
+struct SlopRow;
+
+// One track: where it goes, what it looks like and who is about. All other code
+// builds whichever one is asked for.
+struct SlopCourse
+{
+	const char *name;
+
+	const struct SlopPlace *place;
+	s32 places;
+	const struct SlopHeight *height;
+	s32 heights;
+	const struct SlopPit *pit;
+	s32 pits;
+	const struct SlopLook *look;
+	s32 looks;
+	const struct SlopBranchPlan *branch;
+	s32 branches;
+	float poolFrom, poolTo;                                 // a stretch with a stream of slop down it, or 0 and 0
+	b32 shutter;                                            // the first side road has a door
+	s32 (*beltAt)(float node);                              // a conveyor belt there runs with the karts (1) or against them (-1)
+	float (*laneSide)(const struct SlopRow *row, s32 lane); // where the computer's three lines run
+	void (*scenery)(void);
+	const struct SlopDaylight *light;
+	s32 firstTexture, lastTexture; // its own, besides those every track has
+
+	const struct SlopItemPlan *item;
+	s32 items;
+
+	const struct SlopActor *cast;
+	s32 actors;
+	const struct SlopSitter *sitter;
+	s32 sitters;
+	void (*dress)(struct SlopActor *a);          // to its mark
+	void (*play)(struct SlopActor *a, float ms); // what it does
+	void (*tick)(float ms);                      // everything that is not somebody's
+	float (*stature)(const struct SlopActor *a); // how much of a picture it fills; 0 when it can't be in the way
+
+	const u16 (*pictureColors)[64];
+	const char *const (*pictureRows)[107];
+	float markFrom, markTo; // this stretch has a colour of its own on the map
+	struct SlopRgb mark;
+	const float *show; // places worth a look, for the settings screen
+	s32 shows;
+};
+
+// The one that is built, or being built.
+const struct SlopCourse *SlopCup_Course(void);
+const struct SlopCourse *SlopCup_CourseOf(s32 levelID);
+s32 SlopCup_BuiltLevel(void);
+
+#define SLOP_MAX_PLACES 64
+#define SLOP_MAX_ITEMS  64
+#define SLOP_MAX_ACTORS 56
+#define SLOP_MAX_ROLES  40
 
 struct SlopRow
 {
@@ -254,10 +431,6 @@ struct SlopPad
 };
 
 #define SLOP_BANNER_NODE 1.02f
-#define SLOP_LAKE_Y      -1050.0f // the slop everything stands in
-#define SLOP_POOL_FROM   18.20f   // the pool in the throat
-#define SLOP_POOL_TO     19.60f
-#define SLOP_POOL_DRY    0.72f  // where its dry side is
 #define SLOP_DROWN_DEPTH 100.0f // how far under the slop karts get caught where it stands at height 0
 #define SLOP_WADE_DEPTH  26.0f  // and anywhere else
 
@@ -292,13 +465,6 @@ struct SlopTrack
 	s32 bannerVertex, bannerVertices; // our own banner
 };
 
-// Where the sun stands, in degrees, as the ray tracer counts them.
-#define SLOP_SUN_AZIMUTH   35.0f
-#define SLOP_SUN_ELEVATION 47.0f
-#define SLOP_SUN_RED       0.94f
-#define SLOP_SUN_GREEN     0.80f
-#define SLOP_SUN_BLUE      0.60f
-
 struct SlopTrack *SlopCup_Track(void);
 // A place on the main road: node counts control nodes along the lap, side runs
 // from -1 (left edge) to 1 (right edge).
@@ -316,7 +482,6 @@ void SlopCup_WriteLevel(struct Level *lev);
 void SlopCup_WriteColors(b32 rayTraced);
 void SlopCup_MoveShutter(float open);
 void SlopCup_BendTuft(struct SlopTuft *tuft);
-void SlopCup_BuildProps(void);
 // A point on the main road, across and along from a place, following its bumps.
 struct SlopV3 SlopCup_Drape(float node, float side, float across, float along, float lift);
 struct SlopV3 SlopCup_PadPoint(const struct SlopPad *pad, s32 corner);
@@ -341,15 +506,16 @@ struct SlopRgb SlopCup_LightAt(struct SlopV3 pos, struct SlopV3 n, u8 kind, b32 
 void *SlopCup_Alloc(u32 bytes);
 // Whether the own track is the one loaded (the level ID stays the donor's).
 b32 SlopCup_Active(void);
-// The next race loads the own track in place of its donor.
-void SlopCup_Request(b32 request);
-b32 SlopCup_Requested(void);
+// The next race loads this track of ours in place of its donor; 0 for none.
+void SlopCup_Request(s32 levelID);
+s32 SlopCup_Requested(void);
 // Native texture and level pointers the level drawer may follow.
 b32 SlopCup_OwnsSpan(u32 ptr, u32 size);
 
 // Textures (SlopCupArt.c). Layouts are one face's window on a texture: tile
 // (tu, tv) of nu x nv, seen in a mirror when nu is negative.
 b32 SlopCup_PaintTextures(void);
+void SlopCup_ForgetTextures(void);
 struct IconGroup4 *SlopCup_Texture(enum SlopTexture texture, s32 nu, s32 nv, s32 tu, s32 tv);
 void *SlopCup_AnimatedTexture(enum SlopAnimation animation, s32 nu, s32 nv, s32 tu, s32 tv);
 struct AnimTex *SlopCup_AnimationList(void);

@@ -1664,9 +1664,10 @@ internal void Slop_Palette(const float (*px)[4], s32 count, float palette[SLOP_A
 
 // Pages of 256x256 texels, 128 bank columns wide, in rows of six. The columns
 // to the right of them hold the CLUTs.
-// The last two pages and CLUT rows are the menu's (SlopCupMenu.c).
-#define SLOP_ART_PAGES       (12 * NATIVE_TEXTURE_BANK_PARTS - 2)
-#define SLOP_ART_CLUT_ROWS   508
+// The last pages and CLUT rows are the menu's (SlopCupMenu.c): two pages and four
+// rows for each track.
+#define SLOP_ART_PAGES       (12 * NATIVE_TEXTURE_BANK_PARTS - 2 * SLOP_COURSES)
+#define SLOP_ART_CLUT_ROWS   (512 - 4 * SLOP_COURSES)
 #define SLOP_ART_CLUT_COLUMN 768
 #define SLOP_PAGE_X(page)    (((page) % 6) * 128)
 #define SLOP_PAGE_Y(page)    (((page) / 6) * 256)
@@ -1806,9 +1807,20 @@ internal void Slop_ReducePicture(void)
 	}
 }
 
+// Whether the track that is being built has any use for it.
+internal b32 Slop_TextureWanted(s32 texture)
+{
+	const struct SlopCourse *course = SlopCup_Course();
+	return (texture < SLOP_TEX_SHARED) || ((texture >= course->firstTexture) && (texture <= course->lastTexture));
+}
+
 internal void Slop_PaintJob(void *context, s32 index)
 {
 	const enum SlopTexture texture = (enum SlopTexture)index;
+	if (!Slop_TextureWanted(index))
+	{
+		return;
+	}
 	struct SlopPicture *p = &((struct SlopPicture *)context)[index];
 	const size_t texels = SLOP_ART_MAX_SIZE * SLOP_ART_MAX_SIZE;
 	p->px = malloc(texels * SLOP_FINE * SLOP_FINE * sizeof(*p->px));
@@ -1822,7 +1834,7 @@ internal void Slop_PaintJob(void *context, s32 index)
 		s_slopPicture = p;
 		p->index[1] = p->index[0] + texels;
 		p->index[2] = p->index[1] + texels / 4;
-		p->clampU = sign || cutOut || ((texture >= SLOP_TEX_SHORE_0) && (texture < SLOP_TEX_BELT_0));
+		p->clampU = sign || cutOut || ((texture >= SLOP_TEX_SHORE_0) && (texture < SLOP_TEX_SHORE_0 + 8));
 		p->clampV = sign || cutOut || (texture == SLOP_TEX_SHOULDER) || (texture == SLOP_TEX_GRASS_LIP);
 		Slop_PaintPicture(texture);
 		Slop_FilterPicture();
@@ -1869,6 +1881,12 @@ internal void Slop_StoreColors(struct SlopArtTexture *t, const struct SlopPictur
 	t->size[1] = (s16)p->h;
 	t->clut = (u16)((clutY << 6) | (clutX >> 4));
 	memcpy(&NativeRenderer_LockTextureBank()[clutY * VRAM_WIDTH + clutX], p->clut, sizeof(p->clut));
+}
+
+// Before another track is built.
+void SlopCup_ForgetTextures(void)
+{
+	memset(&s_slopArt, 0, sizeof(s_slopArt));
 }
 
 b32 SlopCup_PaintTextures(void)

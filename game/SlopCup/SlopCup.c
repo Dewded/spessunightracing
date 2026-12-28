@@ -17,11 +17,36 @@ global_variable struct
 {
 	u8 *arena;
 	u32 used;
-	b32 requested; // the next race is on our track
+	s32 requested; // the level ID of the track the next race is on, 0 for none of ours
 	b32 active;    // the loaded level is our track
-	b32 built, failed;
+	s32 course;    // which one is built, or being built
+	b32 built;
+	b32 failed[SLOP_COURSES];
 	b32 colorsTraced;
 } s_slopCup;
+
+internal const struct SlopCourse *Slop_CourseNumber(s32 number);
+
+const struct SlopCourse *SlopCup_Course(void)
+{
+	return Slop_CourseNumber(s_slopCup.course);
+}
+
+// The level ID of the track that is built.
+s32 SlopCup_BuiltLevel(void)
+{
+	return SLOP_LEVEL_ID + s_slopCup.course;
+}
+
+b32 SlopCup_IsLevel(s32 levelID)
+{
+	return (levelID >= SLOP_LEVEL_ID) && (levelID < SLOP_LEVEL_ID + SLOP_COURSES);
+}
+
+const struct SlopCourse *SlopCup_CourseOf(s32 levelID)
+{
+	return SlopCup_IsLevel(levelID) ? Slop_CourseNumber(levelID - SLOP_LEVEL_ID) : NULL;
+}
 
 void *SlopCup_Alloc(u32 bytes)
 {
@@ -53,12 +78,12 @@ s32 SlopCup_ModelLift(const struct ModelHeader *mh, const struct Instance *inst)
 	return (s32)((s64)mh->unk1 * 4 * inst->scale.x);
 }
 
-void SlopCup_Request(b32 wanted)
+void SlopCup_Request(s32 levelID)
 {
-	s_slopCup.requested = wanted;
+	s_slopCup.requested = SlopCup_IsLevel(levelID) ? levelID : 0;
 }
 
-b32 SlopCup_Requested(void)
+s32 SlopCup_Requested(void)
 {
 	return s_slopCup.requested;
 }
@@ -70,19 +95,37 @@ b32 SlopCup_Active(void)
 
 internal b32 Slop_IsPlainRace(const struct GameTracker *gGT);
 
-internal b32 SlopCup_Build(void)
+// One track is built at a time; another one takes its place.
+internal b32 SlopCup_Build(s32 levelID)
 {
-	if (s_slopCup.built || s_slopCup.failed)
+	const s32 course = levelID - SLOP_LEVEL_ID;
+	if (!SlopCup_IsLevel(levelID) || s_slopCup.failed[course])
 	{
-		return s_slopCup.built;
+		return false;
+	}
+	if (s_slopCup.built && (s_slopCup.course == course))
+	{
+		return true;
 	}
 	const f64 start = NativePerf_NowMs();
-	s_slopCup.failed = true;
-	s_slopCup.arena = calloc(1, SLOP_ARENA_BYTES);
+	if (s_slopCup.arena == NULL)
+	{
+		s_slopCup.arena = calloc(1, SLOP_ARENA_BYTES);
+	}
+	else
+	{
+		memset(s_slopCup.arena, 0, s_slopCup.used);
+	}
 	if (s_slopCup.arena == NULL)
 	{
 		return false;
 	}
+	s_slopCup.used = 0;
+	s_slopCup.course = course;
+	s_slopCup.built = false;
+	s_slopCup.colorsTraced = false;
+	s_slopCup.failed[course] = true; // until it is done
+	SlopCup_ForgetTextures();
 	if (!SlopCup_PaintTextures())
 	{
 		return false;
@@ -103,10 +146,10 @@ internal b32 SlopCup_Build(void)
 	Slop_BuildCast();
 	const f64 done = NativePerf_NowMs();
 	const struct SlopTrack *t = SlopCup_Track();
-	Platform_LogWarn("[Slop Cup] Track built in %.0f ms (textures %.0f, shape %.0f, light %.0f, rest %.0f): %d pieces, %d corners, lap %.0f, %u KB\n",
-	                 done - start, painted - start, shaped - painted, lit - shaped, done - lit, t->blockCount, t->vertCount, (f64)t->mainLength,
-	                 s_slopCup.used / 1024u);
-	s_slopCup.failed = false;
+	Platform_LogWarn("[Slop Cup] %s built in %.0f ms (textures %.0f, shape %.0f, light %.0f, rest %.0f): %d pieces, %d corners, lap %.0f, %u KB\n",
+	                 SlopCup_Course()->name, done - start, painted - start, shaped - painted, lit - shaped, done - lit, t->blockCount, t->vertCount,
+	                 (f64)t->mainLength, s_slopCup.used / 1024u);
+	s_slopCup.failed[course] = false;
 	s_slopCup.built = true;
 	return true;
 }
@@ -115,12 +158,12 @@ internal b32 SlopCup_Build(void)
 void SlopCup_LevelLoaded(struct GameTracker *gGT)
 {
 	s_slopCup.active = false;
-	if (!s_slopCup.requested || (gGT->level1 == NULL) || (gGT->levelID != SLOP_DONOR_LEVEL) || ((gGT->gameMode1 & (MAIN_MENU | GAME_CUTSCENE)) != 0) ||
+	if ((s_slopCup.requested == 0) || (gGT->level1 == NULL) || (gGT->levelID != SLOP_DONOR_LEVEL) || ((gGT->gameMode1 & (MAIN_MENU | GAME_CUTSCENE)) != 0) ||
 	    !Slop_IsPlainRace(gGT))
 	{
 		return;
 	}
-	if (!SlopCup_Build())
+	if (!SlopCup_Build(s_slopCup.requested))
 	{
 		Platform_LogError("[Slop Cup] The track could not be built; racing on the stock track instead\n");
 		return;

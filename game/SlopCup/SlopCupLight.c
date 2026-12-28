@@ -178,7 +178,7 @@ b32 SlopCup_RayBlocked(struct SlopV3 from, struct SlopV3 to)
 
 struct SlopV3 SlopCup_SunDirection(void)
 {
-	const float az = SLOP_SUN_AZIMUTH * 3.14159265f / 180.0f, el = SLOP_SUN_ELEVATION * 3.14159265f / 180.0f;
+	const float az = SlopCup_Course()->light->azimuth * 3.14159265f / 180.0f, el = SlopCup_Course()->light->elevation * 3.14159265f / 180.0f;
 	return Slop_V3(cosf(el) * cosf(az), sinf(el), cosf(el) * sinf(az));
 }
 
@@ -224,13 +224,14 @@ internal struct SlopV3 Slop_SkyRay(struct SlopV3 n, s32 i, s32 count, float turn
 struct SlopRgb SlopCup_LightAt(struct SlopV3 pos, struct SlopV3 n, u8 kind, b32 castSun, float *sunShare)
 {
 	const struct SlopTrack *t = SlopCup_Track();
+	const struct SlopDaylight *day = SlopCup_Course()->light;
 	const struct SlopV3 sun = SlopCup_SunDirection();
 	const struct SlopV3 from = Slop_Add(pos, Slop_Mul(n, 14.0f));
 	const float turn = Slop_Hash((s32)pos.x, (s32)pos.z, (s32)pos.y) * 6.283f;
 	struct SlopRgb light = Slop_Rgb(0.0f, 0.0f, 0.0f);
 
-	// The sky: blue-violet from above, warm along the horizon. Rays that end on
-	// rock bring back a little of its colour.
+	// The sky: one colour from above, another along the horizon. Rays that end on
+	// something bring back a little of its colour.
 	enum
 	{
 		SKY_RAYS = 14
@@ -243,13 +244,12 @@ struct SlopRgb SlopCup_LightAt(struct SlopV3 pos, struct SlopV3 n, u8 kind, b32 
 		if (SlopCup_RayBlocked(from, Slop_Add(from, Slop_Mul(d, 4200.0f))))
 		{
 			const b32 near = SlopCup_RayBlocked(from, Slop_Add(from, Slop_Mul(d, 420.0f)));
-			c = near ? Slop_Rgb(0.26f, 0.22f, 0.25f) : Slop_Rgb(0.37f, 0.31f, 0.31f);
+			c = near ? day->close : day->away;
 		}
 		else
 		{
 			open += 1.0f / SKY_RAYS;
-			c = (d.y < -0.05f) ? Slop_Rgb(0.42f, 0.33f, 0.44f)
-			                   : Slop_Mix(Slop_Rgb(0.98f, 0.68f, 0.62f), Slop_Rgb(0.55f, 0.62f, 1.02f), Slop_Clamp(d.y * 1.6f, 0.0f, 1.0f));
+			c = (d.y < -0.05f) ? day->below : Slop_Mix(day->horizon, day->zenith, Slop_Clamp(d.y * 1.6f, 0.0f, 1.0f));
 		}
 		light.r += c.r / SKY_RAYS;
 		light.g += c.g / SKY_RAYS;
@@ -276,7 +276,7 @@ struct SlopRgb SlopCup_LightAt(struct SlopV3 pos, struct SlopV3 n, u8 kind, b32 
 		// A roof overhead is not something ray tracing should light through.
 		*sunShare = facing * Slop_Step(0.02f, 0.25f, SLOP_MAX(open, reach));
 		reach = castSun ? reach : 1.0f;
-		light = Slop_Rgb(light.r + SLOP_SUN_RED * facing * reach, light.g + SLOP_SUN_GREEN * facing * reach, light.b + SLOP_SUN_BLUE * facing * reach);
+		light = Slop_Rgb(light.r + day->sun.r * facing * reach, light.g + day->sun.g * facing * reach, light.b + day->sun.b * facing * reach);
 	}
 
 	for (s32 i = 0; i < t->lampCount; i++)

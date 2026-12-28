@@ -229,7 +229,7 @@ internal void SpecialNights_FileStart(struct SpecialNightsTape *t)
 
 internal b32 SpecialNights_InfoFits(const struct SpecialNightsTapeInfo *info)
 {
-	b32 fits = ((info->level == SLOP_LEVEL_ID) || ((info->level >= 0) && (info->level < NITRO_COURT))) && (info->humans > 0) && (info->humans <= 4) &&
+	b32 fits = (SlopCup_IsLevel(info->level) || ((info->level >= 0) && (info->level < NITRO_COURT))) && (info->humans > 0) && (info->humans <= 4) &&
 	           (info->cupRace >= 0) && (info->cupRace < SN_WORLD_KARTS);
 	for (s32 i = 0; i < SN_WORLD_KARTS; i++)
 	{

@@ -797,8 +797,6 @@ internal void Slop_PaintShade(struct SlopSculpt *s, b32 stands)
 
 // ------------------------------------------------------------------ into the game's format
 
-typedef void (*SlopShape)(struct SlopSculpt *s, s32 frame);
-
 #define SLOP_MODEL_COLORS 127 // what a command can point at
 #define SLOP_MODEL_FACES  500 // and how many different cuts of pictures
 
@@ -816,7 +814,7 @@ internal void Slop_DraftModel(struct SlopDraft *d, SlopShape shape, s32 frames, 
 	d->frames = frames;
 	d->s = calloc(1, sizeof(*d->s));
 	d->pos = calloc((size_t)frames * SLOP_MAX_FACETS * 3, sizeof(*d->pos));
-	if ((d->s == NULL) || (d->pos == NULL))
+	if ((d->s == NULL) || (d->pos == NULL) || (shape == NULL))
 	{
 		free(d->s);
 		free(d->pos);

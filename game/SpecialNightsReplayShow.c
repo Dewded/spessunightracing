@@ -982,9 +982,9 @@ internal void SpecialNights_ShowCaption(const struct SpecialNightsShot *s, float
 
 internal const char *SpecialNights_TrackName(s32 level)
 {
-	if (level == SLOP_LEVEL_ID)
+	if (SlopCup_IsLevel(level))
 	{
-		return SlopCup_Name();
+		return SlopCup_LevelName(level);
 	}
 	return ((level >= 0) && (level < NITRO_COURT)) ? sdata->lngStrings[data.metaDataLEV[level].name_LNG] : "";
 }

@@ -11,67 +11,6 @@
 
 #if defined(CTR_NATIVE)
 
-enum SlopItemKind
-{
-	SLOP_ITEM_WEAPON,
-	SLOP_ITEM_FRUIT_CRATE,
-	SLOP_ITEM_FRUIT,
-	SLOP_ITEM_BANNER,
-	SLOP_ITEM_KINDS,
-};
-
-struct SlopItemPlan
-{
-	u8 kind;
-	u8 ribbon; // 0 the main road, by control node; else a side road, by how far along (0 to 1)
-	float at, side;
-	s16 lift;
-};
-
-global_variable const struct SlopItemPlan s_slopItemPlan[] = {
-    // Weapons: in the yard, on the bend before the beak, in the stomach, in the cave.
-    {SLOP_ITEM_WEAPON, 0, 3.45f, -0.60f, 0},
-    {SLOP_ITEM_WEAPON, 0, 3.45f, -0.20f, 0},
-    {SLOP_ITEM_WEAPON, 0, 3.45f, 0.20f, 0},
-    {SLOP_ITEM_WEAPON, 0, 3.45f, 0.60f, 0},
-    {SLOP_ITEM_WEAPON, 0, 13.60f, -0.60f, 0},
-    {SLOP_ITEM_WEAPON, 0, 13.60f, -0.20f, 0},
-    {SLOP_ITEM_WEAPON, 0, 13.60f, 0.20f, 0},
-    {SLOP_ITEM_WEAPON, 0, 13.60f, 0.60f, 0},
-    {SLOP_ITEM_WEAPON, 0, 22.75f, -0.60f, 0},
-    {SLOP_ITEM_WEAPON, 0, 22.75f, -0.20f, 0},
-    {SLOP_ITEM_WEAPON, 0, 22.75f, 0.20f, 0},
-    {SLOP_ITEM_WEAPON, 0, 22.75f, 0.60f, 0},
-    {SLOP_ITEM_WEAPON, 0, 33.15f, -0.45f, 0},
-    {SLOP_ITEM_WEAPON, 0, 33.15f, 0.00f, 0},
-    {SLOP_ITEM_WEAPON, 0, 33.15f, 0.45f, 0},
-    // Fruit crates reward the back door, the leap and the tall grass.
-    {SLOP_ITEM_FRUIT_CRATE, 1, 0.38f, 0.0f, 0},
-    {SLOP_ITEM_FRUIT_CRATE, 1, 0.72f, 0.0f, 0},
-    {SLOP_ITEM_FRUIT_CRATE, 2, 0.76f, 0.0f, 0},
-    {SLOP_ITEM_FRUIT_CRATE, 3, 0.35f, -0.35f, 0},
-    {SLOP_ITEM_FRUIT_CRATE, 3, 0.62f, 0.35f, 0},
-    {SLOP_ITEM_FRUIT_CRATE, 0, 20.55f, -0.78f, 0},
-    // Loose fruit shows the line, and hangs over some of the holes.
-    {SLOP_ITEM_FRUIT, 0, 1.25f, 0.50f, 0},
-    {SLOP_ITEM_FRUIT, 0, 1.33f, 0.50f, 0},
-    {SLOP_ITEM_FRUIT, 0, 1.41f, 0.50f, 0},
-    {SLOP_ITEM_FRUIT, 0, 12.70f, 0.45f, 0},
-    {SLOP_ITEM_FRUIT, 0, 12.85f, 0.48f, 0},
-    {SLOP_ITEM_FRUIT, 0, 13.00f, 0.50f, 0},
-    {SLOP_ITEM_FRUIT, 0, 16.62f, -0.30f, 0},
-    {SLOP_ITEM_FRUIT, 0, 16.62f, 0.00f, 0},
-    {SLOP_ITEM_FRUIT, 0, 16.62f, 0.30f, 0},
-    {SLOP_ITEM_FRUIT, 0, 27.35f, -0.55f, 0},
-    {SLOP_ITEM_FRUIT, 0, 27.55f, -0.55f, 0},
-    {SLOP_ITEM_FRUIT, 0, 27.75f, -0.55f, 0},
-    {SLOP_ITEM_FRUIT, 0, 31.05f, 0.40f, 0},
-    {SLOP_ITEM_FRUIT, 0, 31.20f, 0.44f, 0},
-    {SLOP_ITEM_FRUIT, 0, 31.35f, 0.48f, 0},
-    {SLOP_ITEM_BANNER, 0, SLOP_BANNER_NODE, 0.0f, 0},
-};
-
-#define SLOP_ITEMS       ((s32)len(s_slopItemPlan))
 #define SLOP_ITEM_REACH  150 // room around an item in its leaf of the box tree
 #define SLOP_ITEM_HEIGHT 330
 
@@ -82,10 +21,10 @@ global_variable struct
 		struct SlopV3 pos;
 		float heading; // of the road there, in radians, from +z towards +x
 		s32 leaf;
-	} place[len(s_slopItemPlan)];
+	} place[SLOP_MAX_ITEMS];
 	struct InstDef *def;
 	s32 defCount;
-	s32 planOf[len(s_slopItemPlan)];
+	s32 planOf[SLOP_MAX_ITEMS];
 	struct InstDef **all;                      // every one, closed by an empty entry
 	struct Instance **seen[SLOP_MAX_CLUSTERS]; // the ones in sight of each stretch of road
 	struct BSP *hitbox;
@@ -135,9 +74,11 @@ internal s32 Slop_LeafUnder(s32 ribbon, s32 row, struct SlopV3 p)
 internal void Slop_PlaceItems(void)
 {
 	const struct SlopTrack *t = SlopCup_Track();
-	for (s32 i = 0; i < SLOP_ITEMS; i++)
+	const s32 items = SLOP_MIN(SlopCup_Course()->items, SLOP_MAX_ITEMS);
+	memset(&s_slopItems, 0, sizeof(s_slopItems));
+	for (s32 i = 0; i < items; i++)
 	{
-		const struct SlopItemPlan *plan = &s_slopItemPlan[i];
+		const struct SlopItemPlan *plan = &SlopCup_Course()->item[i];
 		const struct SlopRibbon *r = &t->ribbon[plan->ribbon];
 		const float at = (plan->ribbon == 0) ? SlopCup_NodeToRow(plan->at) : plan->at * (float)(r->rows - 1);
 		const s32 row = SLOP_MIN((s32)at, r->rows - 2);
@@ -160,13 +101,13 @@ internal void Slop_PlaceItems(void)
 			Slop_JoinBox(&s_slopLeafBox[leaf], &box);
 		}
 	}
-	s_slopItems.def = SlopCup_Alloc((u32)SLOP_ITEMS * sizeof(*s_slopItems.def));
-	s_slopItems.all = SlopCup_Alloc((u32)(SLOP_ITEMS + 1) * sizeof(*s_slopItems.all));
+	s_slopItems.def = SlopCup_Alloc((u32)items * sizeof(*s_slopItems.def));
+	s_slopItems.all = SlopCup_Alloc((u32)(items + 1) * sizeof(*s_slopItems.all));
 	// Each leaf's run of hitboxes is closed by an empty one.
-	s_slopItems.hitbox = SlopCup_Alloc((u32)(SLOP_ITEMS * 2) * sizeof(*s_slopItems.hitbox));
+	s_slopItems.hitbox = SlopCup_Alloc((u32)(items * 2) * sizeof(*s_slopItems.hitbox));
 	for (s32 c = 0; c < s_slopLevel.clusterCount; c++)
 	{
-		s_slopItems.seen[c] = SlopCup_Alloc((u32)(SLOP_ITEMS + 1) * sizeof(*s_slopItems.seen[c]));
+		s_slopItems.seen[c] = SlopCup_Alloc((u32)(items + 1) * sizeof(*s_slopItems.seen[c]));
 	}
 }
 
@@ -367,11 +308,13 @@ internal void Slop_ShowPaintedBanner(b32 show)
 internal void Slop_SetOutItems(struct Level *lev, const struct SlopLoan *loans, s32 donorHeading)
 {
 	const struct SlopTrack *t = SlopCup_Track();
+	const struct SlopItemPlan *plans = SlopCup_Course()->item;
+	const s32 items = SLOP_MIN(SlopCup_Course()->items, SLOP_MAX_ITEMS);
 	s_slopItems.defCount = 0;
 	Slop_ShowPaintedBanner(true);
-	for (s32 i = 0; i < SLOP_ITEMS; i++)
+	for (s32 i = 0; i < items; i++)
 	{
-		const struct SlopItemPlan *plan = &s_slopItemPlan[i];
+		const struct SlopItemPlan *plan = &plans[i];
 		const struct SlopLoan *loan = &loans[plan->kind];
 		struct InstDef *def = &s_slopItems.def[s_slopItems.defCount];
 		if (!loan->found || (s_slopItems.place[i].leaf < 0))
@@ -407,15 +350,15 @@ internal void Slop_SetOutItems(struct Level *lev, const struct SlopLoan *loans, 
 
 	// Hitboxes, a run for each leaf that has some.
 	s32 used = 0;
-	memset(s_slopItems.hitbox, 0, (size_t)(SLOP_ITEMS * 2) * sizeof(*s_slopItems.hitbox));
+	memset(s_slopItems.hitbox, 0, (size_t)(items * 2) * sizeof(*s_slopItems.hitbox));
 	for (s32 leaf = 0; leaf < s_slopLevel.leafCount; leaf++)
 	{
 		const s32 first = used;
 		for (s32 i = 0; i < s_slopItems.defCount; i++)
 		{
 			const s32 planned = s_slopItems.planOf[i];
-			const struct SlopLoan *loan = &loans[s_slopItemPlan[planned].kind];
-			if (!loan->hasHitbox || (s_slopItems.place[planned].leaf != leaf) || (s_slopItemPlan[planned].kind == SLOP_ITEM_BANNER))
+			const struct SlopLoan *loan = &loans[plans[planned].kind];
+			if (!loan->hasHitbox || (s_slopItems.place[planned].leaf != leaf) || (plans[planned].kind == SLOP_ITEM_BANNER))
 			{
 				continue;
 			}

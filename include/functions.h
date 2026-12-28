@@ -562,18 +562,21 @@ void SpecialNights_StepRayTracing(s32 direction);
 const char *SpecialNights_RayTracingName(void);
 // Slop Cup: our own tracks.
 #define SLOP_DONOR_LEVEL CRASH_COVE // the stock level it is loaded over
-#define SLOP_LEVEL_ID    70         // past the stock levels, for what is kept per level
+#define SLOP_LEVEL_ID    70         // the first of ours, past the stock levels, for what is kept per level
+#define SLOP_COURSES     1          // how many there are
 b32 SlopCup_Active(void);
+b32 SlopCup_IsLevel(s32 levelID);
 const char *SlopCup_Name(void);
+const char *SlopCup_LevelName(s32 levelID);
 s32 SlopCup_LevelID(s32 levelID);
 struct HighScoreEntry *SlopCup_Scores(void);
 struct MainMenu_LevelRow *SlopCup_TrackRows(struct MainMenu_LevelRow *stock, s32 stockCount, s16 *count);
-b32 SlopCup_IsTrackRow(const struct MainMenu_LevelRow *row);
-void SlopCup_DrawPreview(s32 x, s32 y, s32 w, s32 h, s32 frame);
-struct Icon *SlopCup_MapIcon(s32 half);
+s32 SlopCup_RowLevel(const struct MainMenu_LevelRow *row);
+void SlopCup_DrawPreview(s32 levelID, s32 x, s32 y, s32 w, s32 h, s32 frame);
+struct Icon *SlopCup_MapIcon(s32 levelID, s32 half);
 s32 SlopCup_MapShrink(const struct Icon *icon);
-b32 SlopCup_Requested(void);
-void SlopCup_Request(b32 wanted);
+s32 SlopCup_Requested(void);
+void SlopCup_Request(s32 levelID);
 b32 SlopCup_OwnsSpan(u32 ptr, u32 size);
 s32 SlopCup_ModelLift(const struct ModelHeader *mh, const struct Instance *inst);
 void SlopCup_LevelLoaded(struct GameTracker *gGT);
@@ -586,7 +589,7 @@ b32 SlopCup_CastBlocks(const float *eye, const float *seen);
 float SlopCup_ShutterAt(void);
 void SlopCup_StageScenery(float open, float ms);
 b32 SlopCup_ShowIsOpen(void);
-b32 SlopCup_ShowOpen(struct GameTracker *gGT, struct Model *kart, b32 wheels);
+b32 SlopCup_ShowOpen(struct GameTracker *gGT, s32 levelID, struct Model *kart, b32 wheels);
 void SlopCup_ShowClose(struct GameTracker *gGT);
 void SlopCup_ShowBegin(struct GameTracker *gGT, s32 middle, float ms);
 void SlopCup_ShowEnd(struct GameTracker *gGT);
