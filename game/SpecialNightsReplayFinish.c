@@ -183,6 +183,39 @@ internal float SpecialNights_FinishWhen(struct GameTracker *gGT, s32 i)
 	return (float)gGT->elapsedEventTime + (float)left / s_snFinish.speed[i] * 32.0f;
 }
 
+// It is about the people: one of the two has to be somebody on the sofa. The other one may be
+// a bot in a player's seat, for those who race the evening alone.
+internal b32 SpecialNights_FinishMatters(s32 a, s32 b)
+{
+	return !SpecialNights_BotSeat(a) || !SpecialNights_BotSeat(b);
+}
+
+// Why there was a photo finish, or none.
+internal void SpecialNights_FinishLog(struct GameTracker *gGT)
+{
+	for (s32 a = 0; a < gGT->numPlyrCurrGame; a++)
+	{
+		// Who came next?
+		s32 b = -1;
+		for (s32 i = 0; i < gGT->numPlyrCurrGame; i++)
+		{
+			if ((i != a) && (gGT->drivers[a] != NULL) && (gGT->drivers[i] != NULL) &&
+			    ((gGT->drivers[a]->actionsFlagSet & gGT->drivers[i]->actionsFlagSet & ACTION_RACE_FINISHED) != 0) &&
+			    ((s_snFinish.when[i] > s_snFinish.when[a]) || ((s_snFinish.when[i] == s_snFinish.when[a]) && (i > a))) &&
+			    ((b < 0) || (s_snFinish.when[i] < s_snFinish.when[b])))
+			{
+				b = i;
+			}
+		}
+		if ((b >= 0) && (s_snFinish.when[b] - s_snFinish.when[a] <= 2.0f * SN_CLOSE_TICKS))
+		{
+			Platform_Log("[Special Nights] close finish: player %d%s, %.3f s later player %d%s, photo finish %s\n", a + 1,
+			             SpecialNights_BotSeat(a) ? " (bot)" : "", (s_snFinish.when[b] - s_snFinish.when[a]) / 960.0f, b + 1,
+			             SpecialNights_BotSeat(b) ? " (bot)" : "", s_snFinish.close ? "yes" : "no");
+		}
+	}
+}
+
 // Every frame of a race, once the places are known: is it getting close?
 void SpecialNights_FinishWatch(struct GameTracker *gGT)
 {
@@ -195,9 +228,9 @@ void SpecialNights_FinishWatch(struct GameTracker *gGT)
 	for (s32 i = 0; i < 8; i++)
 	{
 		when[i] = SpecialNights_FinishWhen(gGT, i);
-		if ((i >= gGT->numPlyrCurrGame) || SpecialNights_BotSeat(i))
+		if (i >= gGT->numPlyrCurrGame)
 		{
-			when[i] = SN_FINISH_NEVER; // it is about the people
+			when[i] = SN_FINISH_NEVER;
 		}
 		s32 k = i;
 		for (; (k > 0) && (when[order[k - 1]] > when[i]); k--)
@@ -215,6 +248,10 @@ void SpecialNights_FinishWatch(struct GameTracker *gGT)
 		if (when[b] >= SN_FINISH_NEVER)
 		{
 			break;
+		}
+		if (!SpecialNights_FinishMatters(a, b))
+		{
+			continue;
 		}
 		const u32 both = (1u << a) | (1u << b);
 		const b32 across = ((gGT->drivers[a]->actionsFlagSet & gGT->drivers[b]->actionsFlagSet) & ACTION_RACE_FINISHED) != 0;
@@ -262,6 +299,10 @@ b32 SpecialNights_HoldRaceEnd(struct GameTracker *gGT)
 {
 	if (!s_snFinish.hidden || s_snFinish.told)
 	{
+		if (!s_snFinish.told)
+		{
+			SpecialNights_FinishLog(gGT);
+		}
 		return false;
 	}
 	s_snFinish.waited++;
@@ -278,6 +319,7 @@ b32 SpecialNights_HoldRaceEnd(struct GameTracker *gGT)
 		return true;
 	}
 	s_snFinish.told = true;
+	SpecialNights_FinishLog(gGT);
 	if (s_snFinish.close && SpecialNights_StartFinishShow(gGT))
 	{
 		return true; // the show reveals it when it is over

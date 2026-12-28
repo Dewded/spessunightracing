@@ -464,7 +464,8 @@ internal s32 SpecialNights_FinishPlace(const struct SpecialNightsTape *t, s32 wh
 	return place;
 }
 
-// Between people only: how close the computer's karts and the bots were is nobody's business.
+// Between the players: how close the computer's karts were is nobody's business. And one of
+// two bots in players' seats, right behind each other, isn't either.
 internal void SpecialNights_FindCloseFinishes(struct SpecialNightsTape *t)
 {
 	const struct SpecialNightsTapeEvent *last = NULL;
@@ -472,11 +473,12 @@ internal void SpecialNights_FindCloseFinishes(struct SpecialNightsTape *t)
 	for (s32 i = 0; i <= t->events; i++)
 	{
 		const struct SpecialNightsTapeEvent *e = (i < t->events) ? &t->event[i] : NULL;
-		if ((e != NULL) && ((e->kind != SN_EVENT_FINISH) || !SpecialNights_IsPerson(t, e->who)))
+		if ((e != NULL) && ((e->kind != SN_EVENT_FINISH) || (e->who >= t->info.humans)))
 		{
 			continue;
 		}
-		const float gap = ((e != NULL) && (last != NULL)) ? (SpecialNights_CrossedAt(e) - SpecialNights_CrossedAt(last)) : 1e9f;
+		const b32 matters = (e != NULL) && (last != NULL) && (SpecialNights_IsPerson(t, e->who) || SpecialNights_IsPerson(t, last->who));
+		const float gap = matters ? (SpecialNights_CrossedAt(e) - SpecialNights_CrossedAt(last)) : 1e9f;
 		if ((gap > SN_CLOSE_TICKS) && (m.links > 1))
 		{
 			m.score = 24.0f + 3.0f * (float)(m.links - 2) - 40.0f * m.gap + ((m.onto == 0) ? 6.0f : 0.0f);

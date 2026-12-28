@@ -430,7 +430,8 @@ Every Arcade and VS race is recorded while you drive. What you get out of it:
 - **Photo finish.** When two or more players reach the line within about a third of a second, the game keeps quiet: places,
   FINISHED and the winner's confetti stay hidden until everybody in that bunch is across. Then the finish is shown again in
   slow motion from a camera right on the line, with the gaps in thousandths, and only then comes the result. **Cross** skips.
-  It is kept for people: computer drivers and the bots of a night with bots don't count, however close they are.
+  At least one of the two has to be a person: in a night with bots, a bot in a player's seat can be the other one. Two bots
+  don't get one, and the computer's own drivers never do. The log says how close it was, and between whom.
   Without one, everybody in a race with 3 or 4 players sees their place in big letters as soon as they are across.
 - **Best of the cup.** After the podium comes a reel of up to seven clips from all four races. They are about the people
   who play; computer drivers only show up as the other one. There are disaster chains (hit by a
