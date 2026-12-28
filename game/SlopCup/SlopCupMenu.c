@@ -55,7 +55,8 @@ const char *SlopCup_Name(void)
 // The game itself goes on with the number of the stock level underneath.
 s32 SlopCup_LevelID(s32 levelID)
 {
-	return SlopCup_Active() ? SlopCup_BuiltLevel() : levelID;
+	const s32 shown = SlopCup_ShowsDiscTrack();
+	return SlopCup_Active() ? SlopCup_BuiltLevel() : ((shown >= 0) ? shown : levelID);
 }
 
 struct HighScoreEntry *SlopCup_Scores(void)

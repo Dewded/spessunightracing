@@ -4,8 +4,8 @@
 //
 // Pages for what belongs to this PC (GRAPHICS, SOUND) and to each track (TRACKS:
 // how it is lit, the same settings as LIGHTING in the pause menu), on a panel
-// over a live picture: a kart lapping the Slop Cup's track (see
-// SlopCup/SlopCupShow.c). A change shows there at once. Leaving saves, to
+// over a live picture: a kart lapping a track (see SlopCup/SlopCupShow.c), one of
+// ours or, on the TRACKS page, any of the disc's. A change shows there at once. Leaving saves, to
 // graphics-settings.txt (see platform/native_settings.h) and track-lighting.txt
 // (see SpecialNightsLighting.c).
 //
@@ -30,6 +30,7 @@
 #define SN_SET_HELP_Y      200
 #define SN_SET_HOLD_FIRST  12 // frames a direction is held before it repeats
 #define SN_SET_HOLD_NEXT   2
+#define SN_SET_REST        8 // frames on a track before it is loaded: others may be passed on the way
 
 enum SpecialNightsSetPageId
 {
@@ -134,13 +135,15 @@ global_variable struct
 	s32 page;
 	s32 at[SN_SET_PAGE_COUNT]; // the chosen row of each page
 	s32 track;                 // on the TRACKS page
-	s32 shown;                 // the track of ours that is in the picture
+	s32 wanted;                // the track that is to be in the picture
+	s32 shown;                 // and the one that is
+	s32 tried;                 // the last one that was to be opened: once is enough if it fails
+	s32 rest;                  // frames since the last step to another track
 	s32 held;                  // frames a direction has been held
-	b32 change;                // another track is to be shown
 	b32 paused;
 	b32 saveFailed;
 	b32 soundSet;
-} s_snSet = {.track = SLOP_LEVEL_ID, .shown = SLOP_LEVEL_ID};
+} s_snSet = {.track = SLOP_LEVEL_ID, .wanted = SLOP_LEVEL_ID, .shown = SLOP_LEVEL_ID};
 
 global_variable struct RectMenu s_snSetMenu = {
     .stringIndexTitle = RECTMENU_STRING_NONE,
@@ -297,11 +300,9 @@ internal void SpecialNights_StepSetRow(s32 row, s32 direction)
 	case SN_SET_ROW_TRACK:
 		s_snSet.track = SpecialNights_NextTrack(s_snSet.track, direction);
 		SpecialNights_LightAsTrack(s_snSet.track);
-		if (SlopCup_IsLevel(s_snSet.track) && (s_snSet.track != s_snSet.shown))
-		{
-			s_snSet.shown = s_snSet.track;
-			s_snSet.change = true;
-		}
+		s_snSet.rest = 0;
+		// All but the title screen.
+		s_snSet.wanted = (SlopCup_IsLevel(s_snSet.track) || SpecialNights_IsDiscTrack(s_snSet.track)) ? s_snSet.track : s_snSet.shown;
 		break;
 	case SN_SET_ROW_RT:
 		SpecialNights_StepRayTracing(direction);
@@ -438,7 +439,11 @@ internal const char *SpecialNights_SetHelp(s32 row)
 	{
 		return "DAY AND NIGHT HAVE SETTINGS OF THEIR OWN";
 	}
-	return SlopCup_IsLevel(s_snSet.track) ? "" : "THIS TRACK'S LIGHT, SEEN ON ONE OF OURS";
+	if (s_snSet.track == s_snSet.shown)
+	{
+		return "";
+	}
+	return (s_snSet.track == s_snSet.wanted) ? "ANOTHER TRACK IN THIS ONE'S LIGHT" : "THE TITLE SCREEN'S LIGHT, SEEN ON A TRACK";
 }
 
 // Text on a dark strip: what is behind it moves. at: its middle, or its right end.
@@ -673,7 +678,17 @@ internal void SpecialNights_OpenShow(struct GameTracker *gGT)
 			model = (oxide != NULL) ? oxide : model;
 		}
 	}
-	SlopCup_ShowOpen(gGT, s_snSet.shown, model, character != NITROS_OXIDE);
+	if (SlopCup_ShowOpen(gGT, s_snSet.wanted, model, character != NITROS_OXIDE))
+	{
+		s_snSet.shown = s_snSet.wanted;
+	}
+	else if (!SlopCup_IsLevel(s_snSet.wanted))
+	{
+		// The log says why. One of ours stands in for it.
+		s_snSet.shown = SLOP_LEVEL_ID;
+		SlopCup_ShowOpen(gGT, SLOP_LEVEL_ID, model, character != NITROS_OXIDE);
+	}
+	s_snSet.tried = s_snSet.wanted;
 }
 
 // Around everything a frame draws: the track goes in and out again.
@@ -696,13 +711,13 @@ void SpecialNights_SettingsBeginFrame(struct GameTracker *gGT)
 		s_snSet.state = gone ? SN_SET_CLOSED : SN_SET_LEAVE;
 		return;
 	}
-	if ((s_snSet.state == SN_SET_OPEN) && s_snSet.change)
+	s_snSet.rest++;
+	if ((s_snSet.state == SN_SET_OPEN) && (s_snSet.wanted != s_snSet.shown) && (s_snSet.wanted != s_snSet.tried) && (s_snSet.rest > SN_SET_REST))
 	{
 		SlopCup_ShowClose(gGT);
 		s_snSet.state = SN_SET_OPENING;
 		s_snSet.frames = 0;
 	}
-	s_snSet.change = false;
 	if ((s_snSet.state == SN_SET_OPENING) && (s_snSet.frames > 3))
 	{
 		// The panel has been on the screen; building the track the first time takes a moment.

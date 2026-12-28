@@ -87,7 +87,10 @@ global_variable TextureID s_rgLutTexture = (TextureID)-1;
 // The PS1 VRAM and the native texture bank below it. A power of two, so that the shaders
 // (c_VRAMTexel) hit every row exactly.
 #define NATIVE_VRAM_TEXTURE_ROWS   4096
-typedef char NativeVramHoldsTheBank[(VRAM_HEIGHT * (1 + NATIVE_TEXTURE_BANK_PARTS) <= NATIVE_VRAM_TEXTURE_ROWS) ? 1 : -1];
+typedef char NativeVramHoldsTheBank[(VRAM_HEIGHT * (2 + NATIVE_TEXTURE_BANK_PARTS) <= NATIVE_VRAM_TEXTURE_ROWS) ? 1 : -1];
+// Where the guest's part begins, for the shaders.
+#define NATIVE_GUEST_FIRST_ROW "3072"
+typedef char NativeGuestBeginsThere[(VRAM_HEIGHT * (1 + NATIVE_TEXTURE_GUEST_PART) == 3072) ? 1 : -1];
 
 // NOTE(aalhendi): Native splits PS1 VRAM between a CPU mirror and one packed
 // GPU texture. CPU writes are uploaded before GPU reads; GPU-newer tiles are
@@ -99,8 +102,10 @@ struct NativeVramState
 
 	// Native texture bank: VRAM-sized areas below the PS1 one in the same
 	// texture, reached with NATIVE_TPAGE_BANK. The game never sees them.
-	u16 bankPixels[VRAM_WIDTH * VRAM_HEIGHT * NATIVE_TEXTURE_BANK_PARTS];
+	// The last one is a guest level's.
+	u16 bankPixels[VRAM_WIDTH * VRAM_HEIGHT * (NATIVE_TEXTURE_BANK_PARTS + 1)];
 	b32 bankDirty;
+	b32 guestDirty;
 	RECT16 cpuDirtyRects[NATIVE_VRAM_DIRTY_RECT_CAP];
 	u32 gpuNewerTiles[NATIVE_VRAM_TILE_WORDS];
 	s32 cpuDirtyRectCount;
@@ -1056,30 +1061,32 @@ const char *gte_shader_32_rgba = "	uniform sampler2D s_texture;\n"
 
 #define GTE_PERSPECTIVE_CORRECTION "	gl_Position = Projection * vec4(a_position.xy + vec2(mod(a_extra.w, 8.0), floor(a_extra.w / 8.0)) / 8.0, 0.0, 1.0);\n"
 
-#define GTE_VERTEX_SHADER                                                                                         \
-	"	attribute vec4 a_position;\n"                                                                               \
-	"	attribute vec4 a_texcoord; // uv, color multiplier, dither\n"                                               \
-	"	attribute vec4 a_color;\n"                                                                                  \
-	"	attribute vec4 a_extra; // texcoord.xy ofs, tint flag, part of a pixel\n"                                   \
-	"	attribute vec4 a_rt; // RT: x/z, y/z, 1/z, triangle id\n"                                                   \
-	"	uniform mat4 Projection;\n"                                                                                 \
-	"	const vec2 c_UVFudge = vec2(0.00025, 0.00025);\n"                                                           \
-	"	void main() {\n"                                                                                            \
-	"		v_ditherCoord = a_position.xy;\n"                                                                          \
-	"		v_texcoord = a_texcoord;\n"                                                                                \
-	"		v_texcoord.xy += a_extra.xy * 0.5;\n"                                                                      \
-	"		v_tint = a_extra.z;\n"                                                                                     \
-	"		v_rtPos = a_rt.xyz;\n"                                                                                     \
-	"		v_rtId = a_rt.w;\n"                                                                                        \
-	"		v_color = a_color;\n"                                                                                      \
-	"		v_color.xyz *= a_texcoord.z;\n"                                                                            \
-	"		v_page_clut.x = fract(a_position.z / 16.0) * 1024.0;\n"                                                    \
-	"		v_page_clut.y = floor(a_position.z / 16.0) * 256.0;\n"                                                     \
-	"		v_page_clut.z = fract(a_position.w / 64.0);\n"                                                             \
-	"		v_page_clut.w = (floor(a_position.w / 64.0) + ((a_position.w < 0.0) ? 1024.0 : 0.0)) / 4096.0;\n"          \
-	"		v_page_clut.xy += c_UVFudge;\n"                                                                            \
-	"		v_page_clut.zw += c_UVFudge * vec2(1.0, 0.5); // half a row of the CLUT\n" GTE_PERSPECTIVE_CORRECTION \
-	"		v_z = (gl_Position.z - 40.0) * 0.005;\n"                                                                   \
+#define GTE_VERTEX_SHADER                                                                                                \
+	"	attribute vec4 a_position;\n"                                                                                      \
+	"	attribute vec4 a_texcoord; // uv, color multiplier, dither\n"                                                      \
+	"	attribute vec4 a_color;\n"                                                                                         \
+	"	attribute vec4 a_extra; // texcoord.xy ofs, tint flag, part of a pixel\n"                                          \
+	"	attribute vec4 a_rt; // RT: x/z, y/z, 1/z, triangle id\n"                                                          \
+	"	uniform mat4 Projection;\n"                                                                                        \
+	"	const vec2 c_UVFudge = vec2(0.00025, 0.00025);\n"                                                                  \
+	"	void main() {\n"                                                                                                   \
+	"		v_ditherCoord = a_position.xy;\n"                                                                                 \
+	"		v_texcoord = a_texcoord;\n"                                                                                       \
+	"		v_texcoord.xy += a_extra.xy * 0.5;\n"                                                                             \
+	"		v_tint = a_extra.z;\n"                                                                                            \
+	"		v_rtPos = a_rt.xyz;\n"                                                                                            \
+	"		v_rtId = a_rt.w;\n"                                                                                               \
+	"		v_color = a_color;\n"                                                                                             \
+	"		v_color.xyz *= a_texcoord.z;\n"                                                                                   \
+	"		v_page_clut.x = fract(a_position.z / 16.0) * 1024.0;\n"                                                           \
+	"		v_page_clut.y = floor(a_position.z / 16.0) * 256.0;\n"                                                            \
+	"		v_page_clut.z = fract(a_position.w / 64.0);\n"                                                                    \
+	"		v_page_clut.w = floor(a_position.w / 64.0) + ((a_position.w < 0.0) ? 1024.0 : 0.0);\n"                            \
+	"		if (v_page_clut.y >= " NATIVE_GUEST_FIRST_ROW ".0) v_page_clut.w += " NATIVE_GUEST_FIRST_ROW ".0 - 512.0;\n" \
+	"		v_page_clut.w /= 4096.0;\n"                                                                                       \
+	"		v_page_clut.xy += c_UVFudge;\n"                                                                                   \
+	"		v_page_clut.zw += c_UVFudge * vec2(1.0, 0.5); // half a row of the CLUT\n" GTE_PERSPECTIVE_CORRECTION        \
+	"		v_z = (gl_Position.z - 40.0) * 0.005;\n"                                                                          \
 	"	}\n"
 
 internal int NativeRenderer_Shader_CheckShaderStatus(GLuint shader)
@@ -2362,17 +2369,27 @@ u16 *NativeRenderer_LockTextureBank(void)
 	return s_vram.bankPixels;
 }
 
+u16 *NativeRenderer_LockGuestTextures(void)
+{
+	s_vram.guestDirty = true;
+	return &s_vram.bankPixels[VRAM_WIDTH * VRAM_HEIGHT * NATIVE_TEXTURE_GUEST_PART];
+}
+
 internal void NativeRenderer_UploadTextureBank(void)
 {
-	if (!s_vram.bankDirty)
+	if (!s_vram.bankDirty && !s_vram.guestDirty)
 	{
 		return;
 	}
 
+	const s32 first = s_vram.bankDirty ? 0 : NATIVE_TEXTURE_GUEST_PART;
+	const s32 end = s_vram.guestDirty ? NATIVE_TEXTURE_GUEST_PART + 1 : NATIVE_TEXTURE_BANK_PARTS;
 	s_vram.bankDirty = false;
+	s_vram.guestDirty = false;
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_2D, s_vram.texture);
-	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, VRAM_HEIGHT, VRAM_WIDTH, VRAM_HEIGHT * NATIVE_TEXTURE_BANK_PARTS, VRAM_FORMAT, GL_UNSIGNED_BYTE, s_vram.bankPixels);
+	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, VRAM_HEIGHT * (1 + first), VRAM_WIDTH, VRAM_HEIGHT * (end - first), VRAM_FORMAT, GL_UNSIGNED_BYTE,
+	                &s_vram.bankPixels[VRAM_WIDTH * VRAM_HEIGHT * first]);
 	s_lastBoundTexture = (TextureID)-1;
 }
 

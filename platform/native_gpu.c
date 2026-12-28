@@ -16,6 +16,7 @@
 #include "platform/native_renderer.h"
 #include "platform/native_rt.h"
 #include "platform/native_subpixel.h"
+#include "platform/native_guest.h"
 
 #include <assert.h>
 #include <stdbool.h>
@@ -2267,9 +2268,37 @@ internal void NativeGpu_TintPrimitive(P_TAG *polyTag, const float *scale)
 	}
 }
 
+// The textures of a guest level lie in a part of the texture bank (see native_guest.h).
+internal void NativeGpu_GuestTexture(P_TAG *polyTag)
+{
+	u16 *tpage;
+	switch (polyTag->code & 0xFC)
+	{
+	case 0x24:
+		tpage = (u16 *)&((POLY_FT3 *)polyTag)->tpage;
+		break;
+	case 0x2C:
+		tpage = (u16 *)&((POLY_FT4 *)polyTag)->tpage;
+		break;
+	case 0x34:
+		tpage = (u16 *)&((POLY_GT3 *)polyTag)->tpage;
+		break;
+	case 0x3C:
+		tpage = (u16 *)&((POLY_GT4 *)polyTag)->tpage;
+		break;
+	default:
+		return;
+	}
+	*tpage = (u16)((*tpage & ~NATIVE_TPAGE_BANK_MASK) | NATIVE_TPAGE_BANK(NATIVE_TEXTURE_GUEST_PART));
+}
+
 int ParsePrimitive(P_TAG *polyTag)
 {
 	const int startVertex = s_gpu.vertexIndex;
+	if (NativeGuest_Drew(polyTag))
+	{
+		NativeGpu_GuestTexture(polyTag);
+	}
 	int primLength;
 	if (!NativeRt_IsCollecting())
 	{

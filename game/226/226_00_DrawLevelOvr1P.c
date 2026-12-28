@@ -445,8 +445,9 @@ static int DrawLevelOvr1P_IsNativeLevelSpan(u32 ptr, u32 size)
 		return 0;
 	}
 
-	// Slop Cup tracks live outside the game's own memory.
-	if (SlopCup_OwnsSpan(ptr, size))
+	// Slop Cup tracks live outside the game's own memory, and so does the track
+	// behind the settings screen.
+	if (SlopCup_OwnsSpan(ptr, size) || NativeGuest_Owns((const void *)ptr, size))
 	{
 		return 1;
 	}

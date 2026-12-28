@@ -342,7 +342,7 @@ global_variable struct NativeRtGlState s_rtGl = {.gbufferWrite = -1, .overlayWri
 	                          "		int py = ((tpage >> 4) & 1) * 256 + t.y + bank;\n"                                                                          \
 	                          "		int depth = (tpage >> 7) & 3;\n"                                                                                            \
 	                          "		int cx = (clut & 63) * 16;\n"                                                                                               \
-	                          "		int cy = ((clut >> 6) & 511) + min(bank, 512);\n"                                                                           \
+	                          "		int cy = ((clut >> 6) & 511) + ((bank < 3072) ? min(bank, 512) : bank); // a guest level has its own\n"                     \
 	                          "		if (depth == 0) { int w = vramWord(px + t.x / 4, py); return vramWord(cx + ((w >> ((t.x & 3) * 4)) & 15), cy) != 0; }\n"    \
 	                          "		if (depth == 1) { int w = vramWord(px + t.x / 2, py); return vramWord(cx + ((w >> ((t.x & 1) * 8)) & 255), cy) != 0; }\n"   \
 	                          "		return vramWord(px + t.x, py) != 0;\n"                                                                                      \
@@ -2083,7 +2083,7 @@ internal u16 NativeRtGl_VramWord(int x, int y)
 {
 	if (y >= VRAM_HEIGHT)
 	{
-		return s_vram.bankPixels[SDL_min(y - VRAM_HEIGHT, VRAM_HEIGHT * NATIVE_TEXTURE_BANK_PARTS - 1) * VRAM_WIDTH + (x & (VRAM_WIDTH - 1))];
+		return s_vram.bankPixels[SDL_min(y - VRAM_HEIGHT, VRAM_HEIGHT * (NATIVE_TEXTURE_BANK_PARTS + 1) - 1) * VRAM_WIDTH + (x & (VRAM_WIDTH - 1))];
 	}
 	return s_vram.cpuPixels[(y & (VRAM_HEIGHT - 1)) * VRAM_WIDTH + (x & (VRAM_WIDTH - 1))];
 }
@@ -2120,7 +2120,7 @@ internal b32 NativeRtGl_TexWindow(u32 tpageClut, const u8 *uv, int corners, stru
 	if (bank != 0)
 	{
 		w->py += VRAM_HEIGHT * bank;
-		w->cy += VRAM_HEIGHT;
+		w->cy += (bank == NATIVE_TEXTURE_GUEST_PART + 1) ? VRAM_HEIGHT * bank : VRAM_HEIGHT;
 	}
 	return true;
 }

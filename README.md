@@ -192,16 +192,19 @@ track and the number of players. The log notes where each player's camera was, w
 
 ## SETTINGS in the main menu
 
-A panel over a live picture: a kart lapping Derek's Gullet, drawn the way a race draws it. A change shows, and costs
-frame rate, there at once.
+A panel over a live picture: a kart lapping a track, drawn the way a race draws it. A change shows, and costs frame
+rate, there at once. It starts on Derek's Gullet; the TRACKS page can put any other track there, the original ones too.
 
 | Page (**L1/R1**) | What is on it |
 |---|---|
 | GRAPHICS | Ray tracing (off, or how finely), night, light bounces, sharpness, 16:9 or 4:3, fullscreen, frame times on the screen, kart models and track detail in split screen |
 | SOUND | Volume of effects, music and voices |
-| TRACKS | How each track is lit, by day and by night. Pick any track on the top row; the scene behind the panel takes on its light. These are the settings of [LIGHTING](#ray-traced-lighting-and-the-lighting-editor) in the pause menu, where you see them on the track itself |
+| TRACKS | How each track is lit, by day and by night. Pick any track on the top row, and the scene behind the panel becomes that track in its own light. These are the settings of [LIGHTING](#ray-traced-lighting-and-the-lighting-editor) in the pause menu, where you see them on the track itself |
 
-**L2/R2** goes to another place of the scene, **Square** stops and starts the kart, **Triangle** saves and goes back.
+**L2/R2** goes to another place of the track, **Square** stops and starts the kart, **Triangle** saves and goes back.
+The original tracks are read from the disc image as you pick them and come without crates, animals and machines. In
+battle arenas and hubs the kart stands and the camera walks around it. If a track can't be read, Derek's Gullet stands
+in for it and the log says why.
 The first two pages belong to this PC and go to `graphics-settings.txt` in the game's base folder. The volumes in it win
 over the memory card's. The third page goes to `track-lighting.txt`, which is meant to be shared.
 

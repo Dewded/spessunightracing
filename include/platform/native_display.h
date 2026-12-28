@@ -32,12 +32,14 @@ void NativeDisplay_ClampDrawArea(s16 *x, s16 *w, s32 pageX, s32 pageW);
 
 // Native-only texture page bits 12 to 14, which the PS1 GPU ignores for polygons:
 // not zero means the page is in the native texture bank instead of PS1 VRAM, in the
-// first, second... 512 rows of it. Its CLUT is always in the first. See
-// NativeRenderer_LockTextureBank.
+// first, second... 512 rows of it. Its CLUT is always in the first, except in the part
+// after the last, a guest level's, which has its own. See NativeRenderer_LockTextureBank
+// and native_guest.h.
 #define NATIVE_TPAGE_BANK_SHIFT       12
 #define NATIVE_TPAGE_BANK_MASK        0x7000
 #define NATIVE_TPAGE_BANK(part)     (((part) + 1) << NATIVE_TPAGE_BANK_SHIFT)
 #define NATIVE_TEXTURE_BANK_PARTS     5
+#define NATIVE_TEXTURE_GUEST_PART     NATIVE_TEXTURE_BANK_PARTS
 // Which one a texture page is in, from 1; 0 for PS1 VRAM.
 #define NATIVE_TPAGE_BANK_OF(tpage)   (NATIVE_TPAGE_IS_TINTED(tpage) ? 0 : (((int)(tpage) & NATIVE_TPAGE_BANK_MASK) >> NATIVE_TPAGE_BANK_SHIFT))
 

@@ -76,18 +76,46 @@ int Platform_GetMempackBackingSize(void)
 	return (int)sizeof(s_mempackMemory);
 }
 
-// Which words of the game's memory the loader turned into pointers. On the PS1 a
-// pointer (0x80xxxxxx) can be told from data by its sign, here it can't.
-#define NATIVE_POINTER_SLOT_WORDS (CTR_NATIVE_MEMPACK_BUFFER_SIZE / sizeof(u32))
+// A guest level's memory (see native_guest.h). A level of the disc had to fit the
+// PS1's own along with everything else.
+#define NATIVE_GUEST_BUFFER_SIZE 0x180000u
+
+global_variable u32 s_guestMemory[NATIVE_GUEST_BUFFER_SIZE / sizeof(u32)];
+
+void *NativeGuest_Memory(u32 *size)
+{
+	*size = sizeof(s_guestMemory);
+	return s_guestMemory;
+}
+
+b32 NativeGuest_Owns(const void *start, u32 size)
+{
+	const u32 offset = (u32)start - (u32)&s_guestMemory[0];
+	return (size <= sizeof(s_guestMemory)) && (offset <= sizeof(s_guestMemory) - size);
+}
+
+// Which words of the game's memory, and then of the guest's, the loader turned into
+// pointers. On the PS1 a pointer (0x80xxxxxx) can be told from data by its sign, here
+// it can't.
+#define NATIVE_POINTER_SLOT_WORDS ((CTR_NATIVE_MEMPACK_BUFFER_SIZE + NATIVE_GUEST_BUFFER_SIZE) / sizeof(u32))
 
 global_variable u32 s_pointerSlotBits[NATIVE_POINTER_SLOT_WORDS / 32];
 
 internal b32 Platform_PointerSlotIndex(const void *slot, u32 *index)
 {
-	const u32 offset = (u32)slot - (u32)&s_mempackMemory[0];
+	u32 offset = (u32)slot - (u32)&s_mempackMemory[0];
 
+	if (offset >= sizeof(s_mempackMemory))
+	{
+		offset = (u32)slot - (u32)&s_guestMemory[0];
+		if (offset >= sizeof(s_guestMemory))
+		{
+			return false;
+		}
+		offset += sizeof(s_mempackMemory);
+	}
 	*index = offset / sizeof(u32);
-	return offset < sizeof(s_mempackMemory);
+	return true;
 }
 
 // A file was loaded over whatever was here before.

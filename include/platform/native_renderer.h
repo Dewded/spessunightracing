@@ -36,6 +36,8 @@ void NativeRenderer_UpdateVRAM(void);
 // for art the game's own VRAM has no room for. Uploaded with the next VRAM
 // update; primitives use it with NATIVE_TPAGE_BANK.
 u16 *NativeRenderer_LockTextureBank(void);
+// One more part, for a guest level (native_guest.h). It has its own CLUTs.
+u16 *NativeRenderer_LockGuestTextures(void);
 int NativeRenderer_GetVRAMStateSize(void);
 int NativeRenderer_CaptureVRAMState(void *dst, int dstSize);
 int NativeRenderer_RestoreVRAMState(const void *src, int srcSize);

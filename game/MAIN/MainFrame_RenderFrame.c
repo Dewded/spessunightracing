@@ -35,6 +35,7 @@ volatile int gCtrDebugSkipLevelGeometry = 0;
 #include <string.h>
 #include <platform/native_rt.h>
 #include <platform/native_subpixel.h>
+#include <platform/native_guest.h>
 
 // Boost pads: trigger quads whose terrain byte says turbo (bit 0) or super
 // turbo (bit 1), as the collision code reads them.
@@ -194,7 +195,7 @@ static void MainFrame_RtAddFace(const struct mesh_info *mesh, const struct QuadB
 		hi[k & 1] = (uv[k] > hi[k & 1]) ? uv[k] : hi[k & 1];
 	}
 	memcpy(face->uv, uv, sizeof(face->uv));
-	face->texture = ((u32)tl->tpage & 0x1ffu) | ((u32)tl->clut << 16);
+	face->texture = ((u32)tl->tpage & 0x1ffu) | NativeGuest_TextureBits(tl) | ((u32)tl->clut << 16);
 	// Turned or mirrored it is still the same picture.
 	const u32 window = (u32)lo[0] | ((u32)lo[1] << 8) | ((u32)hi[0] << 16) | ((u32)hi[1] << 24);
 	face->picture = ((face->texture * 2654435761u) ^ (window * 2246822519u)) | 1u;
@@ -302,9 +303,10 @@ static void MainFrame_RtUploadLevel(struct GameTracker *gGT)
 					{
 						const struct TextureLayout *tl = faceTex[f];
 						const u8 corners[8] = {tl->u0, tl->v0, tl->u1, tl->v1, tl->u2, tl->v2, tl->u3, tl->v3};
+						const u32 tpage = (u32)tl->tpage | NativeGuest_TextureBits(tl);
 						s_holeKeys[slot] = tl;
-						s_holeValues[slot] = (u8)NativeRt_TextureHasHoles((u32)tl->tpage | ((u32)tl->clut << 16), corners, 4);
-						NativeRt_TextureAverage((u32)tl->tpage | ((u32)tl->clut << 16), corners, 4, s_avgValues[slot]);
+						s_holeValues[slot] = (u8)NativeRt_TextureHasHoles(tpage | ((u32)tl->clut << 16), corners, 4);
+						NativeRt_TextureAverage(tpage | ((u32)tl->clut << 16), corners, 4, s_avgValues[slot]);
 					}
 					faceHoles[f] = s_holeValues[slot];
 					faceAvg[f] = s_avgValues[slot];
@@ -334,7 +336,7 @@ static void MainFrame_RtUploadLevel(struct GameTracker *gGT)
 						uvs[count * 6 + k * 2 + 1] = corners[s_hiTriCorner[t][k]][1];
 					}
 					// Bit 15 marks the record as used; the tpage itself is 9 bits and the native texture bank.
-					textures[count] = ((u32)tl->tpage & (0x1ffu | NATIVE_TPAGE_BANK_MASK)) | 0x8000u | ((u32)tl->clut << 16);
+					textures[count] = (((u32)tl->tpage | NativeGuest_TextureBits(tl)) & (0x1ffu | NATIVE_TPAGE_BANK_MASK)) | 0x8000u | ((u32)tl->clut << 16);
 				}
 				int valid = 1;
 				u32 vertexColor[3] = {0, 0, 0};
@@ -372,8 +374,8 @@ static void MainFrame_RtUploadLevel(struct GameTracker *gGT)
 	s_rtLevel.groundLight = (groundCount > 0) ? s_rtLevel.groundLight / (float)groundCount : 1.0f;
 	s_rtLevel.night = MainFrame_RtNightSky(level, &sky);
 	s_rtLevel.version++;
-	Platform_LogWarn("[Special Nights] RT: level %d: sky %.2f, stars %d, ground %.2f%s\n", (int)gGT->levelID, (f64)sky, (int)level->stars.numStars,
-	                 (f64)s_rtLevel.groundLight, s_rtLevel.night ? ", night" : "");
+	Platform_LogWarn("[Special Nights] RT: level %d: sky %.2f, stars %d, ground %.2f%s\n", (int)SlopCup_LevelID(gGT->levelID), (f64)sky,
+	                 (int)level->stars.numStars, (f64)s_rtLevel.groundLight, s_rtLevel.night ? ", night" : "");
 
 	NativeRt_SetFaces(faces, faceCount);
 	NativeRt_SetStaticGeometry(key, verts, uvs, textures, colors, count);
@@ -551,6 +553,7 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 	{
 		NativeSubpixel_Off();
 	}
+	NativeGuest_NewFrame(gGT->backBuffer->primMem.start, gGT->backBuffer->primMem.end);
 #endif
 
 	MAINFRAME_PERF_BEGIN(NATIVE_PERF_BUCKET_MAINFRAME_SETUP);
@@ -669,8 +672,15 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 #endif
 		{
 			MAINFRAME_PERF_BEGIN(NATIVE_PERF_BUCKET_MAINFRAME_LEVEL_GEOMETRY);
+#if defined(CTR_NATIVE)
+			if (NativeGuest_Owns(ptr_mesh_info, sizeof(*ptr_mesh_info)))
+			{
+				NativeGuest_BeginDrawing(gGT->backBuffer->primMem.cursor);
+			}
+#endif
 			RenderAllLevelGeometry(gGT, lev, ptr_mesh_info);
 #if defined(CTR_NATIVE)
+			NativeGuest_EndDrawing(gGT->backBuffer->primMem.cursor);
 			SlopCup_DrawExtras(gGT);
 #endif
 			MAINFRAME_PERF_END(NATIVE_PERF_BUCKET_MAINFRAME_LEVEL_GEOMETRY);

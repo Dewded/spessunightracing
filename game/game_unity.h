@@ -274,6 +274,7 @@
 #include "SpecialNightsNight.c"
 #include "SpecialNightsLighting.c"
 #include "SpecialNightsScreenshot.c"
+#include "SpecialNightsDiscTrack.c"
 #include "SpecialNightsSettings.c"
 #include "SpecialNightsReplayTape.c"
 #include "SpecialNightsReplayStage.c"
