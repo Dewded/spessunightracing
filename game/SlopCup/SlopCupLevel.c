@@ -12,7 +12,7 @@
 #if defined(CTR_NATIVE)
 
 #define SLOP_BLOCKS_PER_LEAF 16
-#define SLOP_MAX_LEAVES      700
+#define SLOP_MAX_LEAVES      900
 #define SLOP_MAX_NODES       (SLOP_MAX_LEAVES * 2)
 #define SLOP_AI_LANES        3
 #define SLOP_AI_STEP         125.0f
@@ -175,9 +175,11 @@ internal void Slop_WriteQuad(s32 to, s32 from)
 internal s32 Slop_BlockGroup(const struct SlopBlock *b)
 {
 	// Hidden things (triggers, floors nobody sees) keep to themselves.
-	const s32 kind =
-	    ((b->flags & SLOP_BLOCK_HIDDEN) != 0) ? 2 : (((b->flags & SLOP_BLOCK_LANDMARK) != 0) ? 3 : (((b->quadFlags & QUADBLOCK_FLAG_GROUND) != 0) ? 0 : 1));
-	return ((s32)b->cluster << 2) | kind;
+	s32 kind = ((b->quadFlags & QUADBLOCK_FLAG_GROUND) != 0) ? 0 : 1;
+	kind = ((b->flags & SLOP_BLOCK_LANDMARK) != 0) ? 3 : kind;
+	kind = ((b->flags & SLOP_BLOCK_SMALL) != 0) ? 4 : kind;
+	kind = ((b->flags & SLOP_BLOCK_HIDDEN) != 0) ? 2 : kind;
+	return ((s32)b->cluster << 3) | kind;
 }
 
 internal struct SlopV3 Slop_BlockMiddle(const struct SlopBlock *b)
@@ -392,6 +394,30 @@ internal b32 Slop_LeafAlone(const struct BSP *leaf)
 	return (SlopCup_Track()->block[s_slopLevel.order[leaf->data.leaf.ptrQuadBlockArray - s_slopLevel.quads]].flags & SLOP_BLOCK_LANDMARK) != 0;
 }
 
+#define SLOP_SMALL_REACH 6400.0f
+
+// Something small that lies further off than anybody looks.
+internal b32 Slop_LeafLost(const struct SlopV3 *eye, const struct BSP *leaf)
+{
+	const struct SlopTrack *t = SlopCup_Track();
+	const struct QuadBlock *quad = leaf->data.leaf.ptrQuadBlockArray;
+	if ((t->block[s_slopLevel.order[quad - s_slopLevel.quads]].flags & SLOP_BLOCK_SMALL) == 0)
+	{
+		return false;
+	}
+	for (s32 q = 0; q < leaf->data.leaf.numQuads; q++)
+	{
+		for (s32 e = 0; e < SLOP_EYES; e++)
+		{
+			if (Slop_Length(Slop_Sub(t->pos[quad[q].index[6]], eye[e])) < SLOP_SMALL_REACH)
+			{
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
 internal void Slop_VisibilityJob(void *context, s32 c)
 {
 	struct SlopV3 eye[SLOP_EYES];
@@ -403,6 +429,10 @@ internal void Slop_VisibilityJob(void *context, s32 c)
 	{
 		const struct BSP *node = &s_slopLevel.bsp[n];
 		if (((node->flag & BSP_NODE_FLAG_LEAF) == 0) || (node->data.leaf.ptrQuadBlockArray->ptr_texture_low == NULL))
+		{
+			continue;
+		}
+		if (Slop_LeafLost(eye, node))
 		{
 			continue;
 		}
@@ -428,7 +458,8 @@ internal void Slop_VisibilityJob(void *context, s32 c)
 		b32 seen = false;
 		if ((node->flag & BSP_NODE_FLAG_LEAF) != 0)
 		{
-			seen = (node->data.leaf.ptrQuadBlockArray->ptr_texture_low != NULL) && !Slop_LeafAlone(node) && (near[Slop_LeafHome(node) + 1] != 0);
+			seen = (node->data.leaf.ptrQuadBlockArray->ptr_texture_low != NULL) && !Slop_LeafAlone(node) && (near[Slop_LeafHome(node) + 1] != 0) &&
+			       !Slop_LeafLost(eye, node);
 		}
 		else
 		{

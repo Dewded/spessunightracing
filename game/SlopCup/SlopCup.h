@@ -122,15 +122,15 @@ enum SlopTexture
 	SLOP_TEX_FACTORY_END = SLOP_TEX_LINE_0 + 8,
 
 	// Kiiltävä muna (SlopCupEggArt.c).
-	SLOP_TEX_GRAVEL_A = SLOP_TEX_FACTORY_END,
-	SLOP_TEX_GRAVEL_B,
+	SLOP_TEX_PATH_A = SLOP_TEX_FACTORY_END,
+	SLOP_TEX_PATH_B,
 	SLOP_TEX_LAWN_A,
 	SLOP_TEX_LAWN_B,
-	SLOP_TEX_HEDGE,
-	SLOP_TEX_COTTAGE,
-	SLOP_TEX_PANES, // the same with a window in it
-	SLOP_TEX_SHINGLE,
-	SLOP_TEX_GRANITE,
+	SLOP_TEX_JUNGLE,
+	SLOP_TEX_BAMBOO,
+	SLOP_TEX_HUT_WINDOW, // the same with somebody at home
+	SLOP_TEX_THATCH,
+	SLOP_TEX_BASALT,
 	SLOP_TEX_TWIGS,
 	SLOP_TEX_ROSEWOOD,
 	SLOP_TEX_SOUNDBOARD,
@@ -139,30 +139,34 @@ enum SlopTexture
 	SLOP_TEX_STRING,
 	SLOP_TEX_STRING_LIVE,
 	SLOP_TEX_FRET,
-	SLOP_TEX_BIRCH,
+	SLOP_TEX_PALM_TRUNK,
 	SLOP_TEX_STICK,
-	SLOP_TEX_WHITEWOOD,
-	SLOP_TEX_DOOR,
+	SLOP_TEX_CANE,
+	SLOP_TEX_HUT_DOOR,
 	SLOP_TEX_EGGPLANT,
 	SLOP_TEX_VIPER,
 	SLOP_TEX_SHELL,
-	SLOP_TEX_CLOTH,
+	SLOP_TEX_WOVEN,
+	SLOP_TEX_SLABS, // carved long before anybody remembers
+	SLOP_TEX_BEACH,
+	SLOP_TEX_IDOL,
+	SLOP_TEX_MASK,
 	SLOP_TEX_FENCE, // cut out from here on
 	SLOP_TEX_INLAY,
-	SLOP_TEX_GLASS,
-	SLOP_TEX_BIRCH_LEAVES,
-	SLOP_TEX_FIR,
+	SLOP_TEX_VINES,
+	SLOP_TEX_FROND,
+	SLOP_TEX_JUNGLE_TREE,
 	SLOP_TEX_BUSH,
 	SLOP_TEX_REED,
 	SLOP_TEX_PUDDLE,
 	SLOP_TEX_SIGN_EGG, // and signs from here on
 	SLOP_TEX_SIGN_WEATHER,
 	SLOP_TEX_SIGN_SNAKES,
-	SLOP_TEX_SIGN_EGGPLANTS,
+	SLOP_TEX_SIGN_NURSERY,
 	SLOP_TEX_SIGN_TOUCH,
-	SLOP_TEX_SIGN_FRESH,
+	SLOP_TEX_SIGN_GIFTS,
 	SLOP_TEX_SIGN_STAIRS,
-	SLOP_TEX_SIGN_SAUNA,
+	SLOP_TEX_SIGN_BITES,
 	SLOP_TEX_WATER_0, // and the next seven
 	SLOP_TEX_EGG_END = SLOP_TEX_WATER_0 + 8,
 
@@ -199,9 +203,9 @@ enum SlopSide
 	SLOP_SIDE_PLANT,  // machines
 	SLOP_SIDE_WORKS,  // the same with a roof
 	SLOP_SIDE_VERGE,  // grass, and open country
-	SLOP_SIDE_HEDGE,
-	SLOP_SIDE_FARM,
-	SLOP_SIDE_GRANITE, // worn round by ice
+	SLOP_SIDE_JUNGLE,
+	SLOP_SIDE_VILLAGE,
+	SLOP_SIDE_BASALT, // black rock, overgrown
 	SLOP_SIDE_NEST,
 	SLOP_SIDE_NECK, // of a guitar
 	SLOP_SIDE_BODY, // and the rest of it
@@ -219,9 +223,9 @@ enum SlopRoad
 	SLOP_ROAD_PLANK,
 	SLOP_ROAD_CAVE,
 	SLOP_ROAD_MEADOW,
-	SLOP_ROAD_DECK,   // steel plates
-	SLOP_ROAD_GRAVEL, // two tracks, and grass between them
-	SLOP_ROAD_GRANITE,
+	SLOP_ROAD_DECK, // steel plates
+	SLOP_ROAD_PATH, // sand, with a row of white stones
+	SLOP_ROAD_TEMPLE,
 	SLOP_ROAD_FRETS,
 	SLOP_ROAD_SOUNDBOARD,
 };
@@ -232,8 +236,8 @@ struct SlopRowLook
 };
 
 // The track while it is built, and what the race needs from it afterwards.
-#define SLOP_MAX_VERTS    56000
-#define SLOP_MAX_BLOCKS   8600
+#define SLOP_MAX_VERTS    62000
+#define SLOP_MAX_BLOCKS   9400
 #define SLOP_MAX_TUFTS    96
 #define SLOP_MAX_ROWS     520
 #define SLOP_MAX_RIBBONS  4
@@ -248,6 +252,7 @@ enum SlopBlockFlag
 	SLOP_BLOCK_NO_SHADOW = 2, // lets baked light and sight lines through
 	SLOP_BLOCK_GLOW = 4,      // drawn at full brightness
 	SLOP_BLOCK_DOUBLE_SIDED = 8,
+	SLOP_BLOCK_SMALL = 16,    // nobody misses it from afar, so it is not drawn there
 	SLOP_BLOCK_LANDMARK = 32, // seen from far away
 	SLOP_BLOCK_FLAT = 64,     // lies on the road, which is sorted behind it
 };
@@ -580,6 +585,7 @@ struct SlopTrack
 	struct SlopPad pad[SLOP_MAX_PADS];
 	s32 padCount;
 	s32 bannerVertex, bannerVertices; // our own banner
+	u8 also;                          // flags for whatever is built next
 };
 
 struct SlopTrack *SlopCup_Track(void);

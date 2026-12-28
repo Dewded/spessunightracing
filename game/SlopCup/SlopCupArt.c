@@ -254,7 +254,7 @@ global_variable const u8 s_slopFont[][5] = {
 internal const u8 *Slop_Glyph(char c)
 {
 	local_persist const u8 ask[5] = {0x02, 0x01, 0x51, 0x09, 0x06}, dash[5] = {0x00, 0x08, 0x08, 0x08, 0x00};
-	// Two more, in their old Finnish places.
+	// Two more letters, in the places of the old seven bit ones.
 	local_persist const u8 dotsA[5] = {0x78, 0x15, 0x14, 0x15, 0x78}, dotsO[5] = {0x38, 0x45, 0x44, 0x45, 0x38};
 	switch (c)
 	{
@@ -1878,7 +1878,7 @@ internal void Slop_PaintJob(void *context, s32 index)
 	{
 		const b32 sign = ((texture >= SLOP_TEX_SIGN_SLOP) && (texture <= SLOP_TEX_SIGN_ARROW)) ||
 		                 ((texture >= SLOP_TEX_SECRET) && (texture <= SLOP_TEX_SIGN_WAY)) ||
-		                 ((texture >= SLOP_TEX_SIGN_EGG) && (texture <= SLOP_TEX_SIGN_SAUNA)) || (texture == SLOP_TEX_DOOR);
+		                 ((texture >= SLOP_TEX_SIGN_EGG) && (texture <= SLOP_TEX_SIGN_BITES)) || (texture == SLOP_TEX_HUT_DOOR);
 		const b32 cutOut = (texture == SLOP_TEX_LEAF) || (texture == SLOP_TEX_EYE) || (texture == SLOP_TEX_FOOTPRINT) || (texture == SLOP_TEX_PEEK) ||
 		                   (texture == SLOP_TEX_BANNER) || (texture == SLOP_TEX_SHADE) || (texture == SLOP_TEX_BLADES) || (texture == SLOP_TEX_SPILL) ||
 		                   ((texture >= SLOP_TEX_FENCE) && (texture < SLOP_TEX_SIGN_EGG));

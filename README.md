@@ -271,21 +271,23 @@ list. Quick test: `--track "Slop Factory"`.
 
 ### The Slop Cup, track 3: Kiiltävä muna
 
-A Finnish village around a giant shiny egg in a nest, after a song by a friend of the group. Made by code like the other
-two, and found next to them in the track list, where the menu's letters turn it into KIILTAVA MUNA. Quick test:
-`--track "Kiiltava muna"` or `--track shinyegg`.
+A jungle island with a giant shiny egg in its nest, after a song by a friend of the group. The eggplants who live there
+worship the egg and have built everything around it. The snakes from the old temple would like to eat it. Made by code
+like the other two, and found next to them in the track list, where the menu's letters turn it into KIILTAVA MUNA. Quick
+test: `--track "Kiiltava muna"` or `--track shinyegg`.
 
 - **The weather changes every lap**, following whoever leads: sun, then rain, then a thunderstorm at sunset. The egg
   mirrors all of it. Take a good look at it on the last lap.
-- **Adders** cross the warm rock from hole to hole while it is dry. In the rain they stay in, puddles spread and frogs
-  hop across the road instead.
-- **Eggplants** jog around the garden, and more of them roll down the nest road when it is wet.
-- **The guitar** is the bridge over the lake. Its strings sound when you drive over them, each with its own note. Once
+- **Eggplants** run laps on the road past the nursery, and carry eggs across it further on. In the rain some come rolling
+  down the road around the nest. One polishes the egg, and one plays to it by the start.
+- **Snakes** cross the warm stones of the temple from hole to hole while it is dry. In the rain they stay in, and puddles
+  spread instead.
+- **The guitar** is the bridge over the bay. Its strings sound when you drive over them, each with its own note. Once
   lightning has struck its head they glow, and whoever rides on one gets faster. The sound hole is a real hole: jump it.
-- **Side roads:** the greenhouse (right, in the garden) is longer, but has crates among the vegetables and nobody jogging in
-  it. The jetty (left, after the first snakes' sign) goes straight across the bay to the sauna, with a gap that
-  needs full speed. Behind it, something in the lake bites the left half, always in the same rhythm, and a boost pad lies
-  on the right half.
+- **Side roads:** the arbour (right, at the nursery) is longer, but has crates under the hanging eggplants and nobody
+  running in it. The old bridge (left, before the first snakes' sign) goes straight across the bay, with a gap that needs
+  full speed. Behind it the big snake bites the left half, always in the same rhythm, and a boost pad lies on the right
+  half.
 - The strings, the rain and the thunder are worked out by the game while you play. There are no samples in the repository.
 
 ### Ray-traced lighting and the LIGHTING editor

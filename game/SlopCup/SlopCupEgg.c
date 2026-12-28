@@ -4,9 +4,12 @@
 
 #include <math.h>
 
-// Slop Cup track 3, "Kiiltava muna": a giant shiny egg in its nest, a lake, and a
-// guitar somebody left lying across it. Sun on the first lap, rain on the next, a
-// thunderstorm on the last. Who lives there is in SlopCupEggCast.c.
+// Slop Cup track 3, "Kiiltava muna": a jungle island and a giant shiny egg in its
+// nest. Nobody knows who laid it. The eggplants who live here have built everything
+// around it: a pilgrims' path, huts, idols with their own faces, and a guitar as
+// long as the bay is wide, to play to it. The snakes from the old temple would like
+// to eat it. Sun on the first lap, rain on the next, a thunderstorm on the last.
+// Who does what is in SlopCupEggCast.c.
 
 #if defined(CTR_NATIVE)
 
@@ -39,8 +42,8 @@
 
 global_variable const struct SlopPlace s_slopEggLap[] = {
     PLACE(-7040, -8470, 800),  PLACE(-6400, -7700, 820),  PLACE(-5050, -6080, 820),                             // start: straight at the egg
-    PLACE(-3450, -4950, 800),  PLACE(-1500, -4700, 780),  PLACE(600, -4900, 780),    PLACE(2700, -4800, 780),   // the garden
-    PLACE(4700, -4200, 780),   PLACE(6200, -2800, 760),   PLACE(7000, -900, 760),                               // the farm
+    PLACE(-3450, -4950, 800),  PLACE(-1500, -4700, 780),  PLACE(600, -4900, 780),    PLACE(2700, -4800, 780),   // the nursery
+    PLACE(4700, -4200, 780),   PLACE(6200, -2800, 760),   PLACE(7000, -900, 760),                               // the village
     PLACE(7300, 1200, 760),    PLACE(8200, 3100, 760),    PLACE(9500, 4800, 760),    PLACE(10300, 6700, 760),   // round the bay
     PLACE(10000, 8700, 760),   PLACE(9250, 10650, 760),   PLACE(9001, 12456, 760),                              //
     PLACE(8571, 13547, 755),   PLACE(7568, 14047, 745),   PLACE(6506, 13782, 720),   PLACE(5858, 12878, 690),   // hairpin
@@ -49,9 +52,9 @@ global_variable const struct SlopPlace s_slopEggLap[] = {
     STRING(8450, 1600),        STRING(9250, 1250),                                                              //
     PLACE(2850, 1500, 800),    PLACE(2560, -450, 760),    PLACE(1490, -2130, 740),   PLACE(-450, -2560, 740),   // round the nest
     PLACE(-2130, -1490, 740),  PLACE(-2650, 500, 740),                                                          //
-    PLACE(-3050, 2500, 740),   PLACE(-4400, 3900, 760),   PLACE(-6300, 3900, 760),   PLACE(-7800, 2600, 760),   // the lake again
-    PLACE(-8500, 600, 760),    PLACE(-8900, -1400, 760),  PLACE(-9600, -3300, 760),  PLACE(-10300, -5200, 760), // rocks
-    PLACE(-10700, -7200, 760), PLACE(-10788, -8530, 770), PLACE(-10225, -9660, 775),                            // the woods
+    PLACE(-3050, 2500, 740),   PLACE(-4400, 3900, 760),   PLACE(-6300, 3900, 760),   PLACE(-7800, 2600, 760),   // the bay again
+    PLACE(-8500, 600, 760),    PLACE(-8900, -1400, 760),  PLACE(-9600, -3300, 760),  PLACE(-10300, -5200, 760), // the temple
+    PLACE(-10700, -7200, 760), PLACE(-10788, -8530, 770), PLACE(-10225, -9660, 775),                            // the jungle
     PLACE(-8999, -10059, 780), PLACE(-7879, -9476, 790),
 };
 
@@ -78,36 +81,36 @@ global_variable const struct SlopHeight s_slopEggHeights[] = {
 #define LOOK(t, left, right, road, blend, face) {t, SLOP_SIDE_##left, SLOP_SIDE_##right, SLOP_ROAD_##road, blend, SLOP_TEX_##face}
 
 global_variable const struct SlopLook s_slopEggLooks[] = {
-    LOOK(1.00f, VERGE, VERGE, GRAVEL, 0.0f, PLANK),
-    LOOK(3.10f, VERGE, HEDGE, GRAVEL, 0.25f, PLANK),
-    LOOK(3.95f, HEDGE, HEDGE, GRAVEL, 0.25f, PLANK),
-    LOOK(6.85f, FARM, FARM, GRAVEL, 0.0f, COTTAGE),
-    LOOK(9.05f, VERGE, HEDGE, GRAVEL, 0.0f, COTTAGE),
-    LOOK(10.30f, VERGE, GRANITE, GRAVEL, 0.30f, PLANK),
-    LOOK(11.20f, VERGE, GRANITE, GRANITE, 0.0f, GRANITE),
-    LOOK(12.55f, VERGE, GRANITE, GRAVEL, 0.0f, GRANITE),
-    LOOK(16.10f, VERGE, VERGE, GRAVEL, 0.30f, PLANK),
+    LOOK(1.00f, VERGE, VERGE, PATH, 0.0f, PLANK),
+    LOOK(3.10f, VERGE, JUNGLE, PATH, 0.25f, PLANK),
+    LOOK(3.95f, JUNGLE, JUNGLE, PATH, 0.25f, PLANK),
+    LOOK(6.85f, VILLAGE, VILLAGE, PATH, 0.0f, BAMBOO),
+    LOOK(9.05f, VERGE, JUNGLE, PATH, 0.0f, BAMBOO),
+    LOOK(10.30f, VERGE, BASALT, PATH, 0.30f, PLANK),
+    LOOK(11.20f, VERGE, BASALT, TEMPLE, 0.0f, BASALT),
+    LOOK(12.55f, VERGE, BASALT, PATH, 0.0f, BASALT),
+    LOOK(16.10f, VERGE, VERGE, PATH, 0.30f, PLANK),
     LOOK(SLOP_GUITAR_FROM, NECK, NECK, FRETS, 0.0f, MAHOGANY),
     LOOK(SLOP_NECK_END, BODY, BODY, SOUNDBOARD, 0.0f, MAHOGANY),
-    LOOK(SLOP_GUITAR_TO, VERGE, NEST, GRAVEL, 0.0f, MAHOGANY),
-    LOOK(SLOP_NEST_TO, VERGE, VERGE, GRAVEL, 0.30f, PLANK),
-    LOOK(39.40f, GRANITE, VERGE, GRAVEL, 0.30f, PLANK),
-    LOOK(40.00f, GRANITE, GRANITE, GRANITE, 0.30f, GRANITE),
-    LOOK(45.00f, VERGE, GRANITE, GRAVEL, 0.30f, PLANK),
-    LOOK(46.20f, VERGE, VERGE, GRAVEL, 0.30f, PLANK),
+    LOOK(SLOP_GUITAR_TO, VERGE, NEST, PATH, 0.0f, MAHOGANY),
+    LOOK(SLOP_NEST_TO, VERGE, VERGE, PATH, 0.30f, PLANK),
+    LOOK(39.40f, BASALT, VERGE, PATH, 0.30f, PLANK),
+    LOOK(40.00f, BASALT, BASALT, TEMPLE, 0.30f, BASALT),
+    LOOK(45.00f, VERGE, BASALT, PATH, 0.30f, PLANK),
+    LOOK(46.20f, VERGE, VERGE, PATH, 0.30f, PLANK),
 };
 
 #undef LOOK
 
-// The long way round, through somebody's greenhouse.
-global_variable const struct SlopHeight s_slopGreenhouseHeights[] = {{0.25f, -20, 0.00f}, {0.75f, -20, 0.00f}};
+// The long way round, under a roof of creepers.
+global_variable const struct SlopHeight s_slopArbourHeights[] = {{0.25f, -20, 0.00f}, {0.75f, -20, 0.00f}};
 
-// Straight across the bay, on what is left of a jetty. One stretch of planks is
+// Straight across the bay, on what is left of a bridge. One stretch of planks is
 // missing: full speed carries a kart over it, less does not.
 global_variable const struct SlopHeight s_slopJettyHeights[] = {{0.20f, 30, 0.02f}, {7.0f / 18.0f, 200, 0.32f}, {8.0f / 18.0f, 30, -0.02f}, {0.80f, 40, 0.02f}};
 
 global_variable const struct SlopBranchPlan s_slopEggBranches[] = {
-    {4.15f, 6.45f, 1, 3, 16, false, 350, SLOP_SIDE_HEDGE, SLOP_ROAD_GRAVEL, s_slopGreenhouseHeights, len(s_slopGreenhouseHeights), 0.0f, 0.0f, 2.1f, false},
+    {4.15f, 6.45f, 1, 3, 16, false, 350, SLOP_SIDE_JUNGLE, SLOP_ROAD_PATH, s_slopArbourHeights, len(s_slopArbourHeights), 0.0f, 0.0f, 2.1f, false},
     {10.55f, 15.55f, -1, 3, 18, false, 340, SLOP_SIDE_PIER, SLOP_ROAD_PLANK, s_slopJettyHeights, len(s_slopJettyHeights), 7.0f / 18.0f, 8.0f / 18.0f, 0.55f,
      false},
 };
@@ -142,7 +145,7 @@ global_variable const struct SlopItemPlan s_slopEggItems[] = {
     ROW_OF_FOUR(19.30f),
     ROW_OF_FOUR(31.70f),
     ROW_OF_FOUR(38.60f),
-    // Fruit crates among the vegetables, and at the end of the jetty.
+    // Fruit crates under the creepers, and at the end of the bridge.
     {SLOP_ITEM_FRUIT_CRATE, 1, 0.35f, -0.35f, 0},
     {SLOP_ITEM_FRUIT_CRATE, 1, 0.50f, 0.35f, 0},
     {SLOP_ITEM_FRUIT_CRATE, 1, 0.65f, -0.35f, 0},
@@ -178,7 +181,7 @@ internal b32 Slop_EggAirborne(float t)
 	return (t > SLOP_GUITAR_FROM + 0.1f) && (t < SLOP_GUITAR_TO);
 }
 
-// 1 far out on the lake, 0 ashore.
+// 1 far out in the bay, 0 ashore.
 internal float Slop_LakeAt(float x, float z)
 {
 	const float a = hypotf((x + 3600.0f) / 7000.0f, (z - 9700.0f) / 6700.0f), b = hypotf((x - 3600.0f) / 7400.0f, (z - 10000.0f) / 5600.0f);
@@ -253,12 +256,12 @@ internal void Slop_EggLand(void)
 			            pz = SLOP_LAND_Z + SLOP_LAND_STEP * ((float)z + 0.36f * (Slop_Hash(x, z, 843) - 0.5f));
 			struct SlopLand *l = &land[z][x];
 			*l = Slop_LandAt(px, pz);
-			// Sand and mud at the water, dark woods on the hills.
+			// Wet at the water, dark jungle on the hills.
 			const float shore = Slop_Step(120.0f, 10.0f, fabsf(l->height - SLOP_WATER_Y - 10.0f)),
 			            high = Slop_Step(500.0f, 1100.0f, l->height) * Slop_Step(1800.0f, 3200.0f, l->road);
 			const float tone = 0.82f + 0.36f * Slop_Noise(px / 1500.0f + 50.0f, pz / 1500.0f + 50.0f, 64, 64, 845);
 			struct SlopRgb c = Slop_Rgb(tone, tone, tone);
-			c = Slop_Mix(c, Slop_Rgb(1.45f, 1.10f, 0.95f), shore * 0.65f);
+			c = Slop_Mix(c, Slop_Rgb(0.80f, 0.74f, 0.72f), shore * 0.40f);
 			c = Slop_Mix(c, Slop_Rgb(0.40f, 0.52f, 0.52f), high);
 			index[z][x] = (u16)SlopCup_AddVertex(Slop_V3(px, SLOP_MAX(l->height, SLOP_WATER_Y), pz), c);
 		}
@@ -267,11 +270,12 @@ internal void Slop_EggLand(void)
 	{
 		for (s32 x = 0; x + 2 < SLOP_LAND_WIDE; x += 2)
 		{
-			float top = -1e9f, road = -1e9f, near = 1e9f;
+			float top = -1e9f, road = -1e9f, near = 1e9f, low = 1e9f;
 			for (s32 k = 0; k < 9; k++)
 			{
 				const struct SlopLand *l = &land[z + k / 3][x + k % 3];
 				top = SLOP_MAX(top, l->height);
+				low = SLOP_MIN(low, l->height);
 				road = SLOP_MAX(road, l->road);
 				near = SLOP_MIN(near, l->road);
 			}
@@ -283,7 +287,10 @@ internal void Slop_EggLand(void)
 			const u16 v[9] = {index[z + 2][x + 2], index[z + 2][x],     index[z][x + 2], index[z][x],    index[z + 2][x + 1],
 			                  index[z + 1][x + 2], index[z + 1][x + 1], index[z + 1][x], index[z][x + 1]};
 			void *tex[4];
-			const enum SlopTexture lawn = (Slop_Hash(x, z, 847) < 0.6f) ? SLOP_TEX_LAWN_A : SLOP_TEX_LAWN_B;
+			// A beach all round the bay.
+			const enum SlopTexture lawn = ((top < SLOP_WATER_Y + 190.0f) && (low < SLOP_WATER_Y + 30.0f))
+			                                  ? SLOP_TEX_BEACH
+			                                  : ((Slop_Hash(x, z, 847) < 0.6f) ? SLOP_TEX_LAWN_A : SLOP_TEX_LAWN_B);
 			for (s32 f = 0; f < 4; f++)
 			{
 				tex[f] = SlopCup_Texture(lawn, 2, 2, f & 1, f >> 1);
@@ -297,7 +304,7 @@ internal void Slop_EggLand(void)
 	}
 }
 
-// ------------------------------------------------------------------ the lake
+// ------------------------------------------------------------------ the bay
 
 // What the roads' verges have under water is cut off there.
 internal void Slop_EggShore(void)
@@ -340,11 +347,11 @@ internal void Slop_EggLake(void)
 			depth[z][x] = SLOP_WATER_Y - land.height;
 			road[z][x] = land.road;
 			home[z][x] = land.segment;
-			// Green and shallow at the edge, blue further out.
+			// Pale and shallow at the edge, blue further out.
 			const float deep = Slop_Step(0.0f, 330.0f, depth[z][x]);
 			const float tone = 0.90f + 0.24f * Slop_Noise((float)x / 3.1f + 10.0f, (float)z / 3.1f + 10.0f, 32, 32, 851);
 			index[z][x] = (u16)SlopCup_AddVertex(Slop_V3(px, SLOP_WATER_Y, pz),
-			                                     Slop_Scale(Slop_Mix(Slop_Rgb(1.10f, 1.16f, 0.94f), Slop_Rgb(0.84f, 0.96f, 1.12f), deep), tone));
+			                                     Slop_Scale(Slop_Mix(Slop_Rgb(1.90f, 1.44f, 0.90f), Slop_Rgb(0.90f, 1.10f, 0.86f), deep), tone));
 		}
 	}
 	for (s32 z = 0; z + 2 < DEEP; z += 2)
@@ -377,7 +384,7 @@ internal void Slop_EggLake(void)
 
 // ------------------------------------------------------------------ fences and trees
 
-// Along the verge: slanted poles between two rows of stakes, and nobody gets past.
+// Along the verge: crossed canes between posts, and nobody gets past.
 // end: how far from the road it stops, so that it leads into what comes there.
 // Next to a side road it keeps to the middle between the two, and where they part
 // there is none: it would stand across the way in.
@@ -421,7 +428,7 @@ internal void Slop_EggFence(float from, float to, float side, float end, b32 see
 	}
 }
 
-// Where the jetty leaves the road: grass fills the corner between its rail and the
+// Where the bridge leaves the road: grass fills the corner between its rail and the
 // verge, so that whoever turns in late rolls over it instead of into a hole.
 internal void Slop_JettyCorner(void)
 {
@@ -448,7 +455,7 @@ internal void Slop_JettyCorner(void)
 				far = at;
 			}
 		}
-		// It runs out into the lake.
+		// It runs out into the bay.
 		const float sinks = Slop_Step(3.0f, (float)(ROWS - 1), (float)i);
 		struct SlopV3 *row = &p[(ROWS - 1 - i) * 3];
 		row[0] = Slop_Sub(far, Slop_V3(0.0f, 4.0f + 130.0f * sinks, 0.0f));
@@ -475,47 +482,91 @@ internal void Slop_Card(struct SlopV3 foot, float turn, float wide, float high, 
 // What a tree keeps the sun from: nobody sees it.
 internal void Slop_TreeShade(struct SlopV3 c, float radius, s32 segment)
 {
-	struct SlopMaterial shade = Slop_Material(SLOP_TEX_HEDGE, 1, 1, 1.0f);
+	struct SlopMaterial shade = Slop_Material(SLOP_TEX_JUNGLE, 1, 1, 1.0f);
 	shade.flags = SLOP_BLOCK_HIDDEN;
 	Slop_Board(Slop_Add(c, Slop_V3(radius, 0.0f, radius)), Slop_Add(c, Slop_V3(-radius, 0.0f, radius)), Slop_Add(c, Slop_V3(radius, 0.0f, -radius)),
 	           Slop_Add(c, Slop_V3(-radius, 0.0f, -radius)), &shade, segment);
 }
 
-internal void Slop_Birch(struct SlopV3 foot, float size, s32 seed, s32 segment)
+// A palm: a trunk that leans to the light, and a crown of fronds that hang.
+internal void Slop_Palm(struct SlopV3 foot, float size, s32 seed, s32 segment)
 {
-	struct SlopMaterial bark = Slop_Material(SLOP_TEX_BIRCH, 2, 2, 1.05f), leaves = Slop_Material(SLOP_TEX_BIRCH_LEAVES, 2, 2, 1.0f);
+	struct SlopMaterial bark = Slop_Material(SLOP_TEX_PALM_TRUNK, 6, 1, 1.05f), leaf = Slop_Material(SLOP_TEX_FROND, 2, 2, 1.0f);
 	bark.flags = SLOP_BLOCK_NO_SHADOW;
-	leaves.flags = SLOP_BLOCK_NO_SHADOW | SLOP_BLOCK_DOUBLE_SIDED;
-	const float turn = Slop_Hash(seed, 1, 861) * 3.14f, lean = (Slop_Hash(seed, 2, 861) - 0.5f) * 220.0f * size, tall = 950.0f * size;
-	const float tone = 0.88f + 0.30f * Slop_Hash(seed, 3, 861);
-	leaves.tint = Slop_Rgb(tone * (0.95f + 0.25f * Slop_Hash(seed, 4, 861)), tone, tone * 0.9f);
+	leaf.flags = SLOP_BLOCK_NO_SHADOW | SLOP_BLOCK_DOUBLE_SIDED;
+	const float way = Slop_Hash(seed, 1, 861) * 6.2832f, lean = (120.0f + 260.0f * Slop_Hash(seed, 2, 861)) * size,
+	            tall = (820.0f + 260.0f * Slop_Hash(seed, 5, 861)) * size;
+	const float tone = 0.94f + 0.30f * Slop_Hash(seed, 3, 861);
+	const struct SlopV3 off = {cosf(way) * lean, 0.0f, sinf(way) * lean};
 	struct SlopV3 line[3];
 	float radius[3];
-	Slop_Bend(Slop_Sub(foot, Slop_V3(0.0f, 60.0f, 0.0f)), Slop_Add(foot, Slop_V3(0.0f, tall * 0.5f, 0.0f)), Slop_Add(foot, Slop_V3(lean, tall, lean * 0.4f)),
-	          34.0f * size, 25.0f * size, 12.0f * size, 3, line, radius);
+	Slop_Bend(Slop_Sub(foot, Slop_V3(0.0f, 60.0f, 0.0f)), Slop_Add(foot, Slop_V3(off.x * 0.8f, tall * 0.5f, off.z * 0.8f)),
+	          Slop_Add(foot, Slop_V3(off.x, tall, off.z)), 46.0f * size, 28.0f * size, 24.0f * size, 3, line, radius);
 	Slop_Tube(line, radius, 3, 1.0f, &bark, segment);
-	for (s32 k = 0; k < 3; k++)
+	const struct SlopV3 top = Slop_Add(line[2], Slop_V3(0.0f, 6.0f * size, 0.0f));
+	const s32 fronds = 6;
+	for (s32 k = 0; k < fronds; k++)
 	{
-		const struct SlopV3 low = Slop_Add(line[1], Slop_V3(lean * 0.3f, -130.0f * size, lean * 0.1f));
-		Slop_Card(low, turn + (float)k * 1.0472f, 700.0f * size, 900.0f * size, 0.0f, &leaves, segment);
+		// Out, up a little, and down again under its own weight.
+		const float a = way + ((float)k + 0.5f * Slop_Hash(seed, 20 + k, 861)) / (float)fronds * 6.2832f,
+		            reach = (440.0f + 90.0f * Slop_Hash(seed, 40 + k, 861)) * size;
+		const float rise = (110.0f + 90.0f * Slop_Hash(seed, 60 + k, 861)) * size, half = 142.0f * size, shade = tone * (0.90f + 0.18f * (float)(k & 1));
+		const struct SlopV3 out = {cosf(a), 0.0f, sinf(a)}, side = {out.z, 0.0f, -out.x};
+		struct SlopV3 p[9];
+		for (s32 y = 0; y < 3; y++)
+		{
+			const float t = (float)y * 0.5f;
+			const struct SlopV3 rib =
+			    Slop_Add(top, Slop_Add(Slop_Mul(out, reach * (t - 0.12f * t * t)), Slop_V3(0.0f, rise * 4.0f * t * (1.0f - t) - 210.0f * size * t * t, 0.0f)));
+			for (s32 x = 0; x < 3; x++)
+			{
+				// Both halves hang from the rib.
+				p[y * 3 + x] = Slop_Add(rib, Slop_Add(Slop_Mul(side, half * (float)(x - 1)), Slop_V3(0.0f, (x == 1) ? 0.0f : -64.0f * size, 0.0f)));
+			}
+		}
+		leaf.tint = Slop_Rgb(shade * 1.08f, shade * 1.10f, shade * 0.86f);
+		Slop_Sheet(p, 3, 3, &leaf, segment);
 	}
-	Slop_TreeShade(line[2], 250.0f * size, segment);
+	Slop_TreeShade(top, 300.0f * size, segment);
 }
 
-internal void Slop_Fir(struct SlopV3 foot, float size, s32 seed, s32 segment, b32 far)
+// Taller, with a crown like a cloud, and creepers.
+internal void Slop_JungleTree(struct SlopV3 foot, float size, s32 seed, s32 segment)
 {
-	struct SlopMaterial needles = Slop_Material(SLOP_TEX_FIR, 2, 2, 1.0f);
-	needles.flags = SLOP_BLOCK_NO_SHADOW | SLOP_BLOCK_DOUBLE_SIDED | (far ? SLOP_BLOCK_LANDMARK : 0);
-	const float turn = Slop_Hash(seed, 1, 863) * 3.14f, tone = 0.80f + 0.36f * Slop_Hash(seed, 3, 863);
-	needles.tint = Slop_Rgb(tone, tone * 1.02f, tone);
-	const s32 cards = far ? 1 : 3;
-	for (s32 k = 0; k < cards; k++)
+	struct SlopMaterial tree = Slop_Material(SLOP_TEX_JUNGLE_TREE, 2, 2, 1.0f);
+	tree.flags = SLOP_BLOCK_NO_SHADOW | SLOP_BLOCK_DOUBLE_SIDED;
+	const float turn = Slop_Hash(seed, 1, 863) * 3.14f, tone = 0.92f + 0.36f * Slop_Hash(seed, 3, 863);
+	tree.tint = Slop_Rgb(tone * (0.94f + 0.2f * Slop_Hash(seed, 4, 863)), tone, tone * 0.92f);
+	for (s32 k = 0; k < 2; k++)
 	{
-		Slop_Card(Slop_Sub(foot, Slop_V3(0.0f, 50.0f, 0.0f)), turn + (float)k * 1.0472f, 640.0f * size, 1500.0f * size, 0.0f, &needles, segment);
+		Slop_Card(Slop_Sub(foot, Slop_V3(0.0f, 40.0f, 0.0f)), turn + (float)k * 1.5708f, 1150.0f * size, 1500.0f * size, 0.0f, &tree, segment);
 	}
-	if (!far)
+	Slop_TreeShade(Slop_Add(foot, Slop_V3(0.0f, 1000.0f * size, 0.0f)), 330.0f * size, segment);
+}
+
+// Fronds straight out of the ground.
+internal void Slop_Fern(struct SlopV3 foot, float size, s32 seed, s32 segment)
+{
+	struct SlopMaterial leaf = Slop_Material(SLOP_TEX_FROND, 2, 2, 1.0f);
+	leaf.flags = SLOP_BLOCK_NO_SHADOW | SLOP_BLOCK_DOUBLE_SIDED;
+	const float turn = Slop_Hash(seed, 1, 865) * 6.28f, tone = 0.86f + 0.34f * Slop_Hash(seed, 2, 865);
+	leaf.tint = Slop_Rgb(tone * 0.96f, tone, tone * 0.86f);
+	for (s32 k = 0; k < 3; k++)
 	{
-		Slop_TreeShade(Slop_Add(foot, Slop_V3(0.0f, 500.0f * size, 0.0f)), 210.0f * size, segment);
+		const float a = turn + (float)k * 2.0944f + 0.5f * Slop_Hash(seed, 5 + k, 865), reach = (210.0f + 60.0f * Slop_Hash(seed, 9 + k, 865)) * size,
+		            half = 78.0f * size;
+		const struct SlopV3 out = {cosf(a), 0.0f, sinf(a)}, side = {out.z, 0.0f, -out.x};
+		struct SlopV3 p[9];
+		for (s32 y = 0; y < 3; y++)
+		{
+			local_persist const float at[3][2] = {{0.04f, -0.10f}, {0.52f, 0.92f}, {1.00f, 0.62f}};
+			const struct SlopV3 rib = Slop_Add(foot, Slop_Add(Slop_Mul(out, reach * at[y][0]), Slop_V3(0.0f, 210.0f * size * at[y][1], 0.0f)));
+			for (s32 x = 0; x < 3; x++)
+			{
+				p[y * 3 + x] = Slop_Add(rib, Slop_Add(Slop_Mul(side, half * (float)(x - 1)), Slop_V3(0.0f, (x == 1) ? 0.0f : -34.0f * size, 0.0f)));
+			}
+		}
+		Slop_Sheet(p, 3, 3, &leaf, segment);
 	}
 }
 
@@ -542,12 +593,14 @@ internal struct SlopV3 Slop_EggGround(float node, float side, float out, s32 *se
 
 internal void Slop_EggWoods(void)
 {
-	// Each stretch: from, to, side, how far out, how far apart, and whether it is birches.
+	// Each stretch: from, to, side, how far out, how far apart, and how many of ten
+	// are palms.
 	local_persist const float stretch[][6] = {
-	    {0.05f, 1.45f, 1.0f, 520.0f, 0.24f, 1.0f},    {0.05f, 0.75f, -1.0f, 620.0f, 0.24f, 1.0f},   {9.20f, 10.30f, 1.0f, 640.0f, 0.30f, 1.0f},
-	    {10.60f, 16.00f, 1.0f, 1150.0f, 0.30f, 0.0f}, {16.10f, 19.90f, 1.0f, 480.0f, 0.24f, 0.0f},  {31.00f, 35.60f, -1.0f, 560.0f, 0.42f, 1.0f},
-	    {36.30f, 37.90f, -1.0f, 560.0f, 0.36f, 1.0f}, {39.60f, 45.00f, 1.0f, 1150.0f, 0.33f, 0.0f}, {40.20f, 44.80f, -1.0f, 1150.0f, 0.46f, 0.0f},
-	    {45.40f, 49.90f, 1.0f, 460.0f, 0.22f, 0.0f},  {45.60f, 49.80f, -1.0f, 520.0f, 0.42f, 1.0f}, {46.00f, 49.50f, 1.0f, 900.0f, 0.30f, 0.0f},
+	    {0.05f, 1.45f, 1.0f, 480.0f, 0.24f, 8.0f},     {0.05f, 0.75f, -1.0f, 560.0f, 0.24f, 8.0f},   {9.20f, 10.30f, 1.0f, 640.0f, 0.30f, 6.0f},
+	    {9.30f, 11.00f, -1.0f, 330.0f, 0.42f, 10.0f},  {10.60f, 16.00f, 1.0f, 1150.0f, 0.30f, 3.0f}, {16.10f, 19.90f, 1.0f, 440.0f, 0.24f, 5.0f},
+	    {31.00f, 35.60f, -1.0f, 500.0f, 0.36f, 7.0f},  {36.30f, 37.90f, -1.0f, 500.0f, 0.34f, 7.0f}, {39.60f, 45.00f, 1.0f, 1150.0f, 0.33f, 2.0f},
+	    {40.20f, 44.80f, -1.0f, 1150.0f, 0.44f, 2.0f}, {45.40f, 49.90f, 1.0f, 420.0f, 0.24f, 5.0f},  {45.60f, 49.80f, -1.0f, 760.0f, 0.36f, 6.0f},
+	    {46.00f, 49.50f, 1.0f, 900.0f, 0.30f, 2.0f},
 	};
 	s32 seed = 0, segment;
 	for (s32 i = 0; i < (s32)len(stretch); i++)
@@ -560,22 +613,40 @@ internal void Slop_EggWoods(void)
 			const struct SlopV3 foot = Slop_EggGround(at, w[2], out, &segment);
 			// The view of the egg from the start stays open.
 			const float sight = fabsf(foot.x * 0.769f + foot.z * 0.639f), before = foot.x * 0.639f - foot.z * 0.769f;
-			if (((before > 1500.0f) && (sight < 1500.0f - 0.06f * before) && (at > 3.0f)) || (foot.y < SLOP_WATER_Y + 30.0f) ||
-			    (Slop_LandAt(foot.x, foot.z).road < 280.0f))
+			if (((before > 1500.0f) && (sight < 1500.0f - 0.06f * before) && (at > 3.0f)) || (foot.y < SLOP_WATER_Y + 20.0f) ||
+			    (Slop_LandAt(foot.x, foot.z).road < 230.0f))
 			{
 				continue;
 			}
-			if ((w[5] > 0.0f) != (Slop_Hash(seed, 4, 867) < 0.16f))
+			if (Slop_Hash(seed, 4, 867) * 10.0f < w[5])
 			{
-				Slop_Birch(foot, size, seed, segment);
+				Slop_Palm(foot, size, seed, segment);
 			}
 			else
 			{
-				Slop_Fir(foot, size, seed, segment, false);
+				Slop_JungleTree(foot, size, seed, segment);
 			}
 		}
 	}
-	// And the woods on the hills all round.
+	SlopCup_Track()->also = SLOP_BLOCK_SMALL;
+	// Ferns closer to the road: where from, where to, side, and how far apart.
+	local_persist const float fern[][4] = {{0.10f, 1.10f, -1.0f, 0.17f},   {0.20f, 1.50f, 1.0f, 0.21f},    {9.40f, 11.80f, -1.0f, 0.24f},
+	                                       {16.20f, 19.90f, 1.0f, 0.22f},  {16.30f, 19.90f, -1.0f, 0.31f}, {30.60f, 35.90f, -1.0f, 0.24f},
+	                                       {36.20f, 39.40f, -1.0f, 0.22f}, {36.40f, 39.80f, 1.0f, 0.30f},  {45.30f, 50.60f, 1.0f, 0.22f},
+	                                       {45.40f, 46.20f, -1.0f, 0.20f}, {49.20f, 50.80f, -1.0f, 0.20f}};
+	for (s32 i = 0; i < (s32)len(fern); i++)
+	{
+		for (float t = fern[i][0]; t < fern[i][1]; t += fern[i][3] * (0.6f + 0.8f * Slop_Hash(seed, 1, 873)), seed++)
+		{
+			const struct SlopV3 foot = Slop_EggGround(t, fern[i][2], 230.0f + 190.0f * Slop_Hash(seed, 2, 873), &segment);
+			if ((foot.y > SLOP_WATER_Y + 10.0f) && (Slop_LandAt(foot.x, foot.z).road > 170.0f))
+			{
+				Slop_Fern(foot, 0.75f + 0.7f * Slop_Hash(seed, 3, 873), seed, segment);
+			}
+		}
+	}
+	SlopCup_Track()->also = 0;
+	// And the jungle on the hills all round.
 	for (s32 i = 0; i < 150; i++)
 	{
 		const float a = ((float)i + 0.7f * Slop_Hash(i, 1, 869)) / 150.0f * 6.2832f;
@@ -586,9 +657,9 @@ internal void Slop_EggWoods(void)
 		if ((land.road > 1300.0f) && (foot.y > SLOP_WATER_Y + 60.0f))
 		{
 			// These face the middle.
-			struct SlopMaterial wood = Slop_Material(SLOP_TEX_FIR, 1, 2, 0.62f + 0.2f * Slop_Hash(i, 3, 869));
+			struct SlopMaterial wood = Slop_Material(SLOP_TEX_JUNGLE_TREE, 1, 2, 0.78f + 0.24f * Slop_Hash(i, 3, 869));
 			wood.flags = SLOP_BLOCK_NO_SHADOW | SLOP_BLOCK_DOUBLE_SIDED | SLOP_BLOCK_LANDMARK;
-			Slop_Card(Slop_Sub(foot, Slop_V3(0.0f, 80.0f, 0.0f)), a + 1.5708f, 1500.0f, 1500.0f + 500.0f * Slop_Hash(i, 4, 869), 0.0f, &wood, land.segment);
+			Slop_Card(Slop_Sub(foot, Slop_V3(0.0f, 240.0f, 0.0f)), a + 1.5708f, 1900.0f, 1500.0f + 500.0f * Slop_Hash(i, 4, 869), 0.0f, &wood, land.segment);
 		}
 	}
 }
@@ -815,8 +886,8 @@ internal void Slop_EggGuitar(void)
 		Slop_Box(Slop_At(&s, (float)k * 760.0f, 6.0f, 0.0f), right, s_slopUp, way, 220.0f, 66.0f, 150.0f, &dark, s.segment, false);
 	}
 
-	// ---- what it rests on: rocks in the lake under the neck
-	struct SlopMaterial rock = Slop_Material(SLOP_TEX_GRANITE, 4, 2, 0.95f);
+	// ---- what it rests on: rocks in the bay under the neck
+	struct SlopMaterial rock = Slop_Material(SLOP_TEX_BASALT, 4, 2, 0.95f);
 	for (s32 i = 0; i < 3; i++)
 	{
 		s = SlopCup_SpotAt(21.6f + 1.25f * (float)i, 0.0f);
@@ -834,58 +905,83 @@ internal void Slop_EggGuitar(void)
 	}
 }
 
-// ------------------------------------------------------------------ houses
+// ------------------------------------------------------------------ huts
 
-// Red with white corners. The door is in front, facing the way it is turned.
-internal void Slop_Cottage(struct SlopV3 foot, float turn, float wide, float deep, float high, s32 segment)
+// Walls or roofs all round, so many sides to a hut, one of them square to the front.
+// ring: how wide and how high, from the top down.
+#define SLOP_HUT_SIDES 8
+
+internal void Slop_Around(struct SlopV3 foot, float turn, const float (*ring)[2], s32 rings, const struct SlopMaterial *m, s32 segment)
 {
-	const struct SlopV3 f = {sinf(turn), 0.0f, cosf(turn)}, r = {-f.z, 0.0f, f.x}; // right, looking along f
-	const struct SlopMaterial red = Slop_Material(SLOP_TEX_COTTAGE, 4, 2, 1.0f), window = Slop_Material(SLOP_TEX_PANES, 2, 2, 1.0f),
-	                          white = Slop_Material(SLOP_TEX_WHITEWOOD, 2, 2, 1.0f), stone = Slop_Material(SLOP_TEX_GRANITE, 4, 4, 0.8f),
-	                          brick = Slop_Material(SLOP_TEX_BRICK_A, 4, 4, 0.95f);
-	struct SlopMaterial roof = Slop_Material(SLOP_TEX_SHINGLE, 2, 2, 1.0f), door = Slop_Material(SLOP_TEX_DOOR, 2, 2, 1.0f);
-	roof.flags = SLOP_BLOCK_DOUBLE_SIDED;
-	door.sort = -4;
-	Slop_Box(Slop_Add(foot, Slop_V3(0.0f, -10.0f, 0.0f)), r, s_slopUp, f, wide + 14.0f, 50.0f, deep + 14.0f, &stone, segment, false);
-	const struct SlopV3 up = {0.0f, 40.0f, 0.0f}, top = {0.0f, 40.0f + high, 0.0f}, ridge = {0.0f, 40.0f + high + wide * 0.62f, 0.0f};
-	for (s32 k = 0; k < 4; k++)
+	struct SlopV3 p[5 * (SLOP_HUT_SIDES + 1)];
+	for (s32 r = 0; r < rings; r++)
 	{
-		// Seen from outside: gable, side, gable, side.
-		const struct SlopV3 out = (k & 1) ? Slop_Mul(r, (k == 1) ? 1.0f : -1.0f) : Slop_Mul(f, (k == 0) ? -1.0f : 1.0f), along = {out.z, 0.0f, -out.x};
-		const float reach = (k & 1) ? wide : deep, half = (k & 1) ? deep : wide;
-		const struct SlopV3 mid = Slop_Add(foot, Slop_Mul(out, reach)), a = Slop_Sub(mid, Slop_Mul(along, half)), b = Slop_Add(mid, Slop_Mul(along, half));
-		if ((k & 1) && (deep > wide * 1.2f))
+		for (s32 k = 0; k <= SLOP_HUT_SIDES; k++)
 		{
-			Slop_Board(Slop_Add(a, top), Slop_Add(mid, top), Slop_Add(a, up), Slop_Add(mid, up), &window, segment);
-			Slop_Board(Slop_Add(mid, top), Slop_Add(b, top), Slop_Add(mid, up), Slop_Add(b, up), &window, segment);
+			const float a = turn + ((float)k + 0.5f) / SLOP_HUT_SIDES * 6.2831853f;
+			p[r * (SLOP_HUT_SIDES + 1) + k] = Slop_Add(foot, Slop_V3(sinf(a) * ring[r][0], ring[r][1], cosf(a) * ring[r][0]));
 		}
-		else
-		{
-			Slop_Board(Slop_Add(a, top), Slop_Add(b, top), Slop_Add(a, up), Slop_Add(b, up), (k == 0) ? &red : &window, segment);
-		}
-		if ((k & 1) == 0)
-		{
-			const struct SlopV3 peak = Slop_Add(mid, ridge);
-			Slop_Board(Slop_Sub(peak, Slop_Mul(along, 6.0f)), Slop_Add(peak, Slop_Mul(along, 6.0f)), Slop_Add(a, top), Slop_Add(b, top), &red, segment);
-		}
-		Slop_Box(Slop_Add(a, Slop_V3(0.0f, 40.0f + high * 0.5f, 0.0f)), r, s_slopUp, f, 13.0f, high * 0.5f, 13.0f, &white, segment, false);
 	}
-	// The roof hangs over a little, all round.
-	const struct SlopV3 end = Slop_Mul(f, deep + 46.0f), eave = Slop_Mul(r, wide + 52.0f), peak = Slop_Add(foot, Slop_Add(ridge, Slop_V3(0.0f, 16.0f, 0.0f)));
-	const struct SlopV3 low = Slop_Add(foot, Slop_V3(0.0f, 40.0f + high - 34.0f, 0.0f));
-	Slop_Board(Slop_Sub(peak, end), Slop_Add(peak, end), Slop_Add(Slop_Sub(low, end), eave), Slop_Add(Slop_Add(low, end), eave), &roof, segment);
-	Slop_Board(Slop_Add(peak, end), Slop_Sub(peak, end), Slop_Sub(Slop_Add(low, end), eave), Slop_Sub(Slop_Sub(low, end), eave), &roof, segment);
-	Slop_Box(Slop_Add(peak, Slop_Add(Slop_Mul(f, deep * 0.35f), Slop_V3(0.0f, 30.0f, 0.0f))), r, s_slopUp, f, 34.0f, 80.0f, 34.0f, &brick, segment, false);
-	const struct SlopV3 sill = Slop_Sub(foot, Slop_Mul(f, deep + 4.0f)), side = Slop_Mul(r, 62.0f), lintel = {0.0f, 40.0f + 215.0f, 0.0f};
-	Slop_Board(Slop_Add(Slop_Sub(sill, side), lintel), Slop_Add(Slop_Add(sill, side), lintel), Slop_Add(Slop_Sub(sill, side), up),
-	           Slop_Add(Slop_Add(sill, side), up), &door, segment);
+	Slop_Sheet(p, SLOP_HUT_SIDES + 1, rings, m, segment);
 }
 
-// The far half of the farm's roofs, and the walls under them.
-internal void Slop_FarmBack(float from, float to, float side)
+// Round, on short stilts, under a hat of straw with an egg on top. The door is where
+// it is turned to.
+internal void Slop_Hut(struct SlopV3 foot, float turn, float wide, float high, float stilts, s32 segment)
+{
+	const struct SlopV3 f = {sinf(turn), 0.0f, cosf(turn)}, r = {-f.z, 0.0f, f.x}; // right, looking along f
+	const struct SlopMaterial wall = Slop_Material(SLOP_TEX_BAMBOO, 2, 2, 1.0f), post = Slop_Material(SLOP_TEX_CANE, 2, 2, 0.8f),
+	                          floor = Slop_Material(SLOP_TEX_PLANK, 4, 4, 0.9f), step = Slop_Material(SLOP_TEX_PLANK, 2, 2, 1.0f);
+	struct SlopMaterial roof = Slop_Material(SLOP_TEX_THATCH, 2, 2, 1.05f), door = Slop_Material(SLOP_TEX_HUT_DOOR, 2, 2, 1.0f),
+	                    window = Slop_Material(SLOP_TEX_HUT_WINDOW, 2, 2, 1.0f), shell = Slop_Material(SLOP_TEX_SHELL, 4, 4, 1.05f);
+	roof.flags = SLOP_BLOCK_DOUBLE_SIDED;
+	door.sort = window.sort = -4;
+	const float base = stilts, flat = wide * 0.9239f; // from the middle to the middle of a side
+	for (s32 k = 0; k < 4; k++)
+	{
+		const float a = turn + 0.7854f + 1.5708f * (float)k;
+		Slop_Box(Slop_Add(foot, Slop_V3(sinf(a) * wide * 0.80f, base * 0.5f - 60.0f, cosf(a) * wide * 0.80f)), r, s_slopUp, f, 15.0f, base * 0.5f + 60.0f,
+		         15.0f, &post, segment, false);
+	}
+	const float deck[3][2] = {{wide * 1.16f, base + 12.0f}, {wide * 1.18f, base - 2.0f}, {wide * 1.10f, base - 16.0f}},
+	            boards[3][2] = {{wide * 0.6f, base + 12.0f}, {wide * 0.9f, base + 12.0f}, {wide * 1.16f, base + 12.0f}},
+	            side[3][2] = {{wide * 0.96f, base + high}, {wide, base + high * 0.5f}, {wide, base}};
+	Slop_Around(foot, turn, deck, 3, &floor, segment);
+	Slop_Around(foot, turn, boards, 3, &floor, segment);
+	Slop_Around(foot, turn, side, 3, &wall, segment);
+	const float hat[5][2] = {{8.0f, base + high + wide * 1.30f},
+	                         {wide * 0.36f, base + high + wide * 0.78f},
+	                         {wide * 0.80f, base + high + wide * 0.34f},
+	                         {wide * 1.24f, base + high + wide * 0.02f},
+	                         {wide * 1.40f, base + high - wide * 0.24f}};
+	Slop_Around(foot, turn, hat, 5, &roof, segment);
+	const float egg[5][2] = {{1.0f, 96.0f}, {22.0f, 80.0f}, {33.0f, 46.0f}, {26.0f, 16.0f}, {8.0f, -6.0f}};
+	Slop_Lathe(Slop_Add(foot, Slop_V3(0.0f, base + high + wide * 1.24f, 0.0f)), egg, 5, 6, false, &shell, segment);
+	// Door in front, windows to both sides, and steps up to it.
+	for (s32 k = -1; k <= 1; k++)
+	{
+		const float a = turn + 1.5708f * (float)k, half = (k == 0) ? 62.0f : wide * 0.36f, low = base + ((k == 0) ? 12.0f : high * 0.22f),
+		            top = base + ((k == 0) ? SLOP_MIN(high - 20.0f, 236.0f) : high * 0.22f + wide * 0.72f);
+		const struct SlopV3 out = {sinf(a), 0.0f, cosf(a)}, along = {out.z, 0.0f, -out.x}, mid = Slop_Add(foot, Slop_Mul(out, flat + 7.0f));
+		// Seen from outside, along points to the right.
+		Slop_Board(Slop_Add(Slop_Sub(mid, Slop_Mul(along, half)), Slop_V3(0.0f, top, 0.0f)),
+		           Slop_Add(Slop_Add(mid, Slop_Mul(along, half)), Slop_V3(0.0f, top, 0.0f)),
+		           Slop_Add(Slop_Sub(mid, Slop_Mul(along, half)), Slop_V3(0.0f, low, 0.0f)),
+		           Slop_Add(Slop_Add(mid, Slop_Mul(along, half)), Slop_V3(0.0f, low, 0.0f)), (k == 0) ? &door : &window, segment);
+	}
+	for (s32 k = 0; (k < 3) && (base > 50.0f) && (base < 150.0f); k++)
+	{
+		const float t = ((float)k + 0.5f) / 3.0f;
+		Slop_Box(Slop_Add(foot, Slop_Add(Slop_Mul(f, wide * 1.12f + 130.0f * (1.0f - t)), Slop_V3(0.0f, base * t - 10.0f, 0.0f))), r, s_slopUp, f, 66.0f, 8.0f,
+		         24.0f, &step, segment, false);
+	}
+}
+
+// The far half of the long houses' roofs, and the walls under them.
+internal void Slop_LongHouseBack(float from, float to, float side)
 {
 	const struct SlopRibbon *r = &SlopCup_Track()->ribbon[0];
-	const struct SlopMaterial red = Slop_Material(SLOP_TEX_COTTAGE, 4, 2, 0.95f), roof = Slop_Material(SLOP_TEX_SHINGLE, 2, 2, 1.0f);
+	const struct SlopMaterial red = Slop_Material(SLOP_TEX_BAMBOO, 4, 2, 0.95f), roof = Slop_Material(SLOP_TEX_THATCH, 2, 2, 1.0f);
 	for (s32 i = 0; i + 2 < r->rows; i += 2)
 	{
 		if ((r->row[i].t < from - SLOP_SAME) || (r->row[i + 2].t > to + SLOP_SAME) || r->row[i + 1].upright)
@@ -911,10 +1007,10 @@ internal void Slop_FarmBack(float from, float to, float side)
 // ------------------------------------------------------------------ everything
 
 internal void Slop_EggVillage(void);
+internal void Slop_Totem(struct SlopV3 foot, float turn, s32 heads, float size, s32 segment);
 
 internal void Slop_EggScenery(void)
 {
-	const struct SlopMaterial pole = Slop_Material(SLOP_TEX_BIRCH, 2, 2, 1.0f);
 	struct SlopSpot s;
 
 	Slop_EggShore();
@@ -925,12 +1021,11 @@ internal void Slop_EggScenery(void)
 	Slop_EggWoods();
 	Slop_EggVillage();
 
-	// ---- start: two birch poles for the banner
+	// ---- start: a totem on each side for the banner
 	s = SlopCup_SpotAt(SLOP_BANNER_NODE, 0.0f);
 	for (s32 side = -1; side <= 1; side += 2)
 	{
-		Slop_Box(Slop_At(&s, (float)side * (s.half + 34.0f), 360.0f, 0.0f), s.right, s_slopUp, Slop_Flatten(s.forward), 24.0f, 460.0f, 24.0f, &pole, s.segment,
-		         true);
+		Slop_Totem(Slop_At(&s, (float)side * (s.half + 210.0f), -30.0f, 0.0f), atan2f(-s.forward.x, -s.forward.z), 3, 1.22f, s.segment);
 	}
 	Slop_StartBanner();
 
@@ -949,13 +1044,13 @@ internal void Slop_EggScenery(void)
 	for (s32 side = -1; side <= 1; side += 2)
 	{
 		Slop_Guard(SLOP_GUITAR_FROM, SLOP_GUITAR_TO, (float)side);
-		Slop_FarmBack(6.85f, 9.05f, (float)side);
+		Slop_LongHouseBack(6.85f, 9.05f, (float)side);
 	}
 
 	// ---- boosts
 	Slop_BoostPads(4.62f, 1);
 	Slop_BoostPads(12.40f, 1);
-	// On the jetty for whoever makes the jump, on the half the serpent leaves alone.
+	// On the bridge for whoever makes the jump, on the half the big snake leaves alone.
 	Slop_BoostPad(SLOP_ON_SIDE_ROAD(2, 0.58f), 0.42f, 1);
 	Slop_BoostPads(20.45f, 1);
 	Slop_BoostPads(29.95f, 1);
@@ -965,7 +1060,7 @@ internal void Slop_EggScenery(void)
 
 // ------------------------------------------------------------------ the light
 
-// A clear day in July.
+// Noon.
 global_variable const struct SlopDaylight s_slopEggSun = {
     .below = {0.28f, 0.33f, 0.22f},
     .horizon = {0.52f, 0.62f, 0.72f},

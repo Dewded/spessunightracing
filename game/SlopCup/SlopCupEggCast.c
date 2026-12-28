@@ -5,17 +5,18 @@
 #include <math.h>
 
 // Slop Cup, track 3: who lives around the shiny egg. As everywhere, each has one
-// simple habit; here most of them also mind the weather:
+// simple habit; here most of them also mind the weather. The eggplants look after
+// the egg, and the snakes are after it:
 //
-//   adders      cross the warm rock, back and forth. Not in the rain.
-//   eggplants   jog round and round in the garden, in rubber boots. When it rains
-//               some of them come rolling down the road around the nest as well.
-//   Wainamo     lives in the bay. Two of its loops are out in the lake, the third
-//               goes over the gap in the jetty. Its head comes down on the left
-//               half of the boards every few seconds.
-//   frogs       sit on their lily pads, and cross the road when it is wet.
-//   the rooster polishes the egg.
-//   grandma     has coffee.
+//   runners     go round and round on the road past the nursery. When it rains some
+//               of them come rolling down the road around the nest as well.
+//   bearers     carry eggs across the road, there and back. In the rain they hurry.
+//   the priest  polishes the egg.
+//   the bard    plays to it, on a drum by the road.
+//   small ones  cross the warm stones of the temple, back and forth. Not in the rain.
+//   the big one lives in the bay. Two of its loops are far out, the third goes over
+//               the gap in the bridge. Its head comes down on the left half of the
+//               boards every few seconds.
 //   and in the egg somebody has been asleep all this time.
 
 #if defined(CTR_NATIVE)
@@ -28,10 +29,10 @@ enum SlopEggRole
 	SLOP_ROLE_SERPENT,
 	SLOP_ROLE_VIPER,
 	SLOP_ROLE_PLANT,
-	SLOP_ROLE_ROOSTER,
-	SLOP_ROLE_GRANDMA,
-	SLOP_ROLE_FROG,
-	SLOP_ROLE_UMBRELLA,
+	SLOP_ROLE_PRIEST,
+	SLOP_ROLE_BARD,
+	SLOP_ROLE_BEARER,
+	SLOP_ROLE_LEAF,
 	SLOP_ROLE_CHICK,
 };
 
@@ -41,18 +42,18 @@ enum SlopEggJob
 	SLOP_EGG_JOB_ROLL, // an eggplant that goes downhill in the rain
 };
 
-#define SLOP_JETTY        2 // which ribbon
-#define SLOP_JETTY_GAP    0.4167f
-#define SLOP_JETTY_BITE   0.72f
+#define SLOP_JETTY       2 // which ribbon
+#define SLOP_JETTY_GAP   0.4167f
+#define SLOP_JETTY_BITE  0.72f
 
-#define SLOP_JOG_FROM     4.98f
-#define SLOP_JOG_TO       6.36f
+#define SLOP_JOG_FROM    4.98f
+#define SLOP_JOG_TO      6.36f
 
-#define SLOP_ROLL_FROM    31.30f
-#define SLOP_ROLL_TO      36.25f
+#define SLOP_ROLL_FROM   31.30f
+#define SLOP_ROLL_TO     36.25f
 
-#define SLOP_GRANDMA_NODE 1.62f
-#define SLOP_ROOSTER_NODE 32.35f
+#define SLOP_BARD_NODE   1.62f
+#define SLOP_PRIEST_NODE 32.35f
 
 global_variable const struct SlopActor s_slopEggCast[] = {
     {.role = SLOP_ROLE_CHICK, .node = 33.0f, .landmark = true},
@@ -70,26 +71,26 @@ global_variable const struct SlopActor s_slopEggCast[] = {
     {.role = SLOP_ROLE_PLANT, .job = SLOP_EGG_JOB_ROLL, .node = 33.5f, .phase = 0.0f},
     {.role = SLOP_ROLE_PLANT, .job = SLOP_EGG_JOB_ROLL, .node = 33.5f, .phase = 0.3333f},
     {.role = SLOP_ROLE_PLANT, .job = SLOP_EGG_JOB_ROLL, .node = 33.5f, .phase = 0.6667f},
-    {.role = SLOP_ROLE_ROOSTER, .node = SLOP_ROOSTER_NODE, .landmark = true},
-    {.role = SLOP_ROLE_GRANDMA, .node = SLOP_GRANDMA_NODE},
-    {.role = SLOP_ROLE_UMBRELLA, .node = SLOP_ROOSTER_NODE, .phase = 0.0f, .landmark = true},
-    {.role = SLOP_ROLE_UMBRELLA, .node = SLOP_GRANDMA_NODE, .phase = 1.0f},
-    {.role = SLOP_ROLE_FROG, .node = 37.25f, .phase = 0.0f},
-    {.role = SLOP_ROLE_FROG, .node = 37.70f, .phase = 0.4f},
-    {.role = SLOP_ROLE_FROG, .node = 38.10f, .phase = 0.75f},
-    {.role = SLOP_ROLE_FROG, .node = 47.90f, .phase = 0.2f},
-    {.role = SLOP_ROLE_FROG, .node = 48.40f, .phase = 0.6f},
+    {.role = SLOP_ROLE_PRIEST, .node = SLOP_PRIEST_NODE, .landmark = true},
+    {.role = SLOP_ROLE_BARD, .node = SLOP_BARD_NODE},
+    {.role = SLOP_ROLE_LEAF, .node = SLOP_PRIEST_NODE, .phase = 0.0f, .landmark = true},
+    {.role = SLOP_ROLE_LEAF, .node = SLOP_BARD_NODE, .phase = 1.0f},
+    {.role = SLOP_ROLE_BEARER, .node = 37.25f, .phase = 0.0f},
+    {.role = SLOP_ROLE_BEARER, .node = 37.70f, .phase = 0.4f},
+    {.role = SLOP_ROLE_BEARER, .node = 38.10f, .phase = 0.75f},
+    {.role = SLOP_ROLE_BEARER, .node = 47.90f, .phase = 0.2f},
+    {.role = SLOP_ROLE_BEARER, .node = 48.40f, .phase = 0.6f},
 };
 
 global_variable const struct SlopSitter s_slopEggSitters[] = {
     {"loop", Slop_ShapeLoop, SLOP_LOOP_FRAMES, false, SLOP_ROLE_LOOP, {0.98f, 1.0f, 0.98f}},
-    {"wainamo", Slop_ShapeSerpent, SLOP_SERPENT_FRAMES, false, SLOP_ROLE_SERPENT, {0.98f, 1.0f, 0.98f}},
-    {"adder", Slop_ShapeViper, SLOP_VIPER_FRAMES, true, SLOP_ROLE_VIPER, {1.0f, 1.0f, 1.0f}},
+    {"bigsnake", Slop_ShapeSerpent, SLOP_SERPENT_FRAMES, false, SLOP_ROLE_SERPENT, {0.98f, 1.0f, 0.98f}},
+    {"snake", Slop_ShapeViper, SLOP_VIPER_FRAMES, true, SLOP_ROLE_VIPER, {1.0f, 1.0f, 1.0f}},
     {"eggplant", Slop_ShapeEggplant, SLOP_PLANT_FRAMES, true, SLOP_ROLE_PLANT, {1.0f, 1.0f, 1.0f}},
-    {"rooster", Slop_ShapeRooster, SLOP_ROOSTER_FRAMES, true, SLOP_ROLE_ROOSTER, {1.0f, 1.0f, 1.0f}},
-    {"grandma", Slop_ShapeGrandma, SLOP_GRANDMA_FRAMES, true, SLOP_ROLE_GRANDMA, {1.0f, 1.0f, 1.0f}},
-    {"frog", Slop_ShapeFrog, SLOP_FROG_FRAMES, true, SLOP_ROLE_FROG, {1.0f, 1.0f, 1.0f}},
-    {"umbrella", Slop_ShapeUmbrella, 1, false, SLOP_ROLE_UMBRELLA, {1.0f, 1.0f, 1.0f}},
+    {"priest", Slop_ShapePriest, SLOP_PRIEST_FRAMES, true, SLOP_ROLE_PRIEST, {1.0f, 1.0f, 1.0f}},
+    {"bard", Slop_ShapeBard, SLOP_BARD_FRAMES, true, SLOP_ROLE_BARD, {1.0f, 1.0f, 1.0f}},
+    {"bearer", Slop_ShapeBearer, SLOP_BEARER_FRAMES, true, SLOP_ROLE_BEARER, {1.0f, 1.0f, 1.0f}},
+    {"leaf", Slop_ShapeLeaf, 1, false, SLOP_ROLE_LEAF, {1.0f, 1.0f, 1.0f}},
     {"chick", Slop_ShapeChick, SLOP_CHICK_FRAMES, false, SLOP_ROLE_CHICK, {1.0f, 1.0f, 1.0f}},
 };
 
@@ -170,7 +171,7 @@ internal void Slop_PlayFlight(struct SlopActor *a, float size, float ms)
 	}
 }
 
-// ------------------------------------------------------------------ adders
+// ------------------------------------------------------------------ small snakes
 
 #define SLOP_VIPER_SIZE  1.35f
 #define SLOP_VIPER_SPEED 0.42f   // units in a millisecond
@@ -215,7 +216,7 @@ internal void Slop_PlayViper(struct SlopActor *a, float ms)
 	a->size = SLOP_VIPER_SIZE;
 	const float cycle = 240.0f * SLOP_VIPER_SIZE / SLOP_VIPER_SPEED, turn = fmodf(a->clock / cycle, 1.0f);
 	a->inst->animFrame = (u16)((s32)(turn * SLOP_VIPER_FRAMES) % SLOP_VIPER_FRAMES);
-	// Flat on the rock, uphill or down.
+	// Flat on the stones, uphill or down.
 	Slop_SetStage(a, 0.0f, asinf(Slop_Clamp(home.forward.y, -0.5f, 0.5f)) * way);
 	a->inst->scale.z = Slop_ToS16(a->size * part * 4096.0f);
 	const struct SlopV3 along = Slop_Mul(home.right, way), aside = Slop_Mul(Slop_Flatten(home.forward), -way);
@@ -239,7 +240,7 @@ internal void Slop_PlayViper(struct SlopActor *a, float ms)
 
 #define SLOP_PLANT_SIZE 1.12f
 
-// Down one side of the garden and up the other.
+// Down one side of the road and up the other.
 internal void Slop_PlayJogger(struct SlopActor *a, float ms)
 {
 	if (a->aloft)
@@ -306,7 +307,7 @@ internal void Slop_PlayRoller(struct SlopActor *a, float ms)
 	const float node = Slop_NodeAlong(Slop_Lerp(from, to, SLOP_MIN(t / 0.95f, 1.0f)));
 	const struct SlopSpot home = SlopCup_SpotAt(node, 0.0f);
 	const float in = 1.0f - Slop_Smooth(t / 0.07f), out = Slop_Clamp((t - 0.95f) / 0.05f, 0.0f, 1.0f);
-	// Out of the nest, from one side to the other, and off into the lake.
+	// Out of the nest, from one side to the other, and off into the bay.
 	const float side = Slop_Lerp(0.62f * cosf(t * 13.0f + a->phase * 5.0f), 1.0f, in * in),
 	            across = (side * (1.0f - out) + out * 1.0f) * home.half + 520.0f * in * in + 900.0f * out;
 	struct SlopV3 low = Slop_Across(node, across);
@@ -387,7 +388,7 @@ internal void Slop_PlayLoop(struct SlopActor *a)
 	const struct SlopRow *row = Slop_JettyRow(SLOP_JETTY_GAP);
 	const struct SlopV3 right = Slop_Flatten(row->right), ahead = Slop_Flatten(row->forward);
 	const float k = a->phase, slow = s_slopStage.clock * 0.0011f - k * 1.1f;
-	// One over the gap, and two on the way out into the lake.
+	// One over the gap, and two on the way out into the bay.
 	a->pos = Slop_Add(row->center, Slop_Add(Slop_Mul(right, -1720.0f * k), Slop_Mul(ahead, -240.0f * k * k)));
 	a->pos.y = SLOP_WATER_Y - 14.0f + 16.0f * sinf(slow) - 150.0f * k;
 	a->yaw = atan2f(-ahead.x, -ahead.z) + 0.14f * k;
@@ -396,71 +397,57 @@ internal void Slop_PlayLoop(struct SlopActor *a)
 	Slop_SetStage(a, 0.0f, 0.03f * sinf(slow * 0.7f));
 }
 
-// ------------------------------------------------------------------ frogs
+// ------------------------------------------------------------------ bearers
 
-#define SLOP_FROG_SIZE 1.25f
-#define SLOP_HOP_EVERY 900.0f
-#define SLOP_HOP_AIR   520.0f
-#define SLOP_FROG_HOPS 9 // from one side to the other
+#define SLOP_BEARER_SIZE 1.05f
+#define SLOP_BEARER_TURN 1100.0f // puts it down for nobody, but stops to turn
 
-// Where they sit while it is dry.
-internal struct SlopV3 Slop_FrogHome(float node, float *yaw)
-{
-	const struct SlopSpot home = SlopCup_SpotAt(node, 0.0f);
-	struct SlopV3 p;
-	s32 segment;
-	*yaw = atan2f(-home.right.x, -home.right.z);
-	if (Slop_ShoreFrom(node, 1.0f, &p, &segment))
-	{
-		return Slop_Add(p, Slop_Add(Slop_Mul(Slop_Flatten(home.right), 210.0f), Slop_V3(0.0f, 10.0f, 0.0f)));
-	}
-	return Slop_EggGround(node, 1.0f, 320.0f, &segment);
-}
-
-internal void Slop_PlayFrog(struct SlopActor *a, float ms)
+// From one side of the road to the other, and back, at a walk.
+internal void Slop_PlayBearer(struct SlopActor *a, float ms)
 {
 	if (a->aloft)
 	{
-		Slop_PlayFlight(a, SLOP_FROG_SIZE, ms);
-		return;
-	}
-	float yaw;
-	const struct SlopV3 pad = Slop_FrogHome(a->node, &yaw);
-	a->size = SLOP_FROG_SIZE;
-	if (!Slop_Wet() && (a->state == 0))
-	{
-		const float at = fmodf(s_slopStage.clock + a->phase * 4100.0f, 4100.0f);
-		a->pos = pad;
-		a->yaw = yaw + 0.5f * (a->phase - 0.5f);
-		a->inst->animFrame = (u16)(((at < 260.0f) || ((at > 420.0f) && (at < 660.0f))) ? 1 : 0);
-		a->clock = -a->phase * SLOP_HOP_EVERY * 5.0f;
-		Slop_SetStage(a, 0.0f, 0.0f);
-		return;
-	}
-	// First onto the road, then over it, back and forth.
-	a->clock += ms;
-	if (a->clock < 0.0f)
-	{
+		Slop_PlayFlight(a, SLOP_BEARER_SIZE, ms);
 		return;
 	}
 	const struct SlopSpot home = SlopCup_SpotAt(a->node, 0.0f);
-	const s32 hop = (s32)(a->clock / SLOP_HOP_EVERY), round = SLOP_FROG_HOPS * 2;
-	const float f = a->clock - (float)hop * SLOP_HOP_EVERY, air = Slop_Clamp(f / SLOP_HOP_AIR, 0.0f, 1.0f), edge = home.half + 100.0f,
-	            step = edge * 2.0f / SLOP_FROG_HOPS;
-	const s32 k = (hop > 0) ? ((hop - 1) % round) : 0;
-	const b32 back = k >= SLOP_FROG_HOPS;
-	const float from = edge - step * (float)(back ? (round - k) : k), to = from + (back ? step : -step);
-	const struct SlopV3 p = (hop == 0) ? pad : Slop_Across(a->node, from), q = (hop == 0) ? Slop_Across(a->node, edge) : Slop_Across(a->node, to);
-	a->state = 1;
-	a->pos = Slop_LerpV3(p, q, air);
-	a->pos.y += ((hop == 0) ? 260.0f : 130.0f) * 4.0f * air * (1.0f - air);
-	const struct SlopV3 way = Slop_Mul(home.right, (back && (hop > 0)) ? 1.0f : -1.0f);
-	a->yaw = Slop_TurnTo(a->yaw, atan2f(way.x, way.z), 0.012f * ms);
-	a->inst->animFrame = (u16)((air >= 1.0f) ? ((f > SLOP_HOP_EVERY - 110.0f) ? 1 : 0) : ((air > 0.78f) ? 3 : 2));
+	const float edge = home.half + 120.0f, length = edge * 2.0f, wet = Slop_Clamp(SlopCup_Rain(), 0.0f, 1.0f), speed = 0.27f + 0.15f * wet;
+	if (s_slopStage.clock <= ms)
+	{
+		// phase: how far over it is at the start, and it goes back from there.
+		a->speed = Slop_V3(a->phase * length, 0.0f, 0.0f);
+		a->clock = 0.0f;
+		a->state = ((s32)(a->phase * 10.0f) & 1) ? 1 : 0;
+	}
+	const float way = (a->state != 0) ? -1.0f : 1.0f;
+	const struct SlopV3 right = Slop_Flatten(home.right);
+	if (a->clock > 0.0f)
+	{
+		// Turning round, with care.
+		a->clock = SLOP_MAX(a->clock - ms, 0.0f);
+	}
+	else
+	{
+		a->speed.x += way * speed * ms;
+		if ((a->speed.x > length) || (a->speed.x < 0.0f))
+		{
+			a->speed.x = Slop_Clamp(a->speed.x, 0.0f, length);
+			a->state ^= 1;
+			a->clock = SLOP_BEARER_TURN;
+		}
+	}
+	const float across = a->speed.x - edge, t = Slop_Smooth(a->clock / SLOP_BEARER_TURN), out = fabsf(across) - home.half;
+	a->pos = Slop_Across(a->node, across);
+	a->pos.y = (out > 0.0f) ? Slop_Lerp(a->pos.y, Slop_BankAt(a->node, across), Slop_Clamp(out / 60.0f, 0.0f, 1.0f)) : a->pos.y;
+	a->yaw = atan2f(way * right.x, way * right.z) + 3.1415927f * t;
+	a->size = SLOP_BEARER_SIZE;
+	// Its feet stay where it puts them: 104 units a round of eight.
+	const float walked = (a->clock > 0.0f) ? (a->clock * 0.12f) : (a->speed.x * ((way > 0.0f) ? 1.0f : -1.0f) + 4000.0f);
+	a->inst->animFrame = (u16)((s32)(walked / (104.0f * SLOP_BEARER_SIZE) * SLOP_BEARER_FRAMES) % SLOP_BEARER_FRAMES);
 	Slop_SetStage(a, 0.0f, 0.0f);
 	for (s32 i = 0; i < 8; i++)
 	{
-		if (Slop_Bump(a, i, Slop_KartTouches(i, a->pos, 52.0f, 70.0f, 80.0f), 1) && !a->aloft)
+		if (Slop_Bump(a, i, Slop_KartTouches(i, a->pos, 74.0f, 80.0f, 200.0f), 1) && !a->aloft)
 		{
 			Slop_SendOff(a, i);
 		}
@@ -474,18 +461,18 @@ internal void Slop_EggDress(struct SlopActor *a)
 	const struct SlopSpot home = SlopCup_SpotAt(a->node, 0.0f);
 	const b32 first = a->phase == 0.0f;
 	s32 segment;
-	if ((a->role == SLOP_ROLE_ROOSTER) || ((a->role == SLOP_ROLE_UMBRELLA) && first))
+	if ((a->role == SLOP_ROLE_PRIEST) || ((a->role == SLOP_ROLE_LEAF) && first))
 	{
 		// On the edge of the nest, one arm away from the egg.
 		const struct SlopV3 out = Slop_Flatten(home.pos), way = {out.z, 0.0f, -out.x};
 		const float far = Slop_EggGirth((1220.0f - SLOP_EGG_FOOT) / SLOP_EGG_HIGH) + 300.0f, face = (Slop_Dot(way, home.forward) > 0.0f) ? -1.0f : 1.0f;
 		a->pos = Slop_Add(Slop_Mul(out, far), Slop_V3(0.0f, 796.0f, 0.0f));
 		a->yaw = atan2f(way.x * face, way.z * face);
-		a->size = 2.3f;
+		a->size = 2.2f;
 	}
-	else if ((a->role == SLOP_ROLE_GRANDMA) || (a->role == SLOP_ROLE_UMBRELLA))
+	else if ((a->role == SLOP_ROLE_BARD) || (a->role == SLOP_ROLE_LEAF))
 	{
-		a->pos = Slop_EggGround(SLOP_GRANDMA_NODE, -1.0f, 330.0f, &segment);
+		a->pos = Slop_EggGround(SLOP_BARD_NODE, -1.0f, 330.0f, &segment);
 		a->yaw = atan2f(-home.forward.x + home.right.x * 0.9f, -home.forward.z + home.right.z * 0.9f);
 		a->size = 1.25f;
 	}
@@ -495,16 +482,8 @@ internal void Slop_EggDress(struct SlopActor *a)
 	}
 }
 
-internal void Slop_PlayGrandma(struct SlopActor *a)
-{
-	const float at = fmodf(s_slopStage.clock + 2500.0f, 8200.0f);
-	const float sip = Slop_Ease(at / 800.0f) * (1.0f - Slop_Ease((at - 1900.0f) / 800.0f));
-	a->inst->animFrame = (u16)(s32)(sip * (SLOP_GRANDMA_FRAMES - 1) + 0.5f);
-	Slop_SetStage(a, 0.10f * sinf(s_slopStage.clock * 0.0024f), 0.0f);
-}
-
-// Up when it rains, down when it does not. The yard goes without.
-internal void Slop_PlayUmbrella(struct SlopActor *a)
+// Up when it rains, down when it does not. Everybody else gets wet.
+internal void Slop_PlayLeaf(struct SlopActor *a)
 {
 	const b32 his = a->phase == 0.0f;
 	const float up = Slop_Step(0.05f, 0.55f, SlopCup_Rain()), size = his ? 2.5f : 1.75f;
@@ -516,7 +495,7 @@ internal void Slop_PlayUmbrella(struct SlopActor *a)
 	struct SlopV3 foot = SlopCup_SpotAt(a->node, 0.0f).pos;
 	for (s32 i = 0; i < s_slopStage.actors; i++)
 	{
-		foot = (s_slopActor[i].role == (his ? SLOP_ROLE_ROOSTER : SLOP_ROLE_GRANDMA)) ? s_slopActor[i].pos : foot;
+		foot = (s_slopActor[i].role == (his ? SLOP_ROLE_PRIEST : SLOP_ROLE_BARD)) ? s_slopActor[i].pos : foot;
 	}
 	const struct SlopV3 ahead = {sinf(a->yaw), 0.0f, cosf(a->yaw)}, left = {ahead.z, 0.0f, -ahead.x};
 	const float sway = sinf(s_slopStage.clock * 0.0019f + a->phase * 2.0f);
@@ -576,18 +555,19 @@ internal void Slop_EggPlay(struct SlopActor *a, float ms)
 	case SLOP_ROLE_LOOP:
 		Slop_PlayLoop(a);
 		break;
-	case SLOP_ROLE_FROG:
-		Slop_PlayFrog(a, ms);
+	case SLOP_ROLE_BEARER:
+		Slop_PlayBearer(a, ms);
 		break;
-	case SLOP_ROLE_ROOSTER:
-		a->inst->animFrame = (u16)((s32)(s_slopStage.clock / 95.0f) % SLOP_ROOSTER_FRAMES);
+	case SLOP_ROLE_PRIEST:
+		a->inst->animFrame = (u16)((s32)(s_slopStage.clock / 95.0f) % SLOP_PRIEST_FRAMES);
 		Slop_SetStage(a, 0.0f, 0.0f);
 		break;
-	case SLOP_ROLE_GRANDMA:
-		Slop_PlayGrandma(a);
+	case SLOP_ROLE_BARD:
+		a->inst->animFrame = (u16)((s32)(s_slopStage.clock / 88.0f) % SLOP_BARD_FRAMES);
+		Slop_SetStage(a, 0.0f, 0.0f);
 		break;
-	case SLOP_ROLE_UMBRELLA:
-		Slop_PlayUmbrella(a);
+	case SLOP_ROLE_LEAF:
+		Slop_PlayLeaf(a);
 		break;
 	case SLOP_ROLE_CHICK:
 		Slop_PlayChick(a, ms);
@@ -599,7 +579,7 @@ internal void Slop_EggPlay(struct SlopActor *a, float ms)
 
 internal float Slop_EggStature(const struct SlopActor *a)
 {
-	return (a->role == SLOP_ROLE_SERPENT) ? 420.0f : ((a->role == SLOP_ROLE_ROOSTER) ? 330.0f : 0.0f);
+	return (a->role == SLOP_ROLE_SERPENT) ? 420.0f : ((a->role == SLOP_ROLE_PRIEST) ? 330.0f : 0.0f);
 }
 
 // ------------------------------------------------------------------ strings and puddles

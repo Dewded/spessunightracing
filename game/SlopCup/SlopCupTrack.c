@@ -114,7 +114,7 @@ struct SlopBlock *SlopCup_AddBlock(const u16 *index, void *const *tex, u16 quadF
 	b->quadFlags = quadFlags;
 	b->terrain = terrain;
 	b->segment = (u8)segment;
-	b->flags = flags;
+	b->flags = flags | t->also;
 	return b;
 }
 
@@ -176,9 +176,9 @@ internal void Slop_SideShape(enum SlopSide side, float half, struct SlopSidePoin
 	    [SLOP_SIDE_PLANT] = {{50, 84, 96, 96, 140, 420}, {26, 64, 380, 700, 770, 800}, {0, 0, 0, 0, 0, 0}},
 	    [SLOP_SIDE_WORKS] = {{50, 84, 96, 84, 0, 0}, {26, 64, 400, 760, 960, 1040}, {0, 0, 0, 0, 0, 0}},
 	    [SLOP_SIDE_VERGE] = {{80, 170, 300, 480, 700, 960}, {8, 24, 2, -110, -260, -420}, {0, 0, 10, 30, 50, 70}},
-	    [SLOP_SIDE_HEDGE] = {{40, 72, 80, 88, 160, 420}, {12, 34, 330, 430, 450, -60}, {0, 0, 14, 22, 24, 40}},
-	    [SLOP_SIDE_FARM] = {{50, 82, 86, 86, 30, 560}, {26, 64, 330, 560, 520, 860}, {0, 0, 0, 0, 0, 0}},
-	    [SLOP_SIDE_GRANITE] = {{90, 230, 430, 640, 900, 1250}, {16, 84, 240, 270, 170, -200}, {6, 24, 46, 60, 60, 60}},
+	    [SLOP_SIDE_JUNGLE] = {{40, 72, 80, 88, 160, 420}, {12, 34, 330, 430, 450, -60}, {0, 0, 14, 22, 24, 40}},
+	    [SLOP_SIDE_VILLAGE] = {{50, 82, 86, 86, 30, 560}, {26, 64, 330, 560, 520, 860}, {0, 0, 0, 0, 0, 0}},
+	    [SLOP_SIDE_BASALT] = {{90, 230, 430, 640, 900, 1250}, {16, 84, 240, 270, 170, -200}, {6, 24, 46, 60, 60, 60}},
 	    [SLOP_SIDE_NEST] = {{60, 150, 250, 360, 520, 760}, {20, 100, 250, 350, 390, 330}, {4, 16, 34, 44, 44, 40}},
 	    [SLOP_SIDE_NECK] = {{12, 34, 38, 14, -150, -400}, {30, 30, -70, -190, -330, -400}, {0, 0, 0, 0, 0, 0}},
 	    [SLOP_SIDE_BODY] = {{14, 46, 50, 42, 24, -160}, {26, 26, -210, -450, -540, -560}, {0, 0, 0, 0, 0, 0}},
@@ -242,8 +242,8 @@ internal float Slop_RoadDish(enum SlopRoad road)
 
 internal float Slop_RoadBumps(enum SlopRoad road)
 {
-	return ((road == SLOP_ROAD_DIRT) || (road == SLOP_ROAD_CAVE) || (road == SLOP_ROAD_MEADOW) || (road == SLOP_ROAD_FLESH) || (road == SLOP_ROAD_GRAVEL) ||
-	        (road == SLOP_ROAD_GRANITE))
+	return ((road == SLOP_ROAD_DIRT) || (road == SLOP_ROAD_CAVE) || (road == SLOP_ROAD_MEADOW) || (road == SLOP_ROAD_FLESH) || (road == SLOP_ROAD_PATH) ||
+	        (road == SLOP_ROAD_TEMPLE))
 	           ? 30.0f
 	           : 0.0f;
 }
@@ -721,7 +721,7 @@ internal void *Slop_Face(enum SlopTexture texture, s32 tu, s32 tv)
 	case SLOP_TEX_PANEL_B:
 	case SLOP_TEX_PANEL_C:
 	case SLOP_TEX_PIPES:
-	case SLOP_TEX_COTTAGE:
+	case SLOP_TEX_BAMBOO:
 	case SLOP_TEX_TWIGS:
 		nv = 2;
 		break;
@@ -743,9 +743,9 @@ internal void *Slop_Face(enum SlopTexture texture, s32 tu, s32 tv)
 	case SLOP_TEX_HAZARD:
 	case SLOP_TEX_CURTAIN:
 	case SLOP_TEX_SECRET:
-	case SLOP_TEX_SHINGLE:
-	case SLOP_TEX_GLASS:
-	case SLOP_TEX_PANES:
+	case SLOP_TEX_THATCH:
+	case SLOP_TEX_VINES:
+	case SLOP_TEX_HUT_WINDOW:
 		nu = nv = 2;
 		break;
 	case SLOP_TEX_MAHOGANY:
@@ -806,7 +806,7 @@ internal u8 Slop_RoadTerrain(enum SlopRoad road)
 	case SLOP_ROAD_DECK:
 		return TERRAIN_ASPHALT;
 	case SLOP_ROAD_CAVE:
-	case SLOP_ROAD_GRANITE:
+	case SLOP_ROAD_TEMPLE:
 		return TERRAIN_STONE;
 	case SLOP_ROAD_PLANK:
 	case SLOP_ROAD_FRETS:
@@ -818,7 +818,7 @@ internal u8 Slop_RoadTerrain(enum SlopRoad road)
 	case SLOP_ROAD_TONGUE:
 	case SLOP_ROAD_FLESH:
 	case SLOP_ROAD_DIRT:
-	case SLOP_ROAD_GRAVEL:
+	case SLOP_ROAD_PATH:
 		break;
 	}
 	return TERRAIN_HARDPACK;
@@ -878,11 +878,11 @@ internal void Slop_RoadSurface(enum SlopRoad road, const struct SlopRow *row, s3
 	case SLOP_ROAD_MEADOW:
 		texture = SLOP_TEX_TALL_GRASS;
 		break;
-	case SLOP_ROAD_GRAVEL:
-		texture = (Slop_Hash(segment >> 1, 0, 811) < 0.5f) ? SLOP_TEX_GRAVEL_A : SLOP_TEX_GRAVEL_B;
+	case SLOP_ROAD_PATH:
+		texture = (Slop_Hash(segment >> 1, 0, 811) < 0.5f) ? SLOP_TEX_PATH_A : SLOP_TEX_PATH_B;
 		break;
-	case SLOP_ROAD_GRANITE:
-		texture = SLOP_TEX_GRANITE;
+	case SLOP_ROAD_TEMPLE:
+		texture = SLOP_TEX_SLABS;
 		break;
 	case SLOP_ROAD_FRETS:
 		texture = SLOP_TEX_ROSEWOOD;
@@ -896,7 +896,7 @@ internal void Slop_RoadSurface(enum SlopRoad road, const struct SlopRow *row, s3
 		texture = SlopCup_Course()->paving(row, strip, texture);
 	}
 	// Half a road wide, and the other half in the mirror.
-	const b32 halves = (road == SLOP_ROAD_GRAVEL) || (road == SLOP_ROAD_SOUNDBOARD);
+	const b32 halves = (road == SLOP_ROAD_PATH) || (road == SLOP_ROAD_SOUNDBOARD);
 
 	for (s32 f = 0; f < 4; f++)
 	{
@@ -1007,14 +1007,14 @@ internal void Slop_SideSurface(enum SlopSide side, s32 band, s32 segment, b32 ri
 			texture = (pick < 0.6f) ? SLOP_TEX_LAWN_A : SLOP_TEX_LAWN_B;
 			tv += band * 2;
 			break;
-		case SLOP_SIDE_HEDGE:
-			texture = ((band == 0) && !low) ? SLOP_TEX_PLANK : SLOP_TEX_HEDGE;
+		case SLOP_SIDE_JUNGLE:
+			texture = ((band == 0) && !low) ? SLOP_TEX_PLANK : SLOP_TEX_JUNGLE;
 			break;
-		case SLOP_SIDE_FARM:
-			texture = (band == 0) ? SLOP_TEX_GRANITE : ((band == 2) ? SLOP_TEX_SHINGLE : (((segment % 3) == 1) ? SLOP_TEX_PANES : SLOP_TEX_COTTAGE));
+		case SLOP_SIDE_VILLAGE:
+			texture = (band == 0) ? SLOP_TEX_BASALT : ((band == 2) ? SLOP_TEX_THATCH : (((segment % 3) == 1) ? SLOP_TEX_HUT_WINDOW : SLOP_TEX_BAMBOO));
 			break;
-		case SLOP_SIDE_GRANITE:
-			texture = SLOP_TEX_GRANITE;
+		case SLOP_SIDE_BASALT:
+			texture = SLOP_TEX_BASALT;
 			tv += band * 2;
 			break;
 		case SLOP_SIDE_NEST:
@@ -1041,7 +1041,7 @@ internal void Slop_SideSurface(enum SlopSide side, s32 band, s32 segment, b32 ri
 	if ((band == 0) && !pit)
 	{
 		const b32 grass = (side == SLOP_SIDE_CANYON) || (side == SLOP_SIDE_BANK) || (side == SLOP_SIDE_VERGE) || (side == SLOP_SIDE_NEST);
-		const b32 stone = (side == SLOP_SIDE_CAVE) || (side == SLOP_SIDE_GRANITE);
+		const b32 stone = (side == SLOP_SIDE_CAVE) || (side == SLOP_SIDE_BASALT);
 		if (grass || stone || (side == SLOP_SIDE_GULLET) || (side == SLOP_SIDE_STOMACH))
 		{
 			*quadFlags = QUADBLOCK_FLAG_GROUND | QUADBLOCK_FLAG_COLLISION_SURFACE | QUADBLOCK_FLAG_NO_CAMERA_RESPAWN_PROBE;
@@ -1378,11 +1378,11 @@ internal u8 Slop_BreakFace(float t)
 	case SLOP_SIDE_WORKS:
 		return SLOP_TEX_PLATE;
 	case SLOP_SIDE_VERGE:
-	case SLOP_SIDE_HEDGE:
+	case SLOP_SIDE_JUNGLE:
 	case SLOP_SIDE_NEST:
 		return SLOP_TEX_PLANK;
-	case SLOP_SIDE_GRANITE:
-		return SLOP_TEX_GRANITE;
+	case SLOP_SIDE_BASALT:
+		return SLOP_TEX_BASALT;
 	case SLOP_SIDE_NECK:
 	case SLOP_SIDE_BODY:
 		return SLOP_TEX_MAHOGANY;

@@ -416,7 +416,8 @@ internal void Slop_BakeJob(void *context, s32 batch)
 			{
 				// Some of it shines more than the rest.
 				const float own = (tint.r > 1.2f) ? tint.r : 1.05f;
-				light = Slop_Rgb(SLOP_MAX(light.r, own), SLOP_MAX(light.g, own), SLOP_MAX(light.b, own));
+				const struct SlopRgb hue = Slop_Scale(tint, own / SLOP_MAX(tint.r, 0.01f));
+				light = Slop_Rgb(SLOP_MAX(light.r, hue.r), SLOP_MAX(light.g, hue.g), SLOP_MAX(light.b, hue.b));
 			}
 			SlopCup_LightOf(k)[i] = light;
 		}
