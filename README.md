@@ -418,6 +418,11 @@ Every Arcade and VS race is recorded while you drive. What you get out of it:
   rocket, blown up, and down the hole), good shots, several overtakes in a row, taking the lead, long flights and close
   finishes between players. Long chains, places lost and deep falls count most, and everybody who played should be in it
   once. **Cross** goes to the next clip, **Start** to the main menu.
+  - A hit gets its whole story if it was fired no more than six seconds before: first the one who takes aim, then the camera
+    rides behind the rocket, bomb or orb all the way to the victim. For a TNT, nitro or beaker it shows who drops it, and
+    then waits behind it for whoever comes along.
+  - Whoever stops a rocket or bomb with a crate, a beaker, a bomb of their own or a shield gets a clip for that: BLOCKED.
+  - The places it costs are counted on the screen while they are lost, each one with a thump.
 - **Watch it yourself.** Press **Select** on the results of a race, or open SPESSU STATS and press **Circle** for the saved
   ones. There, **Cross** plays the whole race and **Circle** only its best bits. While watching:
 

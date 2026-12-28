@@ -1,6 +1,6 @@
 #include <common.h>
 
-// Special Nights replays, part 7: the show (native builds only).
+// Special Nights replays, part 9: the show (native builds only).
 //
 // A show is a list of shots: a stretch of a tape, a camera, moments at which it slows
 // down. There are three of them: the photo finish right after a race, the highlights
@@ -12,7 +12,9 @@
 
 #define SN_SHOW_SHOTS 48
 #define SN_SHOW_CLIPS 8
-#define SN_SHOW_BAR   22 // height of the black bars
+#define SN_SHOW_BAR   22  // height of the black bars
+#define SN_SHOW_COUNT 448 // middle of the number of places lost
+#define SN_SHOW_FOOT  98  // the line it lands on
 
 enum SpecialNightsShowKind
 {
@@ -41,6 +43,9 @@ struct SpecialNightsShot
 	b32 still;
 	b32 fromLeft; // they cross the picture from the left
 	float lens;
+	s16 flight; // what the camera has to do with, +1
+	float side; // of the one who takes aim
+	b32 counts; // the places that somebody loses
 };
 
 global_variable struct
@@ -64,6 +69,10 @@ global_variable struct
 	b32 closing; // the last picture, while the flag comes down over it
 	b32 engine;  // is running
 	RECT text;   // names over karts keep out of there
+	RECT count;  // and there
+	s32 lost;    // places that are counted already
+	s32 lostAt;  // age when the last one was
+	s32 landed;  // age when BLOCKED came down, 0: not yet
 } s_snShow;
 
 internal const char *SpecialNights_TapeName(const struct SpecialNightsTape *t, s32 kart)
@@ -95,6 +104,13 @@ internal s16 SpecialNights_TapeColor(const struct SpecialNightsTape *t, s32 kart
 }
 
 // ------------------------------------------------------------------- the shots
+
+internal void SpecialNights_ForgetTrail(void);
+internal void SpecialNights_FlightEye(const struct SpecialNightsShot *s, float at, float *eye, float *look, float *lens);
+internal float SpecialNights_TrailToGo(const struct SpecialNightsTape *t, float at, s32 flight, s32 who);
+internal b32 SpecialNights_StoryShots(const struct GameTracker *gGT, struct SpecialNightsTape *t, const struct SpecialNightsMoment *m, s32 clip, s32 whom,
+                                      float end);
+internal void SpecialNights_BlockShots(const struct GameTracker *gGT, struct SpecialNightsTape *t, const struct SpecialNightsMoment *m, s32 clip);
 
 internal struct SpecialNightsShot *SpecialNights_NewShot(struct SpecialNightsTape *t, const struct SpecialNightsMoment *m, s32 clip, float from, float to)
 {
@@ -154,8 +170,13 @@ internal void SpecialNights_Slow(struct SpecialNightsShot *s, float at)
 
 internal void SpecialNights_ChainShots(const struct GameTracker *gGT, struct SpecialNightsTape *t, const struct SpecialNightsMoment *m, s32 clip)
 {
-	const float from = (float)m->linkAt[0] - 50.0f;
-	const float end = (float)m->linkAt[m->links - 1] + ((m->link[m->links - 1] == SN_LINK_FALL) ? 62.0f : 48.0f);
+	// How it began: who fired that rocket, and its way there.
+	const b32 story = SpecialNights_StoryShots(gGT, t, m, clip, m->who, (float)m->linkAt[0]);
+	const float from = (float)m->linkAt[0] - (story ? 14.0f : 50.0f);
+	// Until the last place is gone.
+	const s32 last = m->linkAt[m->links - 1];
+	const s32 loss = SpecialNights_LastLoss(t, m->who, m->from - 5, m->from, m->to + (5 * SN_SECOND) / 2);
+	const float end = fmaxf((float)last + ((m->link[m->links - 1] == SN_LINK_FALL) ? 62.0f : 48.0f), fminf((float)loss + 26.0f, (float)last + 85.0f));
 	const s32 fall = (m->link[m->links - 1] == SN_LINK_FALL) ? (m->links - 1) : -1;
 	float cut = end;
 	if (fall > 0)
@@ -206,12 +227,23 @@ internal void SpecialNights_ChainShots(const struct GameTracker *gGT, struct Spe
 		SpecialNights_Slow(s, (float)m->linkAt[i]);
 		SpecialNights_Slow(s2, (float)m->linkAt[i]);
 	}
+	if (s != NULL)
+	{
+		s->counts = true;
+	}
+	if (s2 != NULL)
+	{
+		s2->counts = true;
+	}
 }
 
 internal void SpecialNights_StrikeShots(const struct GameTracker *gGT, struct SpecialNightsTape *t, const struct SpecialNightsMoment *m, s32 clip)
 {
 	const float hit = (float)m->linkAt[0];
-	struct SpecialNightsShot *s = SpecialNights_NewShot(t, m, clip, hit - 58.0f, hit + 14.0f);
+	const s32 loss = SpecialNights_LastLoss(t, m->whom, m->linkAt[0] - 5, m->linkAt[0], m->linkAt[0] + 3 * SN_SECOND);
+	const float end = fmaxf(hit + 52.0f, fminf((float)loss + 26.0f, hit + 85.0f));
+	const b32 story = SpecialNights_StoryShots(gGT, t, m, clip, m->whom, hit);
+	struct SpecialNightsShot *s = story ? NULL : SpecialNights_NewShot(t, m, clip, hit - 58.0f, hit + 14.0f);
 	if (s != NULL)
 	{
 		s->who = m->whom;
@@ -220,11 +252,12 @@ internal void SpecialNights_StrikeShots(const struct GameTracker *gGT, struct Sp
 		SpecialNights_Slow(s, hit);
 	}
 	// And once more, from the side.
-	s = SpecialNights_NewShot(t, m, clip, hit - 16.0f, hit + 52.0f);
+	s = SpecialNights_NewShot(t, m, clip, hit - 16.0f, end);
 	if (s != NULL)
 	{
 		s->who = m->whom;
-		SpecialNights_AimShot(gGT, s, hit - 16.0f, hit + 48.0f, 0.4f, SN_CAMERA_ORBIT);
+		s->counts = true;
+		SpecialNights_AimShot(gGT, s, hit - 16.0f, end - 4.0f, 0.4f, SN_CAMERA_ORBIT);
 		s->speed = 0.8f;
 		s->slowWide = 18.0f;
 		SpecialNights_Slow(s, hit);
@@ -358,6 +391,9 @@ internal void SpecialNights_ShotsOf(const struct GameTracker *gGT, struct Specia
 	case SN_MOMENT_PASSES:
 		SpecialNights_PassShots(gGT, t, m, clip);
 		break;
+	case SN_MOMENT_BLOCK:
+		SpecialNights_BlockShots(gGT, t, m, clip);
+		break;
 	case SN_MOMENT_LEAD:
 		s = SpecialNights_NewShot(t, m, clip, (float)m->from - 60.0f, (float)m->to + 50.0f);
 		if (s != NULL)
@@ -385,10 +421,16 @@ internal void SpecialNights_ShowBegin(s32 kind)
 	memset(&s_snShow, 0, sizeof(s_snShow));
 	s_snShow.kind = kind;
 	s_snShow.a.frame = s_snShow.b.frame = -1;
+	SpecialNights_ForgetTrail();
 }
 
 internal void SpecialNights_ShowShot(s32 number)
 {
+	if ((number == 0) || (number >= s_snShow.shots) || !s_snShow.shot[number - 1].counts || (s_snShow.shot[number].clip != s_snShow.shot[number - 1].clip))
+	{
+		s_snShow.lost = 0;
+		s_snShow.landed = 0;
+	}
 	s_snShow.now = number;
 	s_snShow.at = (number < s_snShow.shots) ? s_snShow.shot[number].from : 0.0f;
 	s_snShow.frames = 0;
@@ -502,6 +544,12 @@ internal void SpecialNights_ShotEye(const struct GameTracker *gGT, const struct 
 	*lens = s->lens;
 	switch (s->camera)
 	{
+	case SN_CAMERA_AIM:
+	case SN_CAMERA_RIDE:
+	case SN_CAMERA_DROP:
+	case SN_CAMERA_TRAP:
+		SpecialNights_FlightEye(s, at, eye, look, lens);
+		break;
 	case SN_CAMERA_FRONT:
 		SpecialNights_AlongPath(t, at, s->who, 560.0f, 90, eye);
 		eye[1] += 140.0f;
@@ -821,7 +869,7 @@ internal void SpecialNights_ShowTags(const struct GameTracker *gGT, const struct
 					k = 0;
 				}
 			}
-			if (!SpecialNights_Overlap(&tag, &taken[0]) && (tag.y > SN_SHOW_BAR))
+			if (!SpecialNights_Overlap(&tag, &taken[0]) && !SpecialNights_Overlap(&tag, &s_snShow.count) && (tag.y > SN_SHOW_BAR))
 			{
 				SpecialNights_ShowText(name, (s32)x, tag.y, FONT_SMALL, JUSTIFY_CENTER | SpecialNights_TapeColor(s->tape, i));
 				taken[count++] = tag;
@@ -856,8 +904,88 @@ internal const char *SpecialNights_Nth(s32 place)
 	return s_places[(place < 0) ? 0 : ((place >= SN_WORLD_KARTS) ? (SN_WORLD_KARTS - 1) : place)];
 }
 
+// While the camera is with what somebody fired or dropped: what goes on. False: nothing of that.
+internal b32 SpecialNights_StoryLine(const struct SpecialNightsShot *s, float at, b32 over, char *out, u32 bytes)
+{
+	const struct SpecialNightsTape *t = s->tape;
+	if (over || (s->flight <= 0))
+	{
+		return false;
+	}
+	const struct SpecialNightsFlight *fl = &t->flight[s->flight - 1];
+	const char *weapon = s_snHitNames[fl->weapon];
+	switch (s->camera)
+	{
+	case SN_CAMERA_AIM:
+	case SN_CAMERA_ORBIT:
+		snprintf(out, bytes, "%s %s", SpecialNights_TapeName(t, fl->owner), (at < (float)fl->from) ? "TAKES AIM" : "FIRES");
+		return true;
+	case SN_CAMERA_DROP:
+		snprintf(out, bytes, "%s %s A %s", SpecialNights_TapeName(t, fl->owner), (at < (float)fl->from) ? "HAS" : "DROPS", weapon);
+		return true;
+	case SN_CAMERA_RIDE:
+		snprintf(out, bytes, "%d M TO %s", (int)(SpecialNights_TrailToGo(t, at, s->flight - 1, s->who) / SN_UNITS_PER_METER),
+		         SpecialNights_TapeName(t, s->who));
+		return true;
+	case SN_CAMERA_TRAP:
+		snprintf(out, bytes, (at < (float)SpecialNights_CaughtAt(t, fl, s->who, s->moment.linkAt[0])) ? "%s COMES ALONG" : "%s WEARS IT NOW",
+		         SpecialNights_TapeName(t, s->who));
+		return true;
+	default:
+		return false;
+	}
+}
+
+// How many places it has cost by now, at the right: every single one lands with a bounce.
+internal void SpecialNights_ShowPlacesLost(struct GameTracker *gGT, const struct SpecialNightsShot *s, float at)
+{
+	const struct SpecialNightsMoment *m = &s->moment;
+	const s32 victim = (m->kind == SN_MOMENT_STRIKE) ? m->whom : m->who;
+	const s32 hit = m->linkAt[0];
+	const s32 lost = (s->counts && (at >= (float)hit)) ? SpecialNights_PlacesLost(s->tape, victim, hit - 5, hit, (s32)at) : 0;
+	char number[8];
+	if (lost > s_snShow.lost)
+	{
+		// Each one a little deeper than the one before.
+		OtherFX_Play_LowLevel(0x67, 0, HowlSfx_Pack(0x80, (u32)(0x8c - 0xc * ((lost < 7) ? lost : 7)), 0xff, 0));
+		s_snShow.lostAt = s_snShow.age;
+		s_snShow.lost = lost;
+	}
+	if (s_snShow.lost <= 0)
+	{
+		return;
+	}
+	const s32 age = s_snShow.age - s_snShow.lostAt;
+	const struct SpecialNightsJuice j = SpecialNights_JuiceAt(age, 1.0f);
+	const s32 look = (s_snShow.lost >= 3) ? RED : ORANGE;
+	RECT place = {SN_SHOW_COUNT - 46, SN_SHOW_BAR, 110, SN_SHOW_FOOT + 14 - SN_SHOW_BAR};
+	snprintf(number, sizeof(number), "%d", (int)s_snShow.lost);
+	// The more, the bigger.
+	SpecialNights_DrawJuicy(gGT, number, SN_SHOW_COUNT, SN_SHOW_FOOT, FONT_BIG, 2.6f + 0.2f * (float)s_snShow.lost, look, &j);
+	// What it is shakes when the number lands on it.
+	const s32 shake = ((age >= SN_JUICE_FALL) && (age < SN_JUICE_FALL + 8)) ? ((((age & 1) != 0) ? 3 : -2) * (SN_JUICE_FALL + 8 - age) / 8) : 0;
+	SpecialNights_ShowText((s_snShow.lost == 1) ? "PLACE LOST" : "PLACES LOST", SN_SHOW_COUNT, SN_SHOW_FOOT + 4 + shake, FONT_SMALL, JUSTIFY_CENTER | WHITE);
+	s_snShow.count = place;
+}
+
+// Somebody stopped it: that is worth a stamp.
+internal void SpecialNights_ShowBlocked(struct GameTracker *gGT)
+{
+	if (s_snShow.landed == 0)
+	{
+		s_snShow.landed = s_snShow.age;
+		OtherFX_Play_LowLevel(0x67, 0, HowlSfx_Pack(0x80, 0x98, 0xff, 0));
+	}
+	const s32 age = s_snShow.age - s_snShow.landed;
+	const struct SpecialNightsJuice j = SpecialNights_JuiceAt(age, 0.8f);
+	const s32 wide = SpecialNights_JuiceWidth("BLOCKED", FONT_BIG, 1.9f);
+	RECT place = {(s16)(256 - wide / 2), 30, (s16)wide, 48};
+	SpecialNights_DrawJuicy(gGT, "BLOCKED", 256, 72, FONT_BIG, 1.9f, LIME_GREEN, &j);
+	s_snShow.count = place;
+}
+
 // The headline at the bottom and what builds up over it.
-internal void SpecialNights_ShowCaption(const struct SpecialNightsShot *s, float at)
+internal void SpecialNights_ShowCaption(struct GameTracker *gGT, const struct SpecialNightsShot *s, float at)
 {
 	const struct SpecialNightsMoment *m = &s->moment;
 	const struct SpecialNightsTape *t = s->tape;
@@ -926,22 +1054,33 @@ internal void SpecialNights_ShowCaption(const struct SpecialNightsShot *s, float
 			}
 			SpecialNights_ShowRow(row, 34 + i * 12, (i == seen - 1) ? ORANGE : WHITE);
 		}
-		if ((seen == m->links) && (m->places > 0))
-		{
-			snprintf(line, sizeof(line), "%s: %d PLACE%s LOST", SpecialNights_TapeName(t, m->who), m->places, (m->places == 1) ? "" : "S");
-		}
-		else
+		if (!SpecialNights_StoryLine(s, at, seen > 0, line, sizeof(line)))
 		{
 			snprintf(line, sizeof(line), "%s", SpecialNights_TapeName(t, m->who));
 		}
+		SpecialNights_ShowPlacesLost(gGT, s, at);
 		break;
 	case SN_MOMENT_STRIKE:
-		snprintf(title, sizeof(title), "%s SHOT", s_snHitNames[m->link[0]]);
-		snprintf(line, sizeof(line), "%s GOT %s", SpecialNights_TapeName(t, m->who), SpecialNights_TapeName(t, m->whom));
-		if ((seen > 0) && (m->places > 0))
+	{
+		const b32 fired = (m->link[0] == SN_HIT_BOMB) || (m->link[0] == SN_HIT_ROCKET) || (m->link[0] == SN_HIT_ORB);
+		snprintf(title, sizeof(title), "%s %s", s_snHitNames[m->link[0]], fired ? "SHOT" : (SpecialNights_LiesInWait(m->link[0]) ? "TRAP" : "ATTACK"));
+		if (!SpecialNights_StoryLine(s, at, seen > 0, line, sizeof(line)))
 		{
-			snprintf(part, sizeof(part), "%d PLACE%s LOST", m->places, (m->places == 1) ? "" : "S");
-			SpecialNights_ShowRow(part, 34, ORANGE);
+			snprintf(line, sizeof(line), "%s GOT %s", SpecialNights_TapeName(t, m->who), SpecialNights_TapeName(t, m->whom));
+		}
+		SpecialNights_ShowPlacesLost(gGT, s, at);
+		break;
+	}
+	case SN_MOMENT_BLOCK:
+		// The second time everybody knows how it ends.
+		snprintf(title, sizeof(title), "%s", ((seen == 0) && (s->flight > 0)) ? "INCOMING" : ((m->link[1] == SN_HIT_BOMB) ? "SHOT DOWN" : "NICE TRY"));
+		if (!SpecialNights_StoryLine(s, at, seen > 0, line, sizeof(line)))
+		{
+			snprintf(line, sizeof(line), "%s STOPPED BY THE %s OF %s", s_snHitNames[m->link[0]], s_snHitNames[m->link[1]], SpecialNights_TapeName(t, m->who));
+		}
+		if (seen > 0)
+		{
+			SpecialNights_ShowBlocked(gGT);
 		}
 		break;
 	case SN_MOMENT_PASSES:
@@ -1011,6 +1150,7 @@ internal void SpecialNights_DrawShowOver(struct GameTracker *gGT)
 	const Color black = {0};
 	s32 bar = SN_SHOW_BAR;
 	memset(&s_snShow.text, 0, sizeof(s_snShow.text));
+	memset(&s_snShow.count, 0, sizeof(s_snShow.count));
 	if (s_snShow.kind == SN_SHOW_WATCH)
 	{
 		SpecialNights_DrawWatch(gGT, ot);
@@ -1044,7 +1184,7 @@ internal void SpecialNights_DrawShowOver(struct GameTracker *gGT)
 				bar += (108 - SN_SHOW_BAR) * (12 - s_snShow.frames) * (12 - s_snShow.frames) / 144;
 			}
 		}
-		SpecialNights_ShowCaption(s, s_snShow.at);
+		SpecialNights_ShowCaption(gGT, s, s_snShow.at);
 	}
 	if (bar == SN_SHOW_BAR)
 	{

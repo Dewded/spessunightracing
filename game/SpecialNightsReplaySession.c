@@ -1,6 +1,6 @@
 #include <common.h>
 
-// Special Nights replays, part 10: on other tracks than the one that is loaded
+// Special Nights replays, part 13: on other tracks than the one that is loaded
 // (native builds only).
 //
 // After a cup its best moments are shown before the main menu comes back, and the

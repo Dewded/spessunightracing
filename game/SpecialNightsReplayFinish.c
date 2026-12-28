@@ -1,6 +1,6 @@
 #include <common.h>
 
-// Special Nights replays, part 6: the finish (native builds only).
+// Special Nights replays, part 7: the finish (native builds only).
 //
 // Who crossed the line first when two did it in the same frame is worked out from
 // where they were before and after it, not from who holds which controller.

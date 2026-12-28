@@ -1,6 +1,6 @@
 #include <common.h>
 
-// Special Nights replays, part 8: on disk (native builds only).
+// Special Nights replays, part 11: on disk (native builds only).
 //
 // Every race that is driven to its end goes to a file in replays/, next to the game.
 // The latest SN_FILE_RECENT stay there by themselves (SN_FILE_RECENT_BOTS of nights with bots), and those somebody chose to

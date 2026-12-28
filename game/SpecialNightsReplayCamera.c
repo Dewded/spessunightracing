@@ -1,6 +1,6 @@
 #include <common.h>
 
-// Special Nights replays, part 5: where the cameras stand (native builds only).
+// Special Nights replays, part 6: where the cameras stand (native builds only).
 //
 // Karts drive along corridors, so the safest place to look at one from is where it
 // has been or will be itself: a little above its own path nothing is in the way.
@@ -19,6 +19,11 @@ enum SpecialNightsCameraKind
 	SN_CAMERA_FRONT, // on its path before it, looking back
 	SN_CAMERA_FIXED, // stands somewhere and turns
 	SN_CAMERA_ORBIT, // round the kart, slowly
+	// These have to do with something fired or dropped, see SpecialNightsReplayShotCam.c.
+	SN_CAMERA_AIM,  // before the one who fires it
+	SN_CAMERA_RIDE, // right behind it
+	SN_CAMERA_DROP, // behind the one who drops it, and then with it
+	SN_CAMERA_TRAP, // behind it on the road, looking at who comes
 	SN_CAMERA_KINDS,
 };
 

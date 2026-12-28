@@ -57,6 +57,8 @@ struct SpecialNightsWorldKart
 	u32 skid[sizeof(((struct Driver *)0)->skidmarks) / 4];
 };
 
+#define SN_OWNER_SHOW 0xff
+
 struct SpecialNightsWorldThing
 {
 	u8 kind; // SpecialNightsModelKind
@@ -73,7 +75,9 @@ struct SpecialNightsWorldThing
 	u8 anim;
 	s8 spec;
 	s16 frame;
-	s16 split, pad;
+	s16 split;
+	u8 owner; // who fired or dropped it, +1; SN_OWNER_SHOW: it only looks like that
+	u8 pad;
 	u32 reflection;
 	u32 normal;
 };
@@ -158,8 +162,11 @@ struct SpecialNightsPathPoint
 #define SN_PATH_THERE    1
 #define SN_PATH_ON_ROAD  2
 #define SN_PATH_FINISHED 4
+#define SN_PATH_SHIELD   8  // a bubble around the kart
+#define SN_PATH_HUNTED   16 // a rocket is after it
 
 struct SpecialNightsMoment; // SpecialNightsReplayMoments.c
+struct SpecialNightsFlight; // SpecialNightsReplayFlights.c
 
 struct SpecialNightsTape
 {
@@ -174,6 +181,9 @@ struct SpecialNightsTape
 	s32 events, eventRoom;
 	b32 broken;                          // out of memory
 	struct SpecialNightsPathPoint *path; // [frame * SN_WORLD_KARTS + kart], once somebody asked
+	struct SpecialNightsFlight *flight;  // what was fired and dropped, looked up with the paths
+	s32 flights, flightRoom;
+	s16 flying[SN_WORLD_THINGS]; // meanwhile: the flight of each thing, +1
 	struct SpecialNightsMoment *moment;
 	s32 moments;
 	b32 keep; // on disk for good
@@ -203,13 +213,18 @@ internal void *SpecialNights_Grow(void *memory, s32 *room, s32 wanted, size_t ea
 internal void SpecialNights_TapeForgetFinds(struct SpecialNightsTape *t)
 {
 	free(t->path);
+	free(t->flight);
 	free(t->moment);
 	t->path = NULL;
+	t->flight = NULL;
+	t->flights = 0;
+	t->flightRoom = 0;
 	t->moment = NULL;
 	t->moments = 0;
 }
 
 internal void SpecialNights_FileFinish(const struct SpecialNightsTape *t);
+internal void SpecialNights_FollowFlights(struct SpecialNightsTape *t, s32 frame, const struct SpecialNightsWorld *w);
 
 internal void SpecialNights_TapeEmpty(struct SpecialNightsTape *t)
 {
@@ -512,6 +527,7 @@ internal b32 SpecialNights_TapePaths(struct SpecialNightsTape *t)
 	struct SpecialNightsTapeHead *head = (struct SpecialNightsTapeHead *)calloc(1, sizeof(*head));
 	t->path = (struct SpecialNightsPathPoint *)calloc((size_t)t->frames * SN_WORLD_KARTS, sizeof(*t->path));
 	b32 fine = (head != NULL) && (t->path != NULL);
+	memset(t->flying, 0, sizeof(t->flying));
 	if (head != NULL)
 	{
 		head->frame = -1;
@@ -538,13 +554,17 @@ internal b32 SpecialNights_TapePaths(struct SpecialNightsTape *t)
 			p->flags = SN_PATH_THERE;
 			p->flags |= ((k->actions & ACTION_TOUCH_GROUND) != 0) ? SN_PATH_ON_ROAD : 0;
 			p->flags |= ((k->actions & ACTION_RACE_FINISHED) != 0) ? SN_PATH_FINISHED : 0;
+			p->flags |= ((k->actions & ACTION_TRACKER_TARGETED) != 0) ? SN_PATH_HUNTED : 0;
+		}
+		if (fine)
+		{
+			SpecialNights_FollowFlights(t, f, &head->world);
 		}
 	}
 	free(head);
 	if (!fine)
 	{
-		free(t->path);
-		t->path = NULL;
+		SpecialNights_TapeForgetFinds(t);
 	}
 	return fine;
 }
@@ -616,6 +636,46 @@ internal u8 SpecialNights_ThingSlot(struct GameTracker *gGT, const struct Instan
 	return ((inst != NULL) && (off < (u32)pool->poolSize) && (slot < SN_WORLD_THINGS)) ? (u8)(slot + 1) : 0;
 }
 
+// Whose rocket or crate it is, +1. 0: nobody's, or something else altogether. What is
+// dropped has a twin that hangs on behind the kart for a moment; that one hits nobody.
+internal u8 SpecialNights_WeaponOwner(const struct GameTracker *gGT, const struct Instance *inst)
+{
+	const void *object = (inst->thread != NULL) ? inst->thread->object : NULL;
+	const struct Instance *from = NULL;
+	if ((object == NULL) || (inst->instDef != NULL) || (inst->thread->inst != inst))
+	{
+		return 0;
+	}
+	if (inst->thread->funcThTick == RB_Follower_ThTick)
+	{
+		return SN_OWNER_SHOW;
+	}
+	switch (inst->model->id)
+	{
+	case DYNAMIC_ROCKET:
+	case DYNAMIC_BOMB:
+	case DYNAMIC_WARPBALL:
+		from = ((const struct TrackerWeapon *)object)->instParent;
+		break;
+	case STATIC_BEAKER_RED:
+	case STATIC_BEAKER_GREEN:
+	case STATIC_CRATE_TNT:
+	case PU_EXPLOSIVE_CRATE:
+		from = ((const struct MineWeapon *)object)->instParent;
+		break;
+	default:
+		break;
+	}
+	for (s32 i = 0; (from != NULL) && (i < SN_WORLD_KARTS); i++)
+	{
+		if ((gGT->drivers[i] != NULL) && (gGT->drivers[i]->instSelf == from))
+		{
+			return (u8)(i + 1);
+		}
+	}
+	return 0;
+}
+
 internal void SpecialNights_TakeThing(struct GameTracker *gGT, struct SpecialNightsWorld *w, const struct Instance *inst, s32 def)
 {
 	const s32 slot = SpecialNights_ThingSlot(gGT, inst) - 1;
@@ -658,6 +718,7 @@ internal void SpecialNights_TakeThing(struct GameTracker *gGT, struct SpecialNig
 	o->spec = inst->specLightX;
 	o->frame = inst->animFrame;
 	o->split = inst->vertSplit;
+	o->owner = SpecialNights_WeaponOwner(gGT, inst);
 	o->reflection = inst->reflectionRGBA;
 	o->normal = inst->compressedNormalAndDriverIndex;
 }

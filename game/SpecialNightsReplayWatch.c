@@ -1,6 +1,6 @@
 #include <common.h>
 
-// Special Nights replays, part 9: a whole race, with the controls in the viewers'
+// Special Nights replays, part 12: a whole race, with the controls in the viewers'
 // hands (native builds only). Any controller will do.
 
 #if defined(CTR_NATIVE)
@@ -232,7 +232,8 @@ internal void SpecialNights_WatchTime(char *out, u32 bytes, s32 frames)
 internal void SpecialNights_DrawWatch(struct GameTracker *gGT, u32 *ot)
 {
 	static const Color s_tick[SN_MOMENT_KINDS] = {{.r = 250, .g = 220, .b = 40}, {.r = 250, .g = 110, .b = 30},  {.r = 90, .g = 220, .b = 90},
-	                                              {.r = 250, .g = 40, .b = 60},  {.r = 230, .g = 230, .b = 230}, {.r = 80, .g = 170, .b = 250}};
+	                                              {.r = 250, .g = 40, .b = 60},  {.r = 230, .g = 230, .b = 230}, {.r = 80, .g = 170, .b = 250},
+	                                              {.r = 190, .g = 110, .b = 250}};
 	const struct SpecialNightsShot *s = &s_snShow.shot[0];
 	const struct SpecialNightsTape *t = s->tape;
 	struct PrimMem *mem = &gGT->backBuffer->primMem;
