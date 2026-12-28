@@ -498,6 +498,25 @@ static int DrawLevelOvr1P_TreatAsRetailNegativeTextureWord(u32 value)
 	return (s32)value < 0 || DrawLevelOvr1P_IsNativeLevelTexturePointer(value);
 }
 
+// The sharpest texture of a face: either the address of its 4, 8 or 16 pieces, or
+// one more texture right here in the list, whose first word is no address.
+static u32 DrawLevelOvr1P_ReadMosaicWord(const struct TextureLayout *texture)
+{
+	const u8 *slot = (const u8 *)texture + 0x24;
+	const u32 mosaicWord = DrawLevelOvr1P_ReadPackedWord(slot);
+
+#ifdef CTR_NATIVE
+	// Texture coordinates and a palette can look like an address in the game's
+	// memory. Followed as one, they cover the ground right in front of the
+	// camera with squares of random graphics.
+	if (Platform_IsPlainWord(slot) && DrawLevelOvr1P_IsNativeLevelTexturePointer(mosaicWord))
+	{
+		return 0;
+	}
+#endif
+	return mosaicWord;
+}
+
 static int DrawLevelOvr1P_IsRetailOtActiveSlotWord(u32 slotWord)
 {
 	return (slotWord & 3) == 0 && slotWord <= 0x3c;
@@ -638,7 +657,7 @@ static struct TextureLayout *DrawLevelOvr1P_GetProjectedMidTexture(const struct 
 		return NULL;
 	}
 
-	u32 mosaicWord = DrawLevelOvr1P_ReadPackedWord((const u8 *)texture + 0x24);
+	u32 mosaicWord = DrawLevelOvr1P_ReadMosaicWord(texture);
 
 	// NOTE(aalhendi): Retail stores texture+0x24 at scratch 0x84 for the
 	// deepest-frame UV reload path.
@@ -4533,7 +4552,7 @@ static struct TextureLayout *Ovr226_800a3e00_SelectGround4x1SelectorTexture(cons
 		return NULL;
 	}
 
-	u32 mosaicWord = DrawLevelOvr1P_ReadPackedWord((const u8 *)texture + 0x24);
+	u32 mosaicWord = DrawLevelOvr1P_ReadMosaicWord(texture);
 	DrawLevelOvr1P_Scratch()->mosaicTextureWord = mosaicWord;
 
 	if ((s32)maxDepth < DrawLevelOvr1P_RenderScratch()->textureLodDepthThreshold0)

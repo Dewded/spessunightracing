@@ -2225,11 +2225,28 @@ void NativeRenderer_StoreFrameBuffer(int x, int y, int w, int h)
 {
 	NativePerf_BeginScope(NATIVE_PERF_BUCKET_FRAMEBUFFER_STORE);
 
-	// Only the 4:3 display region exists in PS1 VRAM; widescreen sides stay host-only.
-	const float totalW = (float)(s_mainLayout.displayW + 2 * s_mainLayout.sideExtension);
-	const float displayUV[4] = {(float)s_mainLayout.sideExtension / totalW, 0.0f, (float)s_mainLayout.displayW / totalW, 1.0f};
-	const TextureID source = (s_presentTarget != NULL) ? s_presentTarget->texture : s_mainRenderTarget.texture;
-	NativeRenderer_GpuPackTextureToVRAM(source, displayUV, x, y, w, h, true);
+	// Only what lies on the display is there to copy.
+	s32 left = x - activeDispEnv.disp.x;
+	s32 top = y - activeDispEnv.disp.y;
+	s32 right = left + w;
+	s32 bottom = top + h;
+
+	left = (left < 0) ? 0 : left;
+	top = (top < 0) ? 0 : top;
+	right = (right > s_mainLayout.displayW) ? s_mainLayout.displayW : right;
+	bottom = (bottom > s_mainLayout.displayH) ? s_mainLayout.displayH : bottom;
+
+	if ((right > left) && (bottom > top))
+	{
+		// Only the 4:3 display region exists in PS1 VRAM; widescreen sides stay host-only.
+		// One view of a split screen is copied from its own part of the picture.
+		const float totalW = (float)(s_mainLayout.displayW + 2 * s_mainLayout.sideExtension);
+		const float totalH = (float)s_mainLayout.displayH;
+		const float displayUV[4] = {(float)(s_mainLayout.sideExtension + left) / totalW, 1.0f - (float)bottom / totalH, (float)(right - left) / totalW,
+		                            (float)(bottom - top) / totalH};
+		const TextureID source = (s_presentTarget != NULL) ? s_presentTarget->texture : s_mainRenderTarget.texture;
+		NativeRenderer_GpuPackTextureToVRAM(source, displayUV, activeDispEnv.disp.x + left, activeDispEnv.disp.y + top, right - left, bottom - top, true);
+	}
 
 	NativePerf_EndScope(NATIVE_PERF_BUCKET_FRAMEBUFFER_STORE);
 }

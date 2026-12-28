@@ -15,6 +15,9 @@ void LOAD_RunPtrMap(char *origin, int *patchArr, int numPtrs)
 		// NOTE(aalhendi): Retail adds the aligned offset before the 32-bit base address.
 		int *location = (int *)((u32)offset + (u32)origin);
 		*location = *location + (int)origin;
+#if defined(CTR_NATIVE)
+		Platform_MarkPointerSlot(location);
+#endif
 #if defined(CTR_NATIVE) && defined(CTR_INTERNAL)
 		NativeCheckpoint_RegisterPointerSlot((char *)location);
 #endif

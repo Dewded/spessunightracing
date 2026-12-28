@@ -76,6 +76,53 @@ int Platform_GetMempackBackingSize(void)
 	return (int)sizeof(s_mempackMemory);
 }
 
+// Which words of the game's memory the loader turned into pointers. On the PS1 a
+// pointer (0x80xxxxxx) can be told from data by its sign, here it can't.
+#define NATIVE_POINTER_SLOT_WORDS (CTR_NATIVE_MEMPACK_BUFFER_SIZE / sizeof(u32))
+
+global_variable u32 s_pointerSlotBits[NATIVE_POINTER_SLOT_WORDS / 32];
+
+internal b32 Platform_PointerSlotIndex(const void *slot, u32 *index)
+{
+	const u32 offset = (u32)slot - (u32)&s_mempackMemory[0];
+
+	*index = offset / sizeof(u32);
+	return offset < sizeof(s_mempackMemory);
+}
+
+// A file was loaded over whatever was here before.
+void Platform_ClearPointerSlots(const void *start, u32 size)
+{
+	u32 index;
+
+	if (!Platform_PointerSlotIndex(start, &index))
+	{
+		return;
+	}
+	for (u32 left = (size + 3) / sizeof(u32); (left > 0) && (index < NATIVE_POINTER_SLOT_WORDS); left--, index++)
+	{
+		s_pointerSlotBits[index >> 5] &= ~(1u << (index & 31));
+	}
+}
+
+void Platform_MarkPointerSlot(const void *slot)
+{
+	u32 index;
+
+	if (Platform_PointerSlotIndex(slot, &index))
+	{
+		s_pointerSlotBits[index >> 5] |= 1u << (index & 31);
+	}
+}
+
+// A word of a loaded file that is known to be data, even if it looks like an address.
+b32 Platform_IsPlainWord(const void *slot)
+{
+	u32 index;
+
+	return Platform_PointerSlotIndex(slot, &index) && ((s_pointerSlotBits[index >> 5] & (1u << (index & 31))) == 0);
+}
+
 void Platform_RepairResidentPointers(s32 activeMempackIndex)
 {
 	if ((activeMempackIndex < 0) || (activeMempackIndex >= 4))
