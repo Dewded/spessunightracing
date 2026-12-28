@@ -1228,6 +1228,96 @@ internal void NativeGpu_FormatPointerRegion(char *dst, size_t dstSize, uintptr_t
 	snprintf(dst, dstSize, "unknown");
 }
 
+global_variable struct
+{
+	bool on;
+	int bytes;
+	int fruit; // polygons that show the picture of the wumpa fruit
+	char text[60000];
+} s_gpuCorner;
+
+void NativeGpu_CornerWatch(bool on)
+{
+	s_gpuCorner.on = on;
+	if (on)
+	{
+		s_gpuCorner.bytes = 0;
+		s_gpuCorner.fruit = 0;
+		s_gpuCorner.text[0] = 0;
+	}
+}
+
+const char *NativeGpu_CornerText(void)
+{
+	return s_gpuCorner.text;
+}
+
+// With 3 or 4 players the fruit of the HUD is drawn into a corner of the video memory, and from
+// there to the screen. Is that where this polygon has its texture from?
+internal bool NativeGpu_CornerIsFruit(const u8 *packet, const GrVertex *v, int count)
+{
+	// 4, 8 or 16 bits a dot: as wide as the video memory only with 16.
+	const TexFormat format = s_gpu.splits[s_gpu.splitIndex].texFormat;
+	const int shift = (format == TF_4_BIT) ? 2 : ((format == TF_8_BIT) ? 1 : 0);
+	const int pageX = (v[0].page & 0xf) * 64;
+	const int pageY = ((v[0].page >> 4) & 1) * 256;
+	int left = 255, right = 0, top = 255, bottom = 0;
+
+	// Textures of the native bank (above bit 4) lie elsewhere.
+	if ((getcode(packet) < 0x20) || (getcode(packet) > 0x3f) || ((getcode(packet) & 4) == 0) || ((v[0].page >> 5) != 0))
+	{
+		return false;
+	}
+	for (int i = 0; i < count; i++)
+	{
+		left = (v[i].u < left) ? v[i].u : left;
+		right = (v[i].u > right) ? v[i].u : right;
+		top = (v[i].v < top) ? v[i].v : top;
+		bottom = (v[i].v > bottom) ? v[i].v : bottom;
+	}
+	return NativeGpu_RectOverlaps(pageX + (left >> shift), pageY + top, ((right - left) >> shift) + 1, bottom - top + 1, 800, 256, 32, 24);
+}
+
+// The corners a packet has added: are they small and at the top edge?
+internal void NativeGpu_CornerLook(const u8 *packet, int firstVertex)
+{
+	const int count = s_gpu.vertexIndex - firstVertex;
+	const int room = (int)sizeof(s_gpuCorner.text) - s_gpuCorner.bytes;
+	const GrVertex *v = &s_gpu.vertexBuffer[firstVertex];
+	char region[64];
+	int n;
+
+	if ((count < 3) || (room < 400) || !NativeGpu_DrawEnvIsOnScreen(&activeDrawEnv, &activeDispEnv))
+	{
+		return;
+	}
+	float left = (float)v[0].x, right = left, top = (float)v[0].y, bottom = top;
+	for (int i = 1; i < count; i++)
+	{
+		left = fminf(left, (float)v[i].x);
+		right = fmaxf(right, (float)v[i].x);
+		top = fminf(top, (float)v[i].y);
+		bottom = fmaxf(bottom, (float)v[i].y);
+	}
+	const bool corner = (left <= 16.0f) && (right >= -8.0f) && (top <= 4.0f) && (bottom >= 0.0f) && (right - left <= 60.0f) && (bottom - top <= 60.0f);
+	const bool fruit = NativeGpu_CornerIsFruit(packet, v, count) && (++s_gpuCorner.fruit <= 24);
+	if (!corner && !fruit)
+	{
+		return;
+	}
+	NativeGpu_FormatPointerRegion(region, sizeof(region), (uintptr_t)packet);
+	n = snprintf(&s_gpuCorner.text[s_gpuCorner.bytes], (size_t)room,
+	             "  %s%s code %02x length %d, clip %d %d %d %d offset %d %d, texture %d %d:", fruit ? "FRUIT PICTURE " : "", region, getcode(packet),
+	             (int)getlen(packet), activeDrawEnv.clip.x, activeDrawEnv.clip.y, activeDrawEnv.clip.w, activeDrawEnv.clip.h, activeDrawEnv.ofs[0],
+	             activeDrawEnv.ofs[1], v[0].page, v[0].clut);
+	for (int i = 0; (i < count) && (i < 6); i++)
+	{
+		n += snprintf(&s_gpuCorner.text[s_gpuCorner.bytes + n], (size_t)(room - n), " (%d %d #%02x%02x%02x)", (int)v[i].x, (int)v[i].y, v[i].r, v[i].g, v[i].b);
+	}
+	n += snprintf(&s_gpuCorner.text[s_gpuCorner.bytes + n], (size_t)(room - n), "\n");
+	s_gpuCorner.bytes += n;
+}
+
 void ParsePrimitivesLinkedList(u32 *p, int singlePrimitive)
 {
 	if (!p)
@@ -1269,6 +1359,7 @@ void ParsePrimitivesLinkedList(u32 *p, int singlePrimitive)
 		while (true)
 		{
 			const int tagLength = getlen(basePacket);
+			const int firstVertex = s_gpu.vertexIndex;
 			if (tagLength > 0)
 			{
 				if (tagLength > 32)
@@ -1310,6 +1401,10 @@ void ParsePrimitivesLinkedList(u32 *p, int singlePrimitive)
 
 			GPUDrawSplit *lastSplit = &s_gpu.splits[s_gpu.splitIndex];
 			lastSplit->numVerts = s_gpu.vertexIndex - lastSplit->startVertex;
+			if (s_gpuCorner.on)
+			{
+				NativeGpu_CornerLook(basePacket, firstVertex);
+			}
 
 			if (isendprim(basePacket))
 			{

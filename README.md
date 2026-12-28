@@ -191,8 +191,8 @@ saved settings, for that start only.
 `--scale 1 --4x3` reproduces the original presentation.
 
 **F12** takes a screenshot at any time. The pictures go to `screenshots/` in the game's base folder, named after the time, the
-track and the number of players. The log notes where each player's camera was and which things were drawn where in each
-view, which helps when reporting a glitch.
+track and the number of players. A text file with the same name notes where each player's camera was and which things were
+drawn where in each view. When you report a glitch, send both.
 
 **If the game stutters**: after each race the log has a few lines that begin with `[Frames]`. They say how many pictures came
 late, when, and which part of the game took longer than usual.

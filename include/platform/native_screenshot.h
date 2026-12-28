@@ -3,7 +3,8 @@
 
 // Pictures of the game (F12), as PNG files in the folder screenshots/.
 
-// Takes the frame drawn next, exactly as the window shows it but without black bars.
+// Takes the next frame that is drawn from start to end, exactly as the window shows it but
+// without black bars. A text file with the same name says what is in it.
 void NativeScreenshot_Request(void);
 
 // Right before the window shows a finished frame: x y w h is the game's picture in it.

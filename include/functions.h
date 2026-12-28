@@ -554,7 +554,7 @@ struct RectMenu *SpecialNights_PauseMenu(struct RectMenu *menu);
 void ElimBG_ShowLive(struct GameTracker *gGT);
 void SpecialNights_RequestLighting(void);
 void SpecialNights_ScreenshotName(char *out, s32 outBytes);
-void SpecialNights_ScreenshotLog(void);
+void SpecialNights_ScreenshotNotes(const char *path, const char *picture, const char *corner);
 void SpecialNights_DrawScreenshotNote(void);
 b32 SpecialNights_LightingIsOpen(void);
 b32 SpecialNights_LightingFrame(struct GameTracker *gGT);

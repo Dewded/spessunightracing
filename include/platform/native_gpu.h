@@ -26,4 +26,9 @@ int NativeGpu_RestoreState(const void *src, int srcSize);
 void NativeGpu_RequestPolyTrace(void);
 void NativeGpu_PolyTraceEndFrame(void);
 
+// Writes down every polygon at the top edge of the first view, where something sometimes is
+// that shouldn't be. Text() has them, a line each, until it is switched on again.
+void NativeGpu_CornerWatch(bool on);
+const char *NativeGpu_CornerText(void);
+
 #endif
