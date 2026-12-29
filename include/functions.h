@@ -544,6 +544,7 @@ b32 SpecialNights_BotSeat(s32 seat);
 b32 SpecialNights_BotSeatReady(s32 seat);
 void SpecialNights_BotSeatsStart(struct GameTracker *gGT);
 void SpecialNights_BotSeatsClock(struct GameTracker *gGT);
+void SpecialNights_DrawTurboMeter(s32 posX, s32 posY, const struct Driver *d);
 struct Model *SpecialNights_TurboFlameModel(struct Driver *driver, struct Model *model);
 struct MenuRow *SpecialNights_MainMenuRows(b32 withScrapbook);
 b32 SpecialNights_IsStatsRow(s32 stringIndex);

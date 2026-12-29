@@ -218,6 +218,13 @@ over the memory card's. The third page goes to `track-lighting.txt`, which is me
 ## Special Nights Mods
 
 - Every character is unlocked at character select, and every Arcade difficulty (Easy, Medium, Hard) is open.
+- **Turbo meter for 3 and 4 players:** the bottom half of every view is laid out the same, laps and place on the left,
+  turbos on the right. The lower bar is one slide: a press in its low grey half fizzles, and then every step is worth more
+  than the one before, up to PERFECT in the last 3 frames. Under it are the slide's three tries. The upper bar is the
+  fire: as long as the seconds left to burn, as high as it is fast, with the number of turbos in a row over it. Orange is
+  a normal turbo, gold is holy fire (a turbo pad's speed, kept for as long as the fire never goes out), blue is a super
+  turbo pad's. The steps turn blue then, because any other turbo is slower and would end it. When a long fire goes out,
+  the meter says how long it was kept.
 - **Arcade for 1-4 players with 8 racers:** Arcade's player menu offers 1P-4P, and AI racers always fill the grid to
   8. Retail Arcade had 1P (8 racers) and 2P (6 racers) only. VS and Battle stay humans only. Each player needs a
   connected controller, and the keyboard counts as one: **F4** moves the keyboard to the next player slot, **F6**

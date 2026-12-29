@@ -83,7 +83,7 @@ internal void SpecialNights_DrawJuicy(struct GameTracker *gGT, const char *text,
 	    {.r = 160, .g = 160, .b = 160}, {.r = 160, .g = 160, .b = 160}, {.r = 160, .g = 160, .b = 160}, {.r = 160, .g = 160, .b = 160}};
 	static const Color s_dark[4] = {{0}, {0}, {0}, {0}};
 	const Color *colors = j->flash ? s_white : (const Color *)data.ptrColor[look];
-	const s32 off = (size > 1.5f) ? 3 : 2;
+	const s32 off = (size > 1.5f) ? 3 : ((size < 0.9f) ? 1 : 2);
 	// What is drawn first is on top.
 	SpecialNights_JuiceLayer(gGT, text, x, foot - (s32)j->up, font, size * j->wide, size * j->tall, colors);
 	SpecialNights_JuiceLayer(gGT, text, x + off, foot + off - (s32)(j->up * 0.4f), font, size * j->wide, size * j->tall, s_dark);

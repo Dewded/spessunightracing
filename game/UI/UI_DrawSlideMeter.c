@@ -25,6 +25,14 @@ void UI_DrawSlideMeter(s16 posX, s16 posY, struct Driver *driver)
 	u32 *ot;
 	POLY_F4 *p;
 
+#if defined(CTR_NATIVE)
+	if (GAME_TRACKER->numPlyrCurrGame >= UI_SLIDE_METER_SPLIT_PLAYER_COUNT)
+	{
+		SpecialNights_DrawTurboMeter(posX, posY, driver);
+		return;
+	}
+#endif
+
 	meterLength = 0;
 	barHeight = UI_SLIDE_METER_BAR_H_FULL;
 	if (GAME_TRACKER->numPlyrCurrGame >= UI_SLIDE_METER_SPLIT_PLAYER_COUNT)

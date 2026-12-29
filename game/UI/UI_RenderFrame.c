@@ -1,10 +1,11 @@
 #include <common.h>
 
 #if defined(CTR_NATIVE)
-// Special Nights: the original layout has the weapon and the place of 3 or 4 players in the
-// outer corners of a 4:3 screen. In widescreen the views reach further out, so these follow
-// to where the view really ends. The fruit and the laps are in the inner corners already.
-internal struct UiElement2D *UI_OuterCorners(const struct GameTracker *gGT, struct UiElement2D *hud)
+// Special Nights: the original layout has the weapon of 3 or 4 players in the outer corners
+// of a 4:3 screen. In widescreen the views reach further out, so it follows to where the view
+// really ends. The bottom half of a race is the same in every view: laps and place on the
+// left, the turbo meter on the right. (Originally the right views were mirrored.)
+internal struct UiElement2D *UI_ViewCorners(const struct GameTracker *gGT, struct UiElement2D *hud)
 {
 	static const u8 s_outer[] = {UI_HUD_SLOT_WEAPON, UI_HUD_SLOT_BATTLE_WEAPON_BG, UI_HUD_SLOT_BIG1, UI_HUD_SLOT_RANK};
 	local_persist struct UiElement2D s_wide[4 * UI_HUD_SLOT_COUNT];
@@ -22,6 +23,15 @@ internal struct UiElement2D *UI_OuterCorners(const struct GameTracker *gGT, stru
 		for (u32 k = 0; k < len(s_outer); k++)
 		{
 			s_wide[i * UI_HUD_SLOT_COUNT + s_outer[k]].x += (s16)out;
+		}
+		if ((gGT->gameMode1 & BATTLE_MODE) == 0)
+		{
+			struct UiElement2D *slot = &s_wide[i * UI_HUD_SLOT_COUNT];
+			slot[UI_HUD_SLOT_BIG1].x = view->x + 10;
+			slot[UI_HUD_SLOT_RANK].x = view->x + 38;
+			slot[UI_HUD_SLOT_LAP_COUNT].x = view->x + 11;
+			slot[UI_HUD_SLOT_LAP_COUNT].y = slot[UI_HUD_SLOT_BIG1].y - 22;
+			slot[UI_HUD_SLOT_SLIDE_METER].x = (s16)(view->x + view->w - 9);
 		}
 	}
 	return s_wide;
@@ -75,7 +85,7 @@ void UI_RenderFrame_Racing()
 	// Get pointer to array of HUD structs
 	hudStructPtr = (struct UiElement2D *)data.hudStructPtr[numPlyr - 1];
 #if defined(CTR_NATIVE)
-	hudStructPtr = UI_OuterCorners(gGT, hudStructPtr);
+	hudStructPtr = UI_ViewCorners(gGT, hudStructPtr);
 #endif
 
 	levPtrMap = 0;
