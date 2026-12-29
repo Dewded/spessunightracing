@@ -102,6 +102,21 @@ CREATE TABLE IF NOT EXISTS race_hits (
 );
 CREATE INDEX IF NOT EXISTS race_hits_by_race ON race_hits(race_id);
 
+-- How well a racer kept the turbo fire lit. combo: most turbos in a row before it went out,
+-- and how long that fire burnt. longest_ms: the longest fire, with however many turbos.
+-- slide_turbos are the presses that worked, perfect_turbos those in the last 3 frames.
+CREATE TABLE IF NOT EXISTS race_fires (
+    race_id INTEGER NOT NULL,
+    slot INTEGER NOT NULL,
+    combo INTEGER NOT NULL,
+    combo_ms INTEGER NOT NULL,
+    longest_ms INTEGER NOT NULL,
+    slide_turbos INTEGER NOT NULL,
+    perfect_turbos INTEGER NOT NULL,
+    PRIMARY KEY (race_id, slot),
+    FOREIGN KEY (race_id, slot) REFERENCES race_results(race_id, slot) ON DELETE CASCADE
+);
+
 -- A Spessu Night: one evening run by the game. Open until ended_at is set.
 -- drawn_after says how many cups were finished when the present line-up
 -- (night_players.driving) was drawn; -1 asks for a new draw.
@@ -175,6 +190,10 @@ DROP VIEW IF EXISTS counted_hits;
 DROP VIEW IF EXISTS hit_pairs;
 DROP VIEW IF EXISTS hit_summary;
 DROP VIEW IF EXISTS night_scores;
+DROP VIEW IF EXISTS counted_fires;
+DROP VIEW IF EXISTS fire_summary;
+DROP VIEW IF EXISTS player_track_fires;
+DROP VIEW IF EXISTS fire_records;
 
 CREATE VIEW IF NOT EXISTS counted_race_results AS
 SELECT rr.*, r.cup_run, r.track_index, r.level_id, r.track_name, r.recorded_at,
@@ -319,6 +338,41 @@ FROM (SELECT rr.player, COUNT(*) AS races
       WHERE rr.human = 1
       GROUP BY rr.player) p;
 
+-- Turbo fires of the humans, since they are counted.
+CREATE VIEW IF NOT EXISTS counted_fires AS
+SELECT f.*, rr.player, rr.cup_run, rr.level_id, rr.track_name
+FROM race_fires f
+JOIN counted_race_results rr ON rr.race_id = f.race_id AND rr.slot = f.slot
+WHERE rr.human = 1;
+
+CREATE VIEW IF NOT EXISTS fire_summary AS
+SELECT player,
+       COUNT(*) AS races,
+       MAX(combo) AS best_combo,
+       (SELECT x.track_name FROM counted_fires x WHERE x.player = f.player ORDER BY x.combo DESC, x.combo_ms DESC, x.race_id LIMIT 1) AS best_combo_track,
+       ROUND(AVG(combo), 1) AS avg_combo,
+       MAX(longest_ms) AS longest_ms,
+       SUM(slide_turbos) AS slide_turbos,
+       SUM(perfect_turbos) AS perfect_turbos
+FROM counted_fires f
+GROUP BY player;
+
+CREATE VIEW IF NOT EXISTS player_track_fires AS
+SELECT player, level_id, track_name,
+       COUNT(*) AS races,
+       MAX(combo) AS best_combo,
+       MAX(longest_ms) AS longest_ms,
+       SUM(slide_turbos) AS slide_turbos,
+       SUM(perfect_turbos) AS perfect_turbos
+FROM counted_fires
+GROUP BY player, level_id;
+
+-- The best combo on each track. Who had it first keeps it.
+CREATE VIEW IF NOT EXISTS fire_records AS
+SELECT level_id, track_name, player, combo, combo_ms
+FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY level_id ORDER BY combo DESC, combo_ms DESC, race_id) AS n FROM counted_fires WHERE combo > 0)
+WHERE n = 1;
+
 -- The scores of each night: placement points, as on the leaderboard.
 CREATE VIEW IF NOT EXISTS night_scores AS
 SELECT nc.night, p.player,
@@ -331,4 +385,4 @@ FROM night_cups nc
 JOIN counted_player_cup_places p ON p.cup_run = nc.cup_run
 GROUP BY nc.night, p.player;
 
-PRAGMA user_version = 4;
+PRAGMA user_version = 5;

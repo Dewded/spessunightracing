@@ -410,6 +410,9 @@ u32 main(void)
 #if defined(CTR_NATIVE) && defined(CTR_INTERNAL)
 				NativePerf_EndScope(NATIVE_PERF_BUCKET_GAME_LOGIC);
 #endif
+#if defined(CTR_NATIVE)
+				SpecialNights_TurbosFrame(gGT);
+#endif
 			}
 
 			// If you are in demo mode

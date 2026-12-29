@@ -285,6 +285,7 @@
 #include "SpecialNightsReplayFinish.c"
 #include "SpecialNightsReplayCamera.c"
 #include "SpecialNightsReplayJuice.c"
+#include "SpecialNightsTurboWatch.c"
 #include "SpecialNightsTurboMeter.c"
 #include "SpecialNightsReplayShow.c"
 #include "SpecialNightsReplayShotCam.c"

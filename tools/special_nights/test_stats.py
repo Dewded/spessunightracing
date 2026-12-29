@@ -67,6 +67,10 @@ class FakeGame:
         self.db.execute("INSERT INTO race_hits VALUES (?, ?, ?, ?, ?)", (race_id, attacker, victim, weapon, hits))
         self.db.commit()
 
+    def fire(self, race_id, slot, combo, combo_ms, longest_ms, turbos=0, perfect=0):
+        self.db.execute("INSERT INTO race_fires VALUES (?, ?, ?, ?, ?, ?, ?)", (race_id, slot, combo, combo_ms, longest_ms, turbos, perfect))
+        self.db.commit()
+
     def night(self, night, runs):
         self.db.execute(
             "INSERT INTO nights (night, seats, opponents, next_cup, round, drawn_after, updated_at, started_at) "
@@ -102,7 +106,7 @@ class SpecialNightsStatsTest(unittest.TestCase):
     def test_schema_can_be_rerun(self):
         # The game runs the schema on every open.
         self.game.db.executescript(stats.SCHEMA_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(self.game.db.execute("PRAGMA user_version").fetchone()[0], 4)
+        self.assertEqual(self.game.db.execute("PRAGMA user_version").fetchone()[0], 5)
 
     def test_only_completed_cups_count(self):
         g = self.game
@@ -173,7 +177,7 @@ class SpecialNightsStatsTest(unittest.TestCase):
         )
         db = stats.open_database(self.path)
         self.assertEqual(db.execute("SELECT total_points FROM player_cup_summary WHERE player = 'Zamiza'").fetchone()[0], 10)
-        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 4)
+        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 5)
         db.close()
 
     def test_repeated_race_replaces_earlier(self):
@@ -240,6 +244,38 @@ class SpecialNightsStatsTest(unittest.TestCase):
         db.execute("UPDATE race_results SET player = 'Fröttis' WHERE slot = 0")
         db.execute("UPDATE race_results SET player = 'Zamiza' WHERE slot = 1")
         self.assertEqual(db.execute("SELECT hits FROM hit_pairs WHERE attacker = 'Fröttis' AND victim = 'Zamiza'").fetchone()[0], 4)
+        db.close()
+
+    def test_fires(self):
+        first = self.game.race("run-1", 0, 3, "Crash Cove", [ZAMIZA, FROTTIS, AI_A, AI_B])
+        second = self.game.race("run-1", 1, 6, "Tiger Temple", [FROTTIS, ZAMIZA, AI_A, AI_B])
+        self.game.fire(first, 0, 12, 21000, 21000, 20, 5)
+        self.game.fire(first, 1, 12, 25500, 30000, 10, 0)
+        self.game.fire(first, 2, 99, 90000, 90000)  # the AI is no part of this
+        self.game.fire(second, 0, 67, 84200, 84200, 60, 15)
+        unfinished = self.game.race("run-2", 0, 3, "Crash Cove", [ZAMIZA, FROTTIS, AI_A, AI_B])
+        self.game.fire(unfinished, 0, 80, 90000, 90000)
+        self.game.cup_end("run-1", [(ZAMIZA, 10), (FROTTIS, 8), (AI_A, 6), (AI_B, 4)])
+        db = stats.open_database(self.path)
+        self.assertEqual(
+            db.execute("SELECT player, races, best_combo, best_combo_track, longest_ms, slide_turbos, perfect_turbos FROM fire_summary ORDER BY player").fetchall(),
+            [("Fröttis", 1, 12, "Crash Cove", 30000, 10, 0), ("Zamiza", 2, 67, "Tiger Temple", 84200, 80, 20)],
+        )
+        self.assertEqual(
+            db.execute("SELECT track_name, player, combo, combo_ms FROM fire_records ORDER BY level_id").fetchall(),
+            [("Crash Cove", "Fröttis", 12, 25500), ("Tiger Temple", "Zamiza", 67, 84200)],
+        )
+        self.assertEqual(
+            db.execute("SELECT track_name, best_combo FROM player_track_fires WHERE player = 'Zamiza' ORDER BY level_id").fetchall(),
+            [("Crash Cove", 12), ("Tiger Temple", 67)],
+        )
+        text = stats.report(db)
+        self.assertIn("x67", text)
+        self.assertIn("25 %", text)
+        # The same race again takes its fires with it.
+        self.game.db.execute("PRAGMA foreign_keys = ON")
+        self.game.race("run-1", 1, 6, "Tiger Temple", [FROTTIS, ZAMIZA, AI_A, AI_B])
+        self.assertEqual(db.execute("SELECT best_combo FROM fire_summary WHERE player = 'Zamiza'").fetchone()[0], 12)
         db.close()
 
     def test_nights(self):

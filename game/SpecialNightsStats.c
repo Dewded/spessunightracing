@@ -283,6 +283,8 @@ internal void SpecialNights_ResetHits(void);
 internal void SpecialNights_HitsFrame(void);
 internal void SpecialNights_SampleDetails(struct GameTracker *gGT, s32 driverIndex, s32 now);
 internal b32 SpecialNights_DbInsertHits(sqlite3 *db, struct GameTracker *gGT, s64 raceID, s32 numDrivers);
+// SpecialNightsTurboWatch.c
+internal b32 SpecialNights_DbInsertFires(sqlite3 *db, struct GameTracker *gGT, s64 raceID, s32 numDrivers);
 // SpecialNightsEvening.c
 internal b32 SpecialNights_DbInsertNightCup(sqlite3 *db);
 internal void SpecialNights_CupIsOver(struct GameTracker *gGT, b32 recorded);
@@ -669,7 +671,7 @@ void SpecialNights_StatsRecordRace(struct GameTracker *gGT, const int *pointsPer
 
 	sqlite3_finalize(race);
 	sqlite3_finalize(result);
-	ok = ok && SpecialNights_DbInsertHits(db, gGT, raceID, numDrivers);
+	ok = ok && SpecialNights_DbInsertHits(db, gGT, raceID, numDrivers) && SpecialNights_DbInsertFires(db, gGT, raceID, numDrivers);
 	SpecialNights_DbFinish(db, ok, "race");
 }
 

@@ -220,12 +220,16 @@ over the memory card's. The third page goes to `track-lighting.txt`, which is me
 - Every character is unlocked at character select, and every Arcade difficulty (Easy, Medium, Hard) is open.
 - **The same HUD in every view:** with 3 and 4 players the weapon is top left, the fruit top right, laps and place bottom
   left and the turbos (in a battle the points) bottom right, for everybody. The original mirrors it for players 2 and 4.
-- **Turbo meter for 3 and 4 players:** both of its bars fill from left to right. The lower one is one slide: a press in
-  its low grey half fizzles, and then every step is worth more than the one before, up to PERFECT in the last 3 frames.
-  Under it are the slide's three tries. The upper bar is the fire: as long as the seconds left to burn, as high as it is
-  fast, with the number of turbos in a row over it. Orange is a normal turbo, gold is holy fire (a turbo pad's speed,
+- **Turbo meter for 3 and 4 players:** one bar that fills from left to right. Its strip is the fire: as long as the
+  seconds left to burn, with flames as high as it is fast. In a slide a white needle runs along it. A press in the first
+  half fizzles. Out of the second half rise steps, each worth more than the one before, up to PERFECT in the last 3
+  frames. Under the bar are the slide's three tries. Orange is a normal turbo, gold is holy fire (a turbo pad's speed,
   kept for as long as the fire never goes out), blue is a super turbo pad's. The steps turn blue then, because any other
-  turbo is slower and would end it. When a long fire goes out, the meter says how long it was kept.
+  turbo is slower and would end it.
+- **Turbos in a row:** the big number over the fire counts every turbo for as long as the fire stays lit, slides, jumps
+  and pads alike. It grows and glows the higher it gets, bursts at every 10, and shakes when less than a second is left.
+  When a long fire goes out, the meter says how far it got and how long it burnt. The best of each race goes into the
+  stats, with 1 and 2 players too.
 - **Arcade for 1-4 players with 8 racers:** Arcade's player menu offers 1P-4P, and AI racers always fill the grid to
   8. Retail Arcade had 1P (8 racers) and 2P (6 racers) only. VS and Battle stay humans only. Each player needs a
   connected controller, and the keyboard counts as one: **F4** moves the keyboard to the next player slot, **F6**
@@ -370,7 +374,7 @@ SETTINGS, switches to night: moonlight and headlights. The last choice is rememb
   Scores, Elo, highlights and the draw go by the corrected names. Pressing **Cross** on RECENT CUPS in SPESSU STATS does the
   same for every cup ever driven.
 - **Highlights:** at least one thing for everybody, whoever won: most hits, best laps, longest in front, the biggest
-  comeback, a win by a hair, the most fruit and some thirty others. **END THE NIGHT** shows those of the whole evening and
+  comeback, a win by a hair, the most turbos in a row, the most fruit and some thirty others. **END THE NIGHT** shows those of the whole evening and
   the final scores.
 - The names are on the screen during the countdown and under the karts on the podium.
 - **Triangle** goes to the main menu and leaves the evening open: SPESSU NIGHT carries on where you were, also after
@@ -408,8 +412,8 @@ Arcade and VS cups are recorded for the stats tables when every human player has
   written. If a cup is quit early, its races stay in the database but every view and report skips them.
 - **In the game:** the main menu has a **SPESSU STATS** entry under HIGH SCORE. Its pages are the cup leaderboard,
   a **points race chart for each year** (every player's running points, cup by cup, one coloured line each),
-  Elo ratings and their history, recent cups, head to head (races and cups), who hits whom and with what, best laps, top
-  speeds, the Spessu Nights and one page per player. Switch pages with
+  Elo ratings and their history, recent cups, head to head (races and cups), who hits whom and with what, turbo combos
+  and the combo record of each track, best laps, top speeds, the Spessu Nights and one page per player. Switch pages with
   **L1/R1** or **left/right**, scroll long pages with **up/down**, and press **Triangle** to go back.
 - **Scoring:** each cup gives points for the overall finishing place: by default 10 for 1st, 6 for 2nd, 3 for 3rd
   and 1 for 4th. The AI racers count as one competitor, **AI**, which takes the result of its best-placed racer in each
@@ -421,13 +425,15 @@ Arcade and VS cups are recorded for the stats tables when every human player has
   cups count too, and so do corrected names.
 - **Hits:** who hit whom, with what and how often, counted for each race from now on. The AI racers are one competitor here
   too. Running into your own crate counts as your own hit. The clock isn't in the totals, because it hits everybody at once.
+- **Turbos in a row:** for each race and racer the most turbos before the fire went out, how long that fire burnt, the
+  longest fire, and how many slide turbos were PERFECT. Counted from now on: races before this have none.
 - **Ties:** a bug of the original game could mix up the drivers when a cup ended in a tie for first place, and such a cup
   could not be saved. That is fixed: of those with the most points, the one who was ahead in the last race wins. Cups that were
   lost to it come back by themselves, from their saved races.
 - **Looking at the data:** `python tools/special_nights/stats.py` (run from the base folder, or pass the path to the
   database) prints the cup leaderboard, Elo ratings, Spessu Nights, cup history, per-track results, head-to-head records
-  for races and cups, hits, and track records. Any SQLite browser can open the database. Its views `player_cup_summary`,
-  `player_track_summary`, `head_to_head_races`, `head_to_head_cups`, `hit_summary`, `hit_pairs`, `night_scores` and
+  for races and cups, hits, turbos in a row, and track records. Any SQLite browser can open the database. Its views `player_cup_summary`,
+  `player_track_summary`, `head_to_head_races`, `head_to_head_cups`, `hit_summary`, `hit_pairs`, `fire_summary`, `player_track_fires`, `fire_records`, `night_scores` and
   `track_records` hold the same tables. The schema is `tools/special_nights/schema.sql`. The game holds the file open only
   while saving, so it can be read while the game runs. Back it up: it is your group's history.
 

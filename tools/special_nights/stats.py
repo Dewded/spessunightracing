@@ -217,6 +217,33 @@ def report(db: sqlite3.Connection) -> str:
 
     sections.append(
         _table(
+            "Turbos in a row (the fire never went out)",
+            ["Player", "Races", "Best", "On", "Average", "Longest fire", "Slide turbos", "Perfect"],
+            [
+                (player, races, f"x{combo}", track, average, _ms(longest), turbos, f"{100 * perfect // turbos} %" if turbos else "-")
+                for player, races, combo, track, average, longest, turbos, perfect in db.execute(
+                    """SELECT player, races, best_combo, best_combo_track, avg_combo, longest_ms, slide_turbos, perfect_turbos
+                       FROM fire_summary ORDER BY best_combo DESC, longest_ms DESC, player"""
+                ).fetchall()
+            ],
+        )
+    )
+
+    sections.append(
+        _table(
+            "Turbos in a row, by track",
+            ["Track", "Record", "Time", "By"],
+            [
+                (track, f"x{combo}", _ms(ms), player)
+                for track, combo, ms, player in db.execute(
+                    "SELECT track_name, combo, combo_ms, player FROM fire_records ORDER BY level_id"
+                ).fetchall()
+            ],
+        )
+    )
+
+    sections.append(
+        _table(
             "Track records",
             ["Track", "Best lap", "By", "Top speed", "By"],
             [

@@ -21,6 +21,9 @@
 	"WHERE attacker_human = 1 AND own = 0 AND weapon IN (" weapons ") GROUP BY attacker HAVING SUM(hits) >= " least " ORDER BY 2 DESC"
 #define SN_AWARD_MOST(value, text, least) \
 	"SELECT player, SUM(" value "), " text " FROM temp.sn_rows GROUP BY player HAVING SUM(" value ") >= " least " ORDER BY 2 DESC"
+// The best on the track of row s before the cups this is about; nothing where nobody had one.
+#define SN_AWARD_OLD_COMBO \
+	"(SELECT MAX(o.combo) FROM main.counted_fires o WHERE o.level_id = s.level_id AND o.cup_run NOT IN (SELECT cup_run FROM temp.sn_scope))"
 
 enum SpecialNightsAwardKind
 {
@@ -43,6 +46,15 @@ global_variable const struct SpecialNightsAward s_snAwards[] = {
      "AND o.cup_run NOT IN (SELECT cup_run FROM temp.sn_scope)) AS old, "
      "ROW_NUMBER() OVER (PARTITION BY s.level_id ORDER BY s.best_lap_ms) AS n FROM temp.sn_rows s WHERE s.best_lap_ms IS NOT NULL) "
      "WHERE n = 1 AND best_lap_ms < old ORDER BY 2 DESC"},
+    {"ON FIRE", 150, SN_AWARD_BEST,
+     "SELECT player, combo, CASE WHEN combo > " SN_AWARD_OLD_COMBO " THEN 'X' || combo || ', ' || track_name || ' RECORD' "
+     "ELSE combo || ' IN A ROW, ' || track_name END "
+     "FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY player ORDER BY combo DESC, longest_ms DESC) AS n FROM temp.sn_rows) s "
+     "WHERE n = 1 AND combo >= 5 ORDER BY 2 DESC"},
+    {"COMBO RECORD", 125, SN_AWARD_EACH, // the others that were one
+     "SELECT player, 1, 'X' || combo || ', ' || track_name FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY level_id ORDER BY combo DESC) AS n "
+     "FROM temp.sn_rows) s WHERE n = 1 AND combo >= 5 AND combo > " SN_AWARD_OLD_COMBO
+     " AND combo < (SELECT MAX(combo) FROM temp.sn_rows) ORDER BY combo DESC"},
     {"FASTEST LAPS", 110, SN_AWARD_BEST,
      "SELECT player, COUNT(*), CASE COUNT(*) WHEN 1 THEN " SN_AWARD_LAP " || ', ' || track_name ELSE 'BEST ON ' || COUNT(*) || ' TRACKS' END FROM ("
      "SELECT *, ROW_NUMBER() OVER (PARTITION BY level_id ORDER BY best_lap_ms) AS n FROM temp.sn_rows WHERE best_lap_ms IS NOT NULL) "
@@ -86,6 +98,12 @@ global_variable const struct SpecialNightsAward s_snAwards[] = {
     {"BAD BLOOD", 85, SN_AWARD_BEST,
      "SELECT attacker, SUM(hits), 'HIT ' || victim || ' ' || SUM(hits) || ' TIMES' FROM temp.sn_hits "
      "WHERE attacker_human = 1 AND victim_human = 1 AND own = 0 AND weapon <> 'CLOCK' GROUP BY attacker, victim HAVING SUM(hits) >= 3 ORDER BY 2 DESC"},
+    {"ETERNAL FLAME", 90, SN_AWARD_BEST, // unless it is the fire of the best combo
+     "SELECT player, MAX(longest_ms), " SN_AWARD_CLOCK(
+         "longest_ms") " || ' ON ' || track_name FROM temp.sn_rows "
+                       "WHERE (SELECT combo FROM temp.sn_rows ORDER BY longest_ms DESC LIMIT 1) < (SELECT MAX(combo) FROM temp.sn_rows) "
+                       "GROUP BY player HAVING MAX(longest_ms) >= 8000 ORDER BY 2 DESC"},
+    {"PERFECTIONIST", 88, SN_AWARD_BEST, SN_AWARD_MOST("perfect_turbos", "SUM(perfect_turbos) || ' PERFECT TURBOS'", "5")},
     {"TOP SPEED", 85, SN_AWARD_BEST, "SELECT player, MAX(top_speed), 'ON ' || track_name FROM temp.sn_rows GROUP BY player ORDER BY 2 DESC"},
     {"HIGH FLYER", 80, SN_AWARD_BEST, SN_AWARD_MOST("air_ms", SN_AWARD_CLOCK("SUM(air_ms)") " || ' IN THE AIR'", "5000")},
     {"SIDEWAYS", 80, SN_AWARD_BEST, SN_AWARD_MOST("drift_ms", SN_AWARD_CLOCK("SUM(drift_ms)") " || ' OF DRIFTING'", "5000")},
@@ -144,8 +162,9 @@ internal b32 SpecialNights_DbScope(sqlite3 *db, const char *sql, const char *tex
 	    "CREATE TEMP TABLE sn_scope (cup_run TEXT PRIMARY KEY);"
 	    "CREATE TEMP VIEW sn_rows AS SELECT rr.race_id, rr.slot, rr.player, rr.place, rr.finished, rr.race_time_ms, rr.best_lap_ms, "
 	    "rr.turbo_ms, rr.top_speed, rr.turbos, rr.cup_run, rr.track_index, rr.level_id, rr.track_name, d.worst_place, d.lead_ms, d.air_ms, "
-	    "d.drift_ms, d.longest_shot_ms, d.crates, d.wumpa, d.falls FROM main.counted_race_results rr "
+	    "d.drift_ms, d.longest_shot_ms, d.crates, d.wumpa, d.falls, f.combo, f.longest_ms, f.perfect_turbos FROM main.counted_race_results rr "
 	    "LEFT JOIN main.race_details d ON d.race_id = rr.race_id AND d.slot = rr.slot "
+	    "LEFT JOIN main.race_fires f ON f.race_id = rr.race_id AND f.slot = rr.slot "
 	    "WHERE rr.human = 1 AND rr.cup_run IN (SELECT cup_run FROM sn_scope);"
 	    "CREATE TEMP VIEW sn_hits AS SELECT * FROM main.counted_hits WHERE cup_run IN (SELECT cup_run FROM sn_scope);",
 	    "scope");

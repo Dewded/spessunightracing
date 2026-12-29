@@ -12,7 +12,7 @@
 #if defined(CTR_NATIVE)
 
 #define SN_SCREEN_MAX_CHARTS  9 // eight years of points, and Elo
-#define SN_SCREEN_MAX_PAGES   (9 + SN_SCREEN_MAX_CHARTS + SPECIAL_NIGHTS_ROSTER_MAX)
+#define SN_SCREEN_MAX_PAGES   (11 + SN_SCREEN_MAX_CHARTS + SPECIAL_NIGHTS_ROSTER_MAX)
 #define SN_SCREEN_MAX_ROWS    32
 #define SN_SCREEN_MAX_COLS    6
 #define SN_SCREEN_CELL_BYTES  20
@@ -560,6 +560,32 @@ internal void SpecialNights_LoadStatsPages(void)
 		                       NULL, 0);
 	}
 
+	page = SpecialNights_NewPage("Turbo Combos");
+	if (page != NULL)
+	{
+		SpecialNights_AddColumn(page, 16, 0, "PLAYER");
+		SpecialNights_AddColumn(page, 236, JUSTIFY_RIGHT, "BEST");
+		SpecialNights_AddColumn(page, 250, 0, "ON");
+		SpecialNights_AddColumn(page, 496, JUSTIFY_RIGHT, "LONGEST");
+		SpecialNights_FillPage(db, page,
+		                       "SELECT player, 'X' || NULLIF(best_combo, 0), best_combo_track, printf('%d:%02d', longest_ms / 60000, longest_ms / 1000 % 60) "
+		                       "FROM fire_summary ORDER BY best_combo DESC, longest_ms DESC, player",
+		                       NULL, 0);
+	}
+
+	page = SpecialNights_NewPage("Combo Records");
+	if (page != NULL)
+	{
+		SpecialNights_AddColumn(page, 16, 0, "TRACK");
+		SpecialNights_AddColumn(page, 250, JUSTIFY_RIGHT, "BEST");
+		SpecialNights_AddColumn(page, 318, JUSTIFY_RIGHT, "TIME");
+		SpecialNights_AddColumn(page, 332, 0, "BY");
+		SpecialNights_FillPage(db, page,
+		                       "SELECT track_name, 'X' || combo, printf('%d:%02d', combo_ms / 60000, combo_ms / 1000 % 60), player FROM fire_records "
+		                       "ORDER BY level_id",
+		                       NULL, 0);
+	}
+
 	page = SpecialNights_NewPage("Best Laps");
 	if (page != NULL)
 	{
@@ -610,14 +636,16 @@ internal void SpecialNights_LoadStatsPages(void)
 			break;
 		}
 		SpecialNights_AddColumn(page, 16, 0, "TRACK");
-		SpecialNights_AddColumn(page, 250, JUSTIFY_RIGHT, "RCS");
-		SpecialNights_AddColumn(page, 304, JUSTIFY_RIGHT, "WIN");
-		SpecialNights_AddColumn(page, 384, JUSTIFY_RIGHT, "AVG");
-		SpecialNights_AddColumn(page, 496, JUSTIFY_RIGHT, "BEST LAP");
-		SpecialNights_FillPage(db, page,
-		                       "SELECT track_name, races, wins, printf('%.2f', avg_place), best_lap_ms FROM player_track_summary "
-		                       "WHERE player = ?1 ORDER BY level_id",
-		                       players[i], 1u << 4);
+		SpecialNights_AddColumn(page, 236, JUSTIFY_RIGHT, "RCS");
+		SpecialNights_AddColumn(page, 282, JUSTIFY_RIGHT, "WIN");
+		SpecialNights_AddColumn(page, 336, JUSTIFY_RIGHT, "AVG");
+		SpecialNights_AddColumn(page, 408, JUSTIFY_RIGHT, "COMBO");
+		SpecialNights_AddColumn(page, 500, JUSTIFY_RIGHT, "LAP");
+		SpecialNights_FillPage(
+		    db, page,
+		    "SELECT t.track_name, t.races, t.wins, printf('%.2f', t.avg_place), 'X' || NULLIF(f.best_combo, 0), t.best_lap_ms FROM player_track_summary t "
+		    "LEFT JOIN player_track_fires f ON f.player = t.player AND f.level_id = t.level_id WHERE t.player = ?1 ORDER BY t.level_id",
+		    players[i], 1u << 5);
 	}
 
 	sqlite3_close(db);
