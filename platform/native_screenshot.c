@@ -14,7 +14,6 @@
 struct NativeScreenshot
 {
 	b32 wanted;
-	b32 watched; // the frame to be taken was looked at from its start
 	u64 until; // when the words on the screen go away
 	SDL_Thread *writer;
 	char path[128];
@@ -94,14 +93,6 @@ void NativeScreenshot_BeforeSwap(int x, int y, int w, int h)
 	{
 		return;
 	}
-	if (!s_nativeScreenshot.watched)
-	{
-		s_nativeScreenshot.watched = true;
-		NativeGpu_CornerWatch(true);
-		return;
-	}
-	s_nativeScreenshot.watched = false;
-	NativeGpu_CornerWatch(false);
 	s_nativeScreenshot.wanted = false;
 	if ((w <= 0) || (h <= 0))
 	{
@@ -138,7 +129,7 @@ void NativeScreenshot_BeforeSwap(int x, int y, int w, int h)
 
 	NativeScreenshot_Name();
 	Platform_LogWarn("[CTR Native] Screenshot %s, and what is in it: %s\n", s_nativeScreenshot.path, s_nativeScreenshot.notes);
-	SpecialNights_ScreenshotNotes(s_nativeScreenshot.notes, s_nativeScreenshot.path, NativeGpu_CornerText());
+	SpecialNights_ScreenshotNotes(s_nativeScreenshot.notes, s_nativeScreenshot.path);
 	s_nativeScreenshot.until = SDL_GetTicks() + NATIVE_SCREENSHOT_SHOWN_MS;
 	s_nativeScreenshot.writer = SDL_CreateThread(NativeScreenshot_Write, "screenshot", picture);
 	if (s_nativeScreenshot.writer == NULL)

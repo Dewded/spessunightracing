@@ -89,18 +89,28 @@ struct UiElement3D
 	// 0x38 bytes
 };
 
+#if defined(CTR_NATIVE)
+// Special Nights: cups can have four players, and the lap times of players 3 and 4 went into what
+// comes next in memory: the push buffer of the multiplayer wumpa fruit.
+#define UI_LAP_TIME_SLOTS (8 * 7)
+#else
+#define UI_LAP_TIME_SLOTS (2 * 7)
+#endif
+
 struct UILapTimes
 {
 	// NOTE(aalhendi): Each digit has seven lap slots for each of two players.
 	// One array keeps player-two indexing within the declared C object.
-	s32 minuteUnits[14];
-	s32 centisecondTens[14];
-	s32 centisecondUnits[14];
-	s32 secondTens[14];
-	s32 secondUnits[14];
+	s32 minuteUnits[UI_LAP_TIME_SLOTS];
+	s32 centisecondTens[UI_LAP_TIME_SLOTS];
+	s32 centisecondUnits[UI_LAP_TIME_SLOTS];
+	s32 secondTens[UI_LAP_TIME_SLOTS];
+	s32 secondUnits[UI_LAP_TIME_SLOTS];
 };
 
+#if !defined(CTR_NATIVE)
 CTR_STATIC_ASSERT(sizeof(struct UILapTimes) == 0x118);
+#endif
 
 struct UIMap
 {
