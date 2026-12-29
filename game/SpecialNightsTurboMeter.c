@@ -2,28 +2,38 @@
 
 // Special Nights: the turbo meter of races with 3 or 4 players (native builds only).
 //
-// In front is a bar for the timing of the next press and nothing else. It fills in one second,
-// grey as long as a press fizzles. From the taller second half on the whole bar takes the
-// colour of what a press is worth right now: red, orange, yellow, and green in the last 3
-// frames. The fire has no scale. The time it has left is a fuse that burns down under the bar,
-// and behind the bar stands a flame: the more of it and the faster, the bigger. Everything is
-// at the bottom right of a view and fills from left to right.
+// It is put together from what the game has: the speedometer's segments with their white edges
+// and black shadow, the grey and the green to red of the slide meter, the sprite of the exhaust for all fire and smoke, the lines of a kart's sparks, and the
+// letters of the HUD at their real size.
+//
+// In front is a swoop for the timing of the next press and nothing else. It fills in one second.
+// Green: a press fizzles, as in the original. From the tick in the middle on it works, and the
+// bar goes over yellow and orange to red. The fire has no scale. The time it has left is a fuse
+// that burns down under the bar, and behind the bar stands a flame: the more of it and the
+// faster, the bigger. Everything is at the bottom right of a view and fills from left to right.
 //
 // This only draws. What it shows is worked out in SpecialNightsTurboWatch.c.
 
 #if defined(CTR_NATIVE)
 
-#define SN_TM_WIDE    54    // both bars. The original's was 49.
-#define SN_TM_TEXT    0.65f // times the small font
-#define SN_TM_ZONES   5
-#define SN_TM_COMBO      30 // turbos in a row make the number as big as it gets
+#define SN_TM_WIDE       54 // the original's was 49
+#define SN_TM_ZONES      5
+#define SN_TM_COMBO      30 // turbos in a row make the flame as big as the number can make it
+#define SN_TM_BIG        10 // from here on the number has the big letters
+#define SN_TM_FIRE_ICONS 1  // the sprites of the exhaust: a group that every track has
 
 // Up from the foot of the meter.
 #define SN_TM_FUSE       2 // the middle of the fuse
-#define SN_TM_BAR        5
-#define SN_TM_LOW        4 // the half where a press fizzles
-#define SN_TM_HIGH       9 // the half where it works
-#define SN_TM_COMBO_FOOT 17
+#define SN_TM_BAR        6
+#define SN_TM_LOW        2     // the bar's height at its left end
+#define SN_TM_HIGH       12    // and at its right one
+#define SN_TM_BASE       51.0f // its length at the bottom
+#define SN_TM_LEAN       0.25f // to the right for every line up
+#define SN_TM_BEND       1.9f
+#define SN_TM_POINTS     14
+#define SN_TM_COMBO_FOOT 21
+
+#define SN_TM_WIDEST     80 // a word that lands
 
 // What is drawn first is on top.
 
@@ -36,6 +46,13 @@ struct SpecialNightsTmPen
 	s32 foot; // the lowest line
 	s32 shake;
 	u32 time;
+};
+
+// How a sprite goes over what is behind it: the PS1's modes, from 1.
+enum SpecialNightsTmMode
+{
+	SN_TM_ADD = 2,
+	SN_TM_TAKE = 3,
 };
 
 internal Color SpecialNights_TmColor(float r, float g, float b)
@@ -54,33 +71,23 @@ internal Color SpecialNights_TmMix(Color a, Color b, float t)
 
 internal s16 SpecialNights_TmX(const struct SpecialNightsTmPen *pen, float along)
 {
-	// Sparks and glow stop at the end of the view: next to it is another player's.
+	// Sparks and fire stop at the end of the view: next to it is another player's.
 	const s32 x = pen->edge - pen->wide + (s32)floorf(along + 0.5f) + pen->shake;
 	return (s16)((x < pen->end) ? x : pen->end);
 }
 
 // Four corners: the left side's top, the right side's top, and the same at the bottom.
-internal void SpecialNights_TmShape(const struct SpecialNightsTmPen *pen, const float at[4][2], const Color color[4], b32 light)
+internal void SpecialNights_TmShape(const struct SpecialNightsTmPen *pen, const float at[4][2], Color c)
 {
-	struct GlowPacket
-	{
-		DR_TPAGE page;
-		POLY_G4 poly;
-	};
 	struct PrimMem *mem = &pen->gGT->backBuffer->primMem;
-	u32 *ot = pen->gGT->pushBuffer_UI.ptrOT;
-	struct GlowPacket *packet = (struct GlowPacket *)mem->cursor;
-	POLY_G4 *p = light ? &packet->poly : (POLY_G4 *)mem->cursor;
-	if ((void *)packet > (void *)mem->guardEnd)
+	POLY_F4 *p = (POLY_F4 *)mem->cursor;
+	if ((void *)p > (void *)mem->guardEnd)
 	{
 		return;
 	}
 	mem->cursor = (void *)(p + 1);
-	setPolyG4(p);
-	setRGB0(p, color[0].r, color[0].g, color[0].b);
-	setRGB1(p, color[1].r, color[1].g, color[1].b);
-	setRGB2(p, color[2].r, color[2].g, color[2].b);
-	setRGB3(p, color[3].r, color[3].g, color[3].b);
+	setPolyF4(p);
+	setRGB0(p, c.r, c.g, c.b);
 	p->x0 = SpecialNights_TmX(pen, at[0][0]);
 	p->y0 = (s16)floorf(at[0][1] + 0.5f);
 	p->x1 = SpecialNights_TmX(pen, at[1][0]);
@@ -89,61 +96,93 @@ internal void SpecialNights_TmShape(const struct SpecialNightsTmPen *pen, const 
 	p->y2 = (s16)floorf(at[2][1] + 0.5f);
 	p->x3 = SpecialNights_TmX(pen, at[3][0]);
 	p->y3 = (s16)floorf(at[3][1] + 0.5f);
-	if (!light)
-	{
-		AddPrim(ot, p);
-		return;
-	}
-	// The draw mode, an empty command and the shape are one packet, as in CTR_Box_DrawClearBox.
-	setcode(p, 0x3a);
-	p->tag = 0;
-	setlen(packet, 10);
-	packet->page.code[0] = (1u << 5) | 0xe1000e00u;
-	AddPrim(ot, packet);
+	AddPrim(pen->gGT->pushBuffer_UI.ptrOT, p);
 }
 
-internal void SpecialNights_TmBox(const struct SpecialNightsTmPen *pen, float from, float to, float top, float bottom, Color near0, Color far0, float darker)
+internal void SpecialNights_TmBox(const struct SpecialNightsTmPen *pen, float from, float to, float top, float bottom, Color c)
 {
 	const float at[4][2] = {{from, top}, {to, top}, {from, bottom}, {to, bottom}};
-	const Color black = {0};
-	const Color color[4] = {near0, far0, SpecialNights_TmMix(near0, black, darker), SpecialNights_TmMix(far0, black, darker)};
-	SpecialNights_TmShape(pen, at, color, false);
+	SpecialNights_TmShape(pen, at, c);
 }
 
-// Light that fades to its edges.
-internal void SpecialNights_TmGlow(const struct SpecialNightsTmPen *pen, float x, float y, float wide, float tall, Color c)
+// A spark as karts strike them from walls: a line of light that is gone at its tail.
+internal void SpecialNights_TmSpark(const struct SpecialNightsTmPen *pen, float x, float y, float tailX, float tailY, Color c)
 {
-	const Color none = {0};
-	for (s32 i = 0; i < 4; i++)
+	struct SparkPacket
 	{
-		const float dx = ((i & 1) != 0) ? wide : -wide;
-		const float dy = ((i & 2) != 0) ? tall : -tall;
-		const float at[4][2] = {{x, y}, {x + dx, y}, {x, y + dy}, {x + dx * 0.7f, y + dy * 0.7f}};
-		const Color color[4] = {c, none, none, none};
-		SpecialNights_TmShape(pen, at, color, true);
+		DR_TPAGE page;
+		LINE_G2 line;
+	};
+	struct PrimMem *mem = &pen->gGT->backBuffer->primMem;
+	struct SparkPacket *packet = (struct SparkPacket *)mem->cursor;
+	LINE_G2 *p = &packet->line;
+	if ((void *)packet > (void *)mem->guardEnd)
+	{
+		return;
 	}
+	mem->cursor = (void *)(packet + 1);
+	setRGB0(p, c.r, c.g, c.b);
+	setRGB1(p, 0, 0, 0);
+	p->x0 = SpecialNights_TmX(pen, x);
+	p->y0 = (s16)floorf(y + 0.5f);
+	p->x1 = SpecialNights_TmX(pen, tailX);
+	p->y1 = (s16)floorf(tailY + 0.5f);
+	// The draw mode, an empty command and the line are one packet, as the game's sparks are.
+	setcode(p, 0x52);
+	p->tag = 0;
+	setlen(packet, 6);
+	packet->page.code[0] = (1u << 5) | 0xe1000e00u;
+	AddPrim(pen->gGT->pushBuffer_UI.ptrOT, packet);
 }
 
-// Text that ends `at` units to the left of the right end. When it swells it grows away from
-// the end of the view.
-internal void SpecialNights_TmText(const struct SpecialNightsTmPen *pen, const char *text, float at, s32 foot, float size, s32 look,
-                                   const struct SpecialNightsJuice *j, b32 outline)
+// A puff of the exhaust. tall: of the sprite, which fades to its edges.
+internal void SpecialNights_TmPuff(const struct SpecialNightsTmPen *pen, float x, float y, float tall, s32 frame, Color c, enum SpecialNightsTmMode mode)
 {
-	const s32 wide = SpecialNights_JuiceWidth(text, FONT_SMALL, size);
-	const s32 middle = pen->edge - (s32)at - wide / 2 + pen->shake;
-	const s32 last = pen->end - 2 - (s32)((float)wide * j->wide * 0.5f);
-	const s32 x = (middle < last) ? middle : last;
-	SpecialNights_DrawJuicy(pen->gGT, text, x, foot, FONT_SMALL, size, look, j);
-	if (outline)
+	struct IconGroup *group = pen->gGT->iconGroup[SN_TM_FIRE_ICONS];
+	struct PrimMem *mem = &pen->gGT->backBuffer->primMem;
+	POLY_FT4 *p = (POLY_FT4 *)mem->cursor;
+	if ((group == NULL) || (group->numIcons <= 0) || ((void *)p > (void *)mem->guardEnd))
 	{
-		// In front of the flame. The shadow has the right and the lower side already.
-		static const Color s_dark[4] = {{0}, {0}, {0}, {0}};
-		static const s8 s_side[3][2] = {{-1, 0}, {0, -1}, {1, 0}};
-		for (s32 i = 0; i < (s32)len(s_side); i++)
-		{
-			SpecialNights_JuiceLayer(pen->gGT, text, x + s_side[i][0], foot + s_side[i][1] - (s32)j->up, FONT_SMALL, size * j->wide, size * j->tall, s_dark);
-		}
+		return;
 	}
+	frame = (frame < group->numIcons) ? frame : (group->numIcons - 1);
+	DecalHUD_DrawPolyFT4((ICONGROUP_GETICONS(group))[frame], 0, 0, mem, pen->gGT->pushBuffer_UI.ptrOT, (u8)mode, FP(1.0));
+	if ((void *)p == (void *)mem->cursor)
+	{
+		return;
+	}
+	// A unit across is a little over half as long as one down.
+	const float wide = tall * 1.75f;
+	const s32 left = pen->edge - pen->wide + pen->shake + (s32)floorf(x - wide * 0.5f + 0.5f);
+	const s32 right = left + (s32)(wide + 0.5f);
+	const s32 top = (s32)floorf(y - tall * 0.5f + 0.5f);
+	s32 stop = right;
+	if (right > pen->end)
+	{
+		// Cut at the end of the view.
+		stop = (left < pen->end) ? pen->end : left;
+		p->u1 = p->u3 = (u8)(p->u0 + (p->u1 - p->u0) * (stop - left) / (right - left));
+	}
+	setcode(p, 0x2e);
+	setRGB0(p, c.r / 2, c.g / 2, c.b / 2);
+	p->x0 = p->x2 = (s16)left;
+	p->x1 = p->x3 = (s16)stop;
+	p->y0 = p->y1 = (s16)top;
+	p->y2 = p->y3 = (s16)(top + (s32)(tall + 0.5f));
+}
+
+// One line of the HUD's letters. at: units from the right end. They have their size and their
+// black edge from the game, only landing squashes them.
+internal void SpecialNights_TmText(const struct SpecialNightsTmPen *pen, const char *text, s32 at, s32 foot, s32 font, s32 look,
+                                   const struct SpecialNightsJuice *j)
+{
+	const s32 wide = DecalFont_GetLineWidth((char *)text, (s16)font);
+	// A long word doesn't get wider: it would be in front of the kart.
+	const float stretch = fminf(j->wide, fmaxf(1.0f, (float)SN_TM_WIDEST / (float)wide));
+	const s32 middle = pen->edge - at - wide / 2 + pen->shake;
+	const s32 last = pen->end - 1 - (s32)((float)wide * stretch * 0.5f);
+	SpecialNights_JuiceLayer(pen->gGT, text, (middle < last) ? middle : last, foot - (s32)j->up, font, stretch, j->tall,
+	                         (const Color *)data.ptrColor[j->flash ? WHITE : look]);
 }
 
 internal float SpecialNights_TmNoise(u32 a, u32 b)
@@ -160,23 +199,26 @@ internal float SpecialNights_TmWander(u32 a, u32 time, u32 frames)
 	return SpecialNights_TmNoise(a, time / frames) * (1.0f - t) + SpecialNights_TmNoise(a, time / frames + 1) * t;
 }
 
-// t: 0 where the fire comes from .. 1 where it is hottest.
-internal Color SpecialNights_FireColor(enum SpecialNightsFire fire, float t)
+struct SpecialNightsTmFire
 {
-	static const Color s_ramp[4][3] = {
-	    {{.r = 70, .g = 66, .b = 72}, {.r = 110, .g = 105, .b = 112}, {.r = 170, .g = 165, .b = 170}},
-	    {{.r = 205, .g = 30, .b = 8}, {.r = 255, .g = 118, .b = 0}, {.r = 255, .g = 225, .b = 70}},
-	    {{.r = 255, .g = 120, .b = 0}, {.r = 255, .g = 208, .b = 40}, {.r = 255, .g = 255, .b = 220}},
-	    {{.r = 20, .g = 60, .b = 225}, {.r = 50, .g = 160, .b = 255}, {.r = 215, .g = 250, .b = 255}},
+	Color core, body, tip;
+};
+
+// The colours of the exhaust flames, those of a turbo pad and those of a super turbo pad.
+internal const struct SpecialNightsTmFire *SpecialNights_TmFire(enum SpecialNightsFire fire)
+{
+	static const struct SpecialNightsTmFire s_fires[4] = {
+	    {{.r = 120, .g = 120, .b = 120}, {.r = 80, .g = 80, .b = 80}, {.r = 40, .g = 40, .b = 40}},
+	    {{.r = 255, .g = 190, .b = 60}, {.r = 255, .g = 92, .b = 8}, {.r = 190, .g = 22, .b = 0}},
+	    {{.r = 255, .g = 245, .b = 150}, {.r = 255, .g = 160, .b = 20}, {.r = 230, .g = 60, .b = 0}},
+	    {{.r = 190, .g = 235, .b = 255}, {.r = 30, .g = 130, .b = 255}, {.r = 0, .g = 40, .b = 210}},
 	};
-	t = fmaxf(0.0f, fminf(t, 1.0f)) * 2.0f;
-	return (t < 1.0f) ? SpecialNights_TmMix(s_ramp[fire][0], s_ramp[fire][1], t) : SpecialNights_TmMix(s_ramp[fire][1], s_ramp[fire][2], t - 1.0f);
+	return &s_fires[fire];
 }
 
 internal void SpecialNights_TmSparks(const struct SpecialNightsTmPen *pen, float x, float y, s32 age, s32 count, float far0, Color c)
 {
 	const float t = (float)age / 10.0f;
-	const Color none = {0};
 	if ((age < 1) || (age > 10))
 	{
 		return;
@@ -185,149 +227,175 @@ internal void SpecialNights_TmSparks(const struct SpecialNightsTmPen *pen, float
 	{
 		const float turn = ((float)i + 0.6f * SpecialNights_TmNoise((u32)i, 7)) * 6.2831853f / (float)count;
 		const float out = far0 * (0.6f + 0.4f * SpecialNights_TmNoise((u32)i, 3)) * (1.0f - (1.0f - t) * (1.0f - t));
-		const float in0 = out * (0.35f + 0.5f * t);
-		// A unit across is a little over half as long as one down.
-		const float cx = cosf(turn) * 1.7f, cy = sinf(turn);
-		const float at[4][2] = {{x + cx * out, y + cy * out},
-		                        {x + cx * in0 - cy * 1.6f, y + cy * in0 + cx * 0.6f},
-		                        {x + cx * in0 + cy * 1.6f, y + cy * in0 - cx * 0.6f},
-		                        {x + cx * in0 * 0.5f, y + cy * in0 * 0.5f}};
-		const Color color[4] = {c, c, c, none};
-		SpecialNights_TmShape(pen, at, color, false);
+		const float tail = out * (0.35f + 0.5f * t);
+		const float cx = cosf(turn) * 1.75f, cy = sinf(turn), fall = 5.0f * t * t;
+		SpecialNights_TmSpark(pen, x + cx * out, y + cy * out + fall, x + cx * tail, y + cy * tail + fall * 0.5f, c);
 	}
+}
+
+// The bar's outline: one clean curve from a thin tip up to the full height.
+struct SpecialNightsTmSwoop
+{
+	s32 count;
+	float part[SN_TM_POINTS]; // of the way, 0 .. 1
+	float height[SN_TM_POINTS];
+};
+
+internal float SpecialNights_TmShut(float open)
+{
+	return 0.55f + 0.45f * open;
+}
+
+internal float SpecialNights_TmHeight(float part, float open)
+{
+	return ((float)SN_TM_LOW + (float)(SN_TM_HIGH - SN_TM_LOW) * powf(part, SN_TM_BEND)) * SpecialNights_TmShut(open);
+}
+
+// The corners are where the curve crosses whole lines of the screen. Anywhere else they would
+// be rounded, and the curve would have dents.
+internal void SpecialNights_TmBend(struct SpecialNightsTmSwoop *swoop, float open)
+{
+	const float shut = SpecialNights_TmShut(open), low = (float)SN_TM_LOW * shut, high = (float)SN_TM_HIGH * shut;
+	swoop->part[0] = 0.0f;
+	swoop->height[0] = low;
+	swoop->count = 1;
+	for (float line = floorf(low) + 1.0f; (line < high - 0.01f) && (swoop->count < SN_TM_POINTS - 1); line += 1.0f)
+	{
+		swoop->part[swoop->count] = powf((line / shut - (float)SN_TM_LOW) / (float)(SN_TM_HIGH - SN_TM_LOW), 1.0f / SN_TM_BEND);
+		swoop->height[swoop->count++] = line;
+	}
+	swoop->part[swoop->count] = 1.0f;
+	swoop->height[swoop->count++] = high;
+}
+
+internal float SpecialNights_TmAlong(float part, float height)
+{
+	return part * SN_TM_BASE + height * SN_TM_LEAN;
+}
+
+// Fills the bar between two places, each 0 .. 1.
+internal void SpecialNights_TmFill(const struct SpecialNightsTmPen *pen, const struct SpecialNightsTmSwoop *swoop, float from, float to, Color c)
+{
+	const float bottom = (float)(pen->foot - SN_TM_BAR);
+	for (s32 i = 0; i + 1 < swoop->count; i++)
+	{
+		const float a = swoop->part[i], b = swoop->part[i + 1], span = b - a;
+		const float first = fmaxf(from, a), last = fminf(to, b);
+		if (last <= first)
+		{
+			continue;
+		}
+		// Rounded up, a cut hides under the line above it.
+		const float h0 = (first > a) ? ceilf(swoop->height[i] + (swoop->height[i + 1] - swoop->height[i]) * (first - a) / span) : swoop->height[i];
+		const float h1 = (last < b) ? ceilf(swoop->height[i] + (swoop->height[i + 1] - swoop->height[i]) * (last - a) / span) : swoop->height[i + 1];
+		const float at[4][2] = {{SpecialNights_TmAlong(first, h0), bottom - h0},
+		                        {SpecialNights_TmAlong(last, h1), bottom - h1},
+		                        {SpecialNights_TmAlong(first, 0.0f), bottom},
+		                        {SpecialNights_TmAlong(last, 0.0f), bottom}};
+		SpecialNights_TmShape(pen, at, c);
+	}
+}
+
+// A line across the bar. It has the corners of what is filled up to there, so nothing shows
+// between the two. cap: how far it goes over them, for the corners at both ends.
+internal void SpecialNights_TmTick(const struct SpecialNightsTmPen *pen, float part, float height, float cap, Color c, float off)
+{
+	const float bottom = (float)(pen->foot - SN_TM_BAR) + off;
+	const float top = floorf(SpecialNights_TmAlong(part, height) + 0.5f) + off, low = floorf(SpecialNights_TmAlong(part, 0.0f) + 0.5f) + off;
+	const float at[4][2] = {{top, bottom - height}, {top + 1.0f, bottom - height}, {low, bottom}, {low + 1.0f, bottom}};
+	SpecialNights_TmShape(pen, at, c);
+	if (cap > 0.0f)
+	{
+		SpecialNights_TmBox(pen, top, top + 1.0f, bottom - height - cap, bottom - height, c);
+	}
+}
+
+// The edges, as the speedometer has them: white lines with a black shadow.
+internal void SpecialNights_TmEdges(const struct SpecialNightsTmPen *pen, const struct SpecialNightsTmSwoop *swoop, float open, Color c, float off)
+{
+	const float bottom = (float)(pen->foot - SN_TM_BAR) + off;
+	const float aim = 1.0f - (float)SN_TM_PERFECT / 960.0f;
+	for (s32 i = 0; i + 1 < swoop->count; i++)
+	{
+		const float x0 = SpecialNights_TmAlong(swoop->part[i], swoop->height[i]) + off, y0 = bottom - swoop->height[i];
+		const float x1 = SpecialNights_TmAlong(swoop->part[i + 1], swoop->height[i + 1]) + off, y1 = bottom - swoop->height[i + 1];
+		const float at[4][2] = {{x0, y0 - 1.0f}, {x1, y1 - 1.0f}, {x0, y0}, {x1, y1}};
+		SpecialNights_TmShape(pen, at, c);
+	}
+	SpecialNights_TmBox(pen, -1.0f + off, SN_TM_BASE + 1.0f + off, bottom, bottom + 1.0f, c);
+	// The left end is one unit further out, the thickness of the line.
+	SpecialNights_TmTick(pen, -0.98f / SN_TM_BASE, swoop->height[0], 1.0f, c, off);
+	SpecialNights_TmTick(pen, 1.0f, swoop->height[swoop->count - 1], 1.0f, c, off);
+	// From here on it works, and here is the best of it.
+	SpecialNights_TmTick(pen, 0.5f, ceilf(SpecialNights_TmHeight(0.5f, open)), 0.0f, c, off);
+	SpecialNights_TmTick(pen, aim, ceilf(SpecialNights_TmHeight(aim, open)), 0.0f, c, off);
 }
 
 // The timing of one press.
 internal void SpecialNights_DrawTiming(const struct SpecialNightsTmPen *pen, const struct SpecialNightsTurboMeter *m, const struct Driver *d)
 {
 	static const s16 s_until[SN_TM_ZONES + 1] = {960, SN_TM_WORKS, SN_TM_GOOD, SN_TM_GREAT, SN_TM_PERFECT, 0};
-	static const Color s_worth[SN_TM_ZONES] = {{.r = 135, .g = 140, .b = 160},
-	                                           {.r = 225, .g = 45, .b = 20},
-	                                           {.r = 255, .g = 125, .b = 0},
-	                                           {.r = 255, .g = 225, .b = 30},
-	                                           {.r = 70, .g = 255, .b = 70}};
-	const Color black = {0}, white = {.r = 255, .g = 255, .b = 255}, empty = {.r = 30, .g = 30, .b = 38}, bad = {.r = 170, .g = 25, .b = 25};
+	// The speedometer's green, yellow and red.
+	static const Color s_worth[SN_TM_ZONES] = {
+	    {.r = 0, .g = 181, .b = 0}, {.r = 255, .g = 209, .b = 0}, {.r = 255, .g = 120, .b = 0}, {.r = 235, .g = 20, .b = 0}, {.r = 255, .g = 0, .b = 0}};
+	const Color black = {0}, white = {.r = 255, .g = 255, .b = 255}, grey = {.r = 128, .g = 128, .b = 128}, bad = {.r = 50, .g = 50, .b = 50};
+	const Color aim = {.r = 150, .g = 40, .b = 40}, hot = {.r = 255, .g = 235, .b = 130};
+	// Where a press fizzles, what is empty is darker.
+	const Color shade = {.r = 92, .g = 92, .b = 92}, light = {.r = 152, .g = 152, .b = 152};
 	const b32 revving = d->kartState == KS_ENGINE_REVVING;
 	const b32 locked = revving && (d->KartStates.RevEngine.lockoutFlags & REV_ENGINE_LOCKOUT_ALL);
 	const b32 running = (d->turbo_MeterRoomLeft > 0) && !locked;
 	const b32 works = !revving && (m->press >= SN_PRESS_WEAK) && (m->press <= SN_PRESS_PERFECT);
-	const float full = (float)pen->wide;
-	const float half = full * 0.5f;
-	const float bottom = (float)(pen->foot - SN_TM_BAR);
-	const float now = running ? (full * (1.0f - (float)d->turbo_MeterRoomLeft / 960.0f)) : 0.0f;
-	// Without a slide it lies low and dark, and the flame has the place.
-	float low = (float)SN_TM_LOW * (0.5f + 0.5f * m->open), high = (float)SN_TM_HIGH * (0.4f + 0.6f * m->open);
+	const float now = running ? (1.0f - (float)d->turbo_MeterRoomLeft / 960.0f) : 0.0f;
+	const float pressed = 1.0f - (float)m->pressLeft / 960.0f;
+	const float open = m->open;
+	struct SpecialNightsTmSwoop swoop;
 	s32 zone = 0;
 
+	SpecialNights_TmBend(&swoop, open);
 	while (running && (zone < SN_TM_ZONES - 1) && (d->turbo_MeterRoomLeft <= s_until[zone + 1]))
 	{
 		zone++;
 	}
 	if (revving && (zone > 0))
 	{
-		zone = 2;
-	}
-	const b32 best = zone == SN_TM_ZONES - 1;
-	if (best)
-	{
-		low += 1.0f;
-		high += 1.0f;
+		zone = 3;
 	}
 
-	// The press that just was: all of the bar flashes, then it sinks into the fire.
-	if (works && (m->pressAge < 8))
+	SpecialNights_TmEdges(pen, &swoop, open, SpecialNights_TmMix(grey, white, open), 0.0f);
+	if (works && (m->pressAge < 9))
 	{
-		const float end = full * (1.0f - (float)m->pressLeft / 960.0f);
-		const float left = (m->pressAge < 4) ? 1.0f : (1.0f - 0.22f * (float)(m->pressAge - 3));
-		const float grown = (m->pressAge < 2) ? 1.0f : 0.0f;
-		const Color c = (m->pressAge < 3) ? white : s_worth[m->press - SN_PRESS_WEAK + 1];
-		SpecialNights_TmBox(pen, 0.0f, fminf(half, end), bottom - low * left - grown, bottom, c, c, 0.0f);
-		SpecialNights_TmBox(pen, half, fmaxf(half, end), bottom - high * left - grown, bottom, c, c, 0.0f);
+		// The press that just was: the bar flashes, then what was filled drops out of it.
+		const Color c = (m->pressAge < 2) ? white : s_worth[m->press - SN_PRESS_WEAK + 1];
+		SpecialNights_TmFill(pen, &swoop, (m->pressAge < 4) ? 0.0f : (pressed * (float)(m->pressAge - 3) / 6.0f), pressed, c);
 	}
 	else if (!running && (((m->press == SN_PRESS_MISSED) && (m->pressAge < 14)) || locked))
 	{
 		// It ran out, or the engine is flooded.
-		SpecialNights_TmBox(pen, 0.0f, half, bottom - low, bottom, bad, bad, 0.0f);
-		SpecialNights_TmBox(pen, half, full, bottom - high, bottom, bad, bad, 0.0f);
+		SpecialNights_TmFill(pen, &swoop, 0.0f, 1.0f, bad);
 	}
 	else if (running)
 	{
-		const Color c = (!revving && (m->press == SN_PRESS_EARLY) && (m->pressAge < 6)) ? bad : s_worth[zone];
-		const float edge = fmaxf(0.0f, now - 2.0f);
-		SpecialNights_TmBox(pen, edge, now, bottom - ((now > half) ? high : low), bottom, white, white, 0.0f);
-		SpecialNights_TmBox(pen, 0.0f, fminf(half, edge), bottom - low, bottom, c, c, 0.25f);
-		if (edge > half)
-		{
-			SpecialNights_TmBox(pen, half, edge, bottom - high, bottom, c, c, 0.25f);
-		}
+		const b32 early = !revving && (m->press == SN_PRESS_EARLY) && (m->pressAge < 6);
+		const b32 best = (zone == SN_TM_ZONES - 1) && ((pen->time & 1) != 0);
+		SpecialNights_TmFill(pen, &swoop, 0.0f, now, early ? bad : (best ? hot : s_worth[zone]));
 	}
 
-	// What is still to come: the green box is the one to aim for.
-	SpecialNights_TmBox(pen, 0.0f, half, bottom - low, bottom, empty, empty, 0.0f);
-	for (s32 i = 1; i < SN_TM_ZONES; i++)
+	// What is still to come: the red box is the one to aim for.
+	if (!revving)
 	{
-		const float from = full * (1.0f - (float)s_until[i] / 960.0f), to = full * (1.0f - (float)s_until[i + 1] / 960.0f);
-		const b32 aim = (i == SN_TM_ZONES - 1) && !revving;
-		const Color c = SpecialNights_TmMix(empty, s_worth[revving ? 2 : i], (aim ? 0.65f : 0.33f) * m->open);
-		if (aim)
-		{
-			SpecialNights_TmBox(pen, from, from + 1.0f, bottom - high, bottom, black, black, 0.0f);
-		}
-		SpecialNights_TmBox(pen, from, to, bottom - high, bottom, c, c, 0.0f);
+		SpecialNights_TmFill(pen, &swoop, 1.0f - (float)SN_TM_PERFECT / 960.0f, 1.0f, SpecialNights_TmMix(grey, aim, open));
 	}
-	SpecialNights_TmBox(pen, -1.0f, half, bottom - low - 1.0f, bottom + 1.0f, black, black, 0.0f);
-	SpecialNights_TmBox(pen, half - 1.0f, full + 1.0f, bottom - high - 1.0f, bottom + 1.0f, black, black, 0.0f);
-
-	// Light around it tells the colour to the corner of an eye that is on the road.
-	if (works && (m->pressAge < 14) && (m->press >= SN_PRESS_GOOD))
-	{
-		const b32 perfect = m->press == SN_PRESS_PERFECT;
-		const float fade = 1.0f - (float)m->pressAge / 14.0f;
-		SpecialNights_TmGlow(pen, full * (1.0f - (float)m->pressLeft / 960.0f), bottom - 4.0f, perfect ? 40.0f : 22.0f, perfect ? 20.0f : 11.0f,
-		                     SpecialNights_TmColor(255.0f * fade, 170.0f * fade, 50.0f * fade));
-	}
-	else if (zone > 0)
-	{
-		SpecialNights_TmGlow(pen, full * 0.6f, bottom - 4.0f, full * 0.8f, 16.0f, SpecialNights_TmMix(black, s_worth[zone], best ? 0.5f : 0.25f));
-	}
-}
-
-// Three tries in a slide, or how strong the start is going to be.
-internal void SpecialNights_DrawTries(const struct SpecialNightsTmPen *pen, const struct SpecialNightsTurboMeter *m, const struct Driver *d)
-{
-	static const Color s_try[] = {{.r = 60, .g = 60, .b = 66},   {.r = 95, .g = 95, .b = 110},   {.r = 175, .g = 60, .b = 20}, {.r = 255, .g = 130, .b = 10},
-	                              {.r = 255, .g = 205, .b = 40}, {.r = 255, .g = 255, .b = 235}, {.r = 110, .g = 25, .b = 25}};
-	const Color black = {0};
-	// In the corner over the low half of the bar.
-	const float y = (float)(pen->foot - SN_TM_BAR - SN_TM_LOW) - 4.0f;
-	s32 ready = 0;
-	if (m->open < 0.5f)
-	{
-		return;
-	}
-	if (d->kartState == KS_ENGINE_REVVING)
-	{
-		const s32 third = d->const_SacredFireSpeed / SN_TM_TRIES;
-		ready = (third > 0) ? ((d->KartStates.RevEngine.boostMeter - d->const_AccelSpeed_ClassStat + third / 4) / third) : 0;
-	}
-	for (s32 i = 0; i < SN_TM_TRIES; i++)
-	{
-		const b32 fresh = (m->pressAge < 5) && (i == m->used - 1);
-		const float x = 2.0f + 7.0f * (float)i;
-		const float w = fresh ? 4.0f : 2.0f, h = fresh ? 3.0f : 1.0f;
-		const Color c = (d->kartState == KS_ENGINE_REVVING) ? ((i < ready) ? s_try[SN_PRESS_GREAT] : s_try[0]) : s_try[m->tries[i]];
-		const Color color[4] = {c, c, c, c}, dark[4] = {black, black, black, black};
-		const float at[4][2] = {{x, y - h}, {x + w, y}, {x - w, y}, {x, y + h}};
-		const float around[4][2] = {{x, y - h - 1.0f}, {x + w + 1.0f, y}, {x - w - 1.0f, y}, {x, y + h + 1.0f}};
-		SpecialNights_TmShape(pen, at, color, false);
-		SpecialNights_TmShape(pen, around, dark, false);
-	}
+	SpecialNights_TmFill(pen, &swoop, 0.0f, 0.5f, SpecialNights_TmMix(grey, shade, open));
+	SpecialNights_TmFill(pen, &swoop, 0.5f, 1.0f, SpecialNights_TmMix(grey, light, open));
+	SpecialNights_TmEdges(pen, &swoop, open, black, 1.0f);
 }
 
 // How long the fire lasts: a fuse that burns from its right end.
 internal void SpecialNights_DrawFuse(const struct SpecialNightsTmPen *pen, const struct SpecialNightsTurboMeter *m)
 {
-	const Color black = {0}, white = {.r = 255, .g = 255, .b = 255}, light = {.r = 214, .g = 178, .b = 120}, dark = {.r = 128, .g = 88, .b = 48};
+	const struct SpecialNightsTmFire *fire = SpecialNights_TmFire(m->fire);
+	const Color black = {0}, white = {.r = 255, .g = 255, .b = 255}, light = {.r = 214, .g = 170, .b = 104}, dark = {.r = 132, .g = 84, .b = 40};
 	const float y = (float)(pen->foot - SN_TM_FUSE);
 	const b32 dying = (m->reserves < 960) && !m->onPad;
 	// A quarter of the bar a second. What would run over its end is pressed into the last part.
@@ -339,116 +407,145 @@ internal void SpecialNights_DrawFuse(const struct SpecialNightsTmPen *pen, const
 		return;
 	}
 
-	// The spark that eats it.
-	const float big = (dying ? 1.5f : 1.0f) * (fresh ? 1.6f : 1.0f);
-	const Color hot = SpecialNights_FireColor(m->fire, 1.0f), warm = SpecialNights_FireColor(m->fire, dying ? 0.0f : 0.5f);
-	for (s32 layer = 0; layer < 2; layer++)
+	// What eats it: a small fire that throws sparks.
+	const float big = (dying ? 9.0f : 7.0f) + (fresh ? 4.0f : 0.0f) + 2.0f * SpecialNights_TmNoise(60, pen->time);
+	for (s32 i = 0; i < 4; i++)
 	{
-		const Color c = (layer == 0) ? white : ((((pen->time >> 1) & 1) != 0) ? hot : warm);
-		const Color star[4] = {c, c, c, c};
-		for (s32 i = 0; i < 2; i++)
-		{
-			const float ray = big * (layer + 1) * (1.4f + 1.3f * SpecialNights_TmNoise((u32)(i + 60), pen->time));
-			const float thin = big * (layer + 1) * 0.7f;
-			const float x = ((i == 0) ? ray : thin) * 1.6f, h = (i == 0) ? thin : ray;
-			const float at[4][2] = {{length, y - h}, {length + x, y}, {length - x, y}, {length, y + h}};
-			SpecialNights_TmShape(pen, at, star, false);
-		}
+		const u32 life = pen->time + (u32)i * 2u;
+		const float t = (float)(life % 7u + 1u) / 7.0f;
+		const float cx = 1.75f * (0.3f + SpecialNights_TmNoise((u32)i, life / 7u)), cy = 1.4f * SpecialNights_TmNoise((u32)i + 8u, life / 7u) - 0.9f;
+		const float x = length + 7.0f * cx * t, up = y + 6.0f * cy * t + 3.0f * t * t;
+		SpecialNights_TmSpark(pen, x, up, x - 3.0f * cx, up - 3.0f * cy, fire->core);
 	}
-	// Bits of it fly off.
-	for (s32 i = 0; i < 3; i++)
-	{
-		const u32 life = pen->time + (u32)i * 3u;
-		const float t = (float)(life % 9u) / 9.0f;
-		const float x = length + (2.0f + 7.0f * SpecialNights_TmNoise((u32)i, life / 9u)) * t;
-		const float up = y - (6.0f * SpecialNights_TmNoise((u32)i + 8u, life / 9u) - 2.0f) * t + 3.0f * t * t;
-		SpecialNights_TmBox(pen, x, x + 1.0f, up, up + 1.0f, hot, hot, 0.0f);
-	}
+	SpecialNights_TmPuff(pen, length, y - 1.0f, big, 0, white, SN_TM_ADD);
+	SpecialNights_TmPuff(pen, length, y - 1.0f, big * 1.8f, 1, fire->body, SN_TM_ADD);
 	// The cord: twisted, light and dark.
-	for (float x = 0.0f; x < length; x += 3.0f)
+	for (float x = 0.0f; x < length; x += 4.0f)
 	{
-		const float to = fminf(x + 1.5f, length), end = fminf(x + 3.0f, length);
-		const Color a = fresh ? white : light, b = fresh ? white : dark;
-		SpecialNights_TmBox(pen, x, to, y - 1.0f, y + 1.0f, a, a, 0.3f);
-		SpecialNights_TmBox(pen, to, end, y - 1.0f, y + 1.0f, b, b, 0.3f);
+		const float to = fminf(x + 2.0f, length), end = fminf(x + 4.0f, length);
+		SpecialNights_TmBox(pen, x, to, y - 1.0f, y + 1.0f, fresh ? white : light);
+		SpecialNights_TmBox(pen, to, end, y - 1.0f, y + 1.0f, fresh ? white : dark);
 	}
-	SpecialNights_TmBox(pen, -1.0f, length + 1.0f, y - 2.0f, y + 2.0f, black, black, 0.0f);
+	SpecialNights_TmBox(pen, -1.0f, length + 1.0f, y - 2.0f, y + 2.0f, black);
 }
 
-// How much fire there is: a flame behind the bar.
+// How much fire there is: a flame behind the bar, of the puffs that come out of an exhaust.
 internal void SpecialNights_DrawFlame(const struct SpecialNightsTmPen *pen, const struct SpecialNightsTurboMeter *m)
 {
 	enum
 	{
-		TONGUES = 9
+		TONGUES = 6,
+		PUFFS = 4,
+		LIFE = 12, // frames
 	};
-	static const float s_tall[3] = {0.5f, 0.76f, 1.0f}, s_wide[3] = {2.6f, 4.0f, 5.4f}, s_color[3] = {1.0f, 0.5f, 0.0f};
+	const struct SpecialNightsTmFire *fire = SpecialNights_TmFire(m->fire);
 	const Color black = {0};
-	const float foot = (float)(pen->foot - SN_TM_BAR);
+	const float foot = (float)(pen->foot - SN_TM_BAR), full = (float)pen->wide;
 	const b32 dying = (m->reserves < 960) && !m->onPad;
 	const float stack = fminf(m->shown / 6.0f, 1.0f), row = fminf((float)m->turbos / (float)SN_TM_COMBO, 1.0f);
 	const float size = 0.4f * m->heat + 0.35f * stack + 0.25f * row;
-	const float tall = (dying ? 7.0f : 11.0f) + 17.0f * size + ((m->gainAge < 8) ? (1.0f - (float)m->gainAge / 8.0f) * 8.0f : 0.0f);
+	const float tall = (dying ? 11.0f : 17.0f) + 22.0f * size + ((m->gainAge < 8) ? (1.0f - (float)m->gainAge / 8.0f) * 9.0f : 0.0f);
 	if (m->fire == SN_FIRE_NONE)
 	{
 		return;
 	}
-	for (s32 layer = 0; layer < 3; layer++)
+	// First what lights up, then, behind it, what takes the other colours away: a flame has to
+	// be seen in front of snow too.
+	for (s32 pass = 0; pass < 2; pass++)
 	{
-		const Color body = SpecialNights_FireColor(m->fire, s_color[layer]);
-		const Color tip = SpecialNights_FireColor(m->fire, s_color[layer] - 0.25f);
-		const Color color[4] = {tip, body, body, body};
-		for (s32 i = 0; i < TONGUES; i++)
+		for (s32 i = 0; i < TONGUES * PUFFS; i++)
 		{
-			const u32 own = (u32)(i + layer * 16);
-			const float part = ((float)i + 0.5f) / (float)TONGUES;
-			const float x = part * (float)pen->wide;
+			const u32 clock = pen->time + (u32)(SpecialNights_TmNoise((u32)(i % TONGUES), 5) * (float)(LIFE / PUFFS)) + (u32)(i / TONGUES * (LIFE / PUFFS));
+			const u32 birth = clock / LIFE;
+			const float t = (float)(clock % LIFE) / (float)LIFE;
+			const float part = ((float)(i % TONGUES) + 0.35f + 0.3f * SpecialNights_TmNoise((u32)i, birth)) / (float)TONGUES;
 			// Highest over the middle, as a fire is.
-			const float arch = 0.55f + 0.45f * sinf(part * 3.1415927f);
-			const float h = tall * s_tall[layer] * arch * (0.6f + 0.55f * SpecialNights_TmWander(own, pen->time + own, 4));
-			const float sway = 5.0f * (SpecialNights_TmWander(own + 50u, pen->time, 5) - 0.5f);
-			const float w = s_wide[layer] * (0.8f + 0.4f * size);
-			const float at[4][2] = {{x + sway, foot - h}, {x + w + sway * 0.3f, foot - h * 0.4f}, {x - w + sway * 0.3f, foot - h * 0.4f}, {x, foot}};
-			SpecialNights_TmShape(pen, at, color, false);
+			const float rise = tall * (0.4f + 0.45f * sinf(part * 3.1415927f) + 0.35f * SpecialNights_TmNoise((u32)(i % TONGUES), pen->time / 5u));
+			const float x = part * full + (0.5f - part) * full * 0.3f * t + 3.0f * t * (SpecialNights_TmNoise((u32)i + 80u, birth) - 0.5f);
+			// Less than half of the sprite is bright.
+			const float puff = (13.0f + 6.0f * size) * (1.0f - 0.5f * t);
+			const Color c =
+			    (t < 0.35f) ? SpecialNights_TmMix(fire->core, fire->body, t / 0.35f) : SpecialNights_TmMix(fire->body, fire->tip, (t - 0.35f) / 0.65f);
+			const float left = 1.0f - t * t * 0.5f;
+			const Color rest = SpecialNights_TmColor(255.0f - (float)c.r, 255.0f - (float)c.g, 255.0f - (float)c.b);
+			SpecialNights_TmPuff(pen, x, foot - 2.0f - rise * t, puff, 3 - (s32)(t * 4.0f),
+			                     SpecialNights_TmMix(black, (pass == 0) ? c : rest, left * ((pass == 0) ? 0.55f : 0.45f)),
+			                     (pass == 0) ? SN_TM_ADD : SN_TM_TAKE);
 		}
 	}
-	const float beat = 0.2f + 0.25f * size + 0.08f * SpecialNights_TmNoise(9, pen->time >> 1);
-	SpecialNights_TmGlow(pen, (float)pen->wide * 0.5f, foot - tall * 0.4f, 34.0f + 14.0f * size, 12.0f + 12.0f * size,
-	                     SpecialNights_TmMix(black, SpecialNights_FireColor(m->fire, 0.35f), beat));
 }
 
-// Turbos in a row without the fire going out: the more, the bigger and the hotter.
+// A press that was wasted: the smoke of it.
+internal void SpecialNights_DrawFizzle(const struct SpecialNightsTmPen *pen, const struct SpecialNightsTurboMeter *m)
+{
+	const float t = (float)m->pressAge / 12.0f;
+	if (((m->press != SN_PRESS_EARLY) && (m->press != SN_PRESS_MISSED)) || (t >= 1.0f))
+	{
+		return;
+	}
+	for (s32 i = 0; i < 4; i++)
+	{
+		const float x = SN_TM_BASE * (1.0f - (float)m->pressLeft / 960.0f) + 9.0f * ((float)i - 1.5f) * (0.5f + t);
+		const float y = (float)(pen->foot - SN_TM_BAR) - 5.0f - (9.0f + 8.0f * SpecialNights_TmNoise((u32)i, 21)) * t;
+		const float dark = 150.0f * (1.0f - t);
+		SpecialNights_TmPuff(pen, x, y, 8.0f + 9.0f * t, 1 + (s32)(t * 3.0f), SpecialNights_TmColor(dark, dark, dark), SN_TM_TAKE);
+	}
+}
+
+// Turbos in a row without the fire going out. From ten on in the letters of the place.
 internal void SpecialNights_DrawCombo(const struct SpecialNightsTmPen *pen, const struct SpecialNightsTurboMeter *m)
 {
-	static const s16 s_look[] = {SILVER, ORANGE, WHITE, BLUE};
+	static const s16 s_look[] = {SILVER, ORANGE, PAPU_YELLOW, BLUE};
 	const b32 dying = (m->reserves < 960) && !m->onPad;
 	const s32 look = (dying && ((pen->time & 2) != 0)) ? RED : s_look[m->fire];
 	const float heat = fminf((float)m->turbos / (float)SN_TM_COMBO, 1.0f);
-	const float size = SN_TM_TEXT + 0.1f + 0.4f * heat;
 	const b32 round = (m->turbos % 10) == 0;
-	const struct SpecialNightsJuice pop = SpecialNights_JuiceAt(SN_JUICE_FALL + m->gainAge, round ? 1.2f : (0.6f + 0.3f * heat));
+	const s32 font = (m->turbos >= SN_TM_BIG) ? FONT_BIG : FONT_SMALL;
+	const struct SpecialNightsJuice pop = SpecialNights_JuiceAt(SN_JUICE_FALL + m->gainAge, round ? 1.0f : (0.5f + 0.3f * heat));
 	const s32 foot = pen->foot - SN_TM_COMBO_FOOT;
 	struct SpecialNightsTmPen own = *pen;
 	char text[16];
-	sprintf(text, "x%d", (int)m->turbos);
-	const s32 wide = SpecialNights_JuiceWidth(text, FONT_SMALL, size);
-	const float x = (float)(pen->wide - wide / 2), y = (float)foot - 4.0f * size;
+	sprintf(text, "%d", (int)m->turbos);
+	const s32 wide = DecalFont_GetLineWidth(text, (s16)font);
 	if (dying)
 	{
 		// It is about to be lost.
 		own.shake += ((pen->time & 1) != 0) ? 1 : -1;
 	}
-	SpecialNights_TmText(&own, text, 0.0f, foot, size, look, &pop, true);
+	SpecialNights_TmText(&own, text, 0, foot, font, look, &pop);
+	// The small x that the fruit has too.
+	SpecialNights_TmText(&own, "x", wide, foot - ((font == FONT_BIG) ? 3 : 0), FONT_SMALL, look, &pop);
 	if (round)
 	{
-		SpecialNights_TmSparks(pen, x, y, m->gainAge, 14, 14.0f + 6.0f * heat, SpecialNights_FireColor(m->fire, 1.0f));
+		SpecialNights_TmSparks(pen, (float)(pen->wide - wide / 2), (float)foot - 6.0f, m->gainAge, 16, 16.0f + 6.0f * heat,
+		                       SpecialNights_TmFire(m->fire)->core);
 	}
-	if (m->turbos >= 10)
+}
+
+// What it says, over everything else and never wider than it has to be: a line for each word.
+internal void SpecialNights_DrawWord(const struct SpecialNightsTmPen *pen, const struct SpecialNightsTurboMeter *m, s32 foot)
+{
+	struct SpecialNightsJuice j = SpecialNights_JuiceAt(m->wordAge, (m->wordRank >= 3) ? 0.8f : 0.5f);
+	char first[sizeof(m->text)];
+	const char *second = strchr(m->word, ' ');
+	s32 letters = 0;
+	j.up *= 0.4f;
+	while ((m->word[letters] != 0) && (m->word[letters] != ' ') && (letters < (s32)sizeof(first) - 1))
 	{
-		const float beat = 0.2f + 0.25f * heat + 0.08f * SpecialNights_TmNoise(11, pen->time >> 1);
-		const Color black = {0};
-		SpecialNights_TmGlow(pen, x, y, 24.0f + 20.0f * heat, 12.0f + 8.0f * heat, SpecialNights_TmMix(black, SpecialNights_FireColor(m->fire, 0.5f), beat));
+		first[letters] = m->word[letters];
+		letters++;
 	}
+	first[letters] = 0;
+	while ((second != NULL) && (*second == ' '))
+	{
+		second++;
+	}
+	if ((second != NULL) && (*second != 0))
+	{
+		SpecialNights_TmText(pen, second, 0, foot, FONT_SMALL, m->wordLook, &j);
+		foot -= 9;
+	}
+	SpecialNights_TmText(pen, first, 0, foot, FONT_SMALL, m->wordLook, &j);
 }
 
 // posX: the right end of the original meter. posY: its foot.
@@ -477,29 +574,25 @@ void SpecialNights_DrawTurboMeter(s32 posX, s32 posY, const struct Driver *d)
 		pen.foot += (m->pressAge < 2) ? 1 : -1;
 	}
 
+	// What is drawn first is in front.
+	const b32 combo = (m->fire != SN_FIRE_NONE) && (m->turbos > 1);
 	if (m->word != NULL)
 	{
-		// At the very side of the view and hardly wider than the bars: it must not cover the road.
-		struct SpecialNightsJuice j = SpecialNights_JuiceAt(m->wordAge, (m->wordRank >= 3) ? 0.8f : 0.5f);
-		const float room = (float)(pen.wide + 16) / (float)SpecialNights_JuiceWidth(m->word, FONT_SMALL, 1.0f);
-		j.up *= 0.4f;
 		// The number of turbos in a row is never covered: words go over it.
-		SpecialNights_TmText(&pen, m->word, -4.0f, posY - SN_TM_COMBO_FOOT - ((m->turbos > 1) ? 11 : 0), fminf(room, 0.8f), m->wordLook, &j, false);
+		SpecialNights_DrawWord(&pen, m, posY - SN_TM_COMBO_FOOT - (combo ? ((m->turbos >= SN_TM_BIG) ? 18 : 10) : 0));
 	}
-	// What is drawn first is in front.
-	if ((m->fire != SN_FIRE_NONE) && (m->turbos > 1))
+	if (combo)
 	{
 		SpecialNights_DrawCombo(&pen, m);
 	}
 	if ((m->press >= SN_PRESS_GOOD) && (m->press <= SN_PRESS_PERFECT))
 	{
 		const b32 best = m->press == SN_PRESS_PERFECT;
-		SpecialNights_TmSparks(&pen, (float)pen.wide * (1.0f - (float)m->pressLeft / 960.0f), (float)(posY - SN_TM_BAR) - 4.0f, m->pressAge,
-		                       best ? 12 : ((m->press == SN_PRESS_GREAT) ? 8 : 5), best ? 15.0f : 9.0f,
-		                       SpecialNights_FireColor(SN_FIRE_HOLY, best ? 0.9f : 0.4f));
+		SpecialNights_TmSparks(&pen, SN_TM_BASE * (1.0f - (float)m->pressLeft / 960.0f), (float)(posY - SN_TM_BAR) - 5.0f, m->pressAge,
+		                       best ? 14 : ((m->press == SN_PRESS_GREAT) ? 9 : 5), best ? 17.0f : 10.0f, SpecialNights_TmFire(SN_FIRE_HOLY)->core);
 	}
-	SpecialNights_DrawTries(&pen, m, d);
 	SpecialNights_DrawTiming(&pen, m, d);
+	SpecialNights_DrawFizzle(&pen, m);
 	SpecialNights_DrawFuse(&pen, m);
 	SpecialNights_DrawFlame(&pen, m);
 }

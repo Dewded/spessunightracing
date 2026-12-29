@@ -55,8 +55,7 @@ struct SpecialNightsTurboMeter
 	// The press.
 	enum SpecialNightsPress press;
 	s32 pressAge, pressLeft;
-	u8 tries[SN_TM_TRIES];
-	s32 used, perfects;
+	s32 used, perfects; // of the slide's tries
 	float open;
 
 	// The fire.
@@ -144,16 +143,10 @@ internal void SpecialNights_MeterPressed(struct SpecialNightsTurboMeter *m, enum
 	m->pressLeft = left;
 	if (press == SN_PRESS_MISSED)
 	{
-		while (m->used < SN_TM_TRIES)
-		{
-			m->tries[m->used++] = SN_PRESS_MISSED;
-		}
+		m->used = SN_TM_TRIES;
 		return;
 	}
-	if (m->used < SN_TM_TRIES)
-	{
-		m->tries[m->used++] = (u8)press;
-	}
+	m->used++;
 	if (press == SN_PRESS_PERFECT)
 	{
 		m->perfects++;
@@ -176,7 +169,6 @@ internal void SpecialNights_MeterWatchSlide(struct SpecialNightsTurboMeter *m, c
 	const s32 success = d->KartStates.Drifting.numBoostsSuccess;
 	if (m->state != KS_DRIFTING)
 	{
-		memset(m->tries, 0, sizeof(m->tries));
 		m->used = m->perfects = 0;
 		m->attempted = m->success = 0;
 	}
@@ -204,7 +196,8 @@ internal void SpecialNights_MeterFireOut(struct SpecialNightsTurboMeter *m)
 	const s32 held = m->heldTicks / 960;
 	if ((held >= 5) || (m->turbos >= 5))
 	{
-		sprintf(m->text, "x%d  %d.%ds", (int)m->turbos, (int)held, (int)((m->heldTicks % 960) / 96));
+		// Not "s": in the small letters it looks like a 5.
+		sprintf(m->text, "x%d %d.%d SEC", (int)m->turbos, (int)held, (int)((m->heldTicks % 960) / 96));
 		SpecialNights_MeterSays(m, m->text, (held >= 10) ? PAPU_YELLOW : SILVER, 60, 5);
 	}
 	m->turbos = 0;

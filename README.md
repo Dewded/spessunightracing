@@ -220,12 +220,13 @@ over the memory card's. The third page goes to `track-lighting.txt`, which is me
 - Every character is unlocked at character select, and every Arcade difficulty (Easy, Medium, Hard) is open.
 - **The same HUD in every view:** with 3 and 4 players the weapon is top left, the fruit top right, laps and place bottom
   left and the turbos (in a battle the points) bottom right, for everybody. The original mirrors it for players 2 and 4.
-- **Turbo meter for 3 and 4 players:** a bar for the timing of the next turbo, which fills from left to right. It is grey as
-  long as a press fizzles. From the taller second half on the whole bar takes the colour of what a press is worth right
-  now: red, orange, yellow, and green (PERFECT) in the last 3 frames. The diamonds over it are the slide's three tries. The
-  fuse under the bar is the time the fire has left. The flame behind the bar is the fire itself: the longer it will burn, the
-  faster it is and the more turbos are in it, the bigger it gets. Orange is a normal turbo, gold is holy fire (a turbo
-  pad's speed, kept for as long as the fire never goes out), blue is a super turbo pad's. Any other turbo ends a blue one.
+- **Turbo meter for 3 and 4 players:** a swoop for the timing of the next turbo, which fills from left to right in the
+  game's own colours: green as long as a press fizzles, then from the mark in the middle on yellow, orange and red for
+  what a press is worth right now. The red field at its end is PERFECT, the last 3 frames, and the bar flashes there.
+  The fuse under the bar is the time the fire has left. The flame behind the bar is the fire itself: the longer it will
+  burn, the faster it is and the more turbos are in it, the bigger it gets. Orange is a normal turbo, gold is holy fire
+  (a turbo pad's speed, kept for as long as the fire never goes out), blue is a super turbo pad's. Any other turbo ends
+  a blue one. Fire and smoke are the game's own exhaust puffs, the letters those of its HUD.
 - **Turbos in a row:** the big number over the fire counts every turbo for as long as the fire stays lit, slides, jumps
   and pads alike. It grows and glows the higher it gets, bursts at every 10, and shakes when less than a second is left.
   When a long fire goes out, the meter says how far it got and how long it burnt. The best of each race goes into the
