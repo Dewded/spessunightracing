@@ -7,7 +7,7 @@
 // worth more. Its steps are as high as they are worth. The upper bar is the fire itself:
 // as long as the seconds left to burn, as high as it is fast. A new turbo adds seconds, and
 // the speed stays that of the best one for as long as the fire never goes out. Both sit at
-// the bottom right of every view and grow towards the kart.
+// the bottom right of every view and fill from left to right.
 //
 // Nothing here changes how a kart drives: every frame it looks at what the game has done.
 
@@ -280,7 +280,8 @@ internal void SpecialNights_MeterWatch(struct SpecialNightsTurboMeter *m, const 
 struct SpecialNightsTmPen
 {
 	struct GameTracker *gGT;
-	s32 edge; // the right end. "along" is how far to the left of it.
+	s32 edge; // the right end. "along" is counted from the left one.
+	s32 end;  // of the view
 	s32 wide;
 	s32 foot; // the lowest line
 	s32 shake;
@@ -303,10 +304,12 @@ internal Color SpecialNights_TmMix(Color a, Color b, float t)
 
 internal s16 SpecialNights_TmX(const struct SpecialNightsTmPen *pen, float along)
 {
-	return (s16)(pen->edge - (s32)floorf(along + 0.5f) + pen->shake);
+	// Sparks and glow stop at the end of the view: next to it is another player's.
+	const s32 x = pen->edge - pen->wide + (s32)floorf(along + 0.5f) + pen->shake;
+	return (s16)((x < pen->end) ? x : pen->end);
 }
 
-// Four corners: the right side's top, the left side's top, and the same at the bottom.
+// Four corners: the left side's top, the right side's top, and the same at the bottom.
 internal void SpecialNights_TmShape(const struct SpecialNightsTmPen *pen, const float at[4][2], const Color color[4], b32 light)
 {
 	struct GlowPacket
@@ -529,7 +532,7 @@ internal void SpecialNights_DrawTries(const struct SpecialNightsTmPen *pen, cons
 	for (s32 i = 0; i < SN_TM_TRIES; i++)
 	{
 		const b32 fresh = (m->pressAge < 5) && (i == m->used - 1);
-		const float x = (float)pen->wide - 2.0f - 7.0f * (float)i;
+		const float x = 2.0f + 7.0f * (float)i;
 		const float w = fresh ? 4.0f : 2.0f, h = fresh ? 3.0f : 1.0f;
 		const Color c = (d->kartState == KS_ENGINE_REVVING) ? ((i < ready) ? s_try[SN_PRESS_GREAT] : s_try[0]) : s_try[m->tries[i]];
 		const Color color[4] = {c, c, c, c}, dark[4] = {black, black, black, black};
@@ -659,6 +662,7 @@ void SpecialNights_DrawTurboMeter(s32 posX, s32 posY, const struct Driver *d)
 
 	pen.gGT = gGT;
 	pen.edge = posX;
+	pen.end = gGT->pushBuffer[d->driverID & 3].rect.x + gGT->pushBuffer[d->driverID & 3].rect.w;
 	pen.wide = SN_TM_WIDE;
 	pen.foot = posY;
 	pen.time = gGT->timer;
@@ -679,6 +683,8 @@ void SpecialNights_DrawTurboMeter(s32 posX, s32 posY, const struct Driver *d)
 		j.up *= 0.4f;
 		SpecialNights_TmText(&pen, m->word, -4.0f, posY - 28, fminf(room, 0.8f), m->wordLook, &j);
 	}
+	// What is drawn first is in front: the seconds stay readable through the sparks.
+	SpecialNights_DrawFireNumbers(&pen, m);
 	if ((m->press >= SN_PRESS_GOOD) && (m->press <= SN_PRESS_PERFECT))
 	{
 		const b32 best = m->press == SN_PRESS_PERFECT;
@@ -686,7 +692,6 @@ void SpecialNights_DrawTurboMeter(s32 posX, s32 posY, const struct Driver *d)
 		                       best ? 12 : ((m->press == SN_PRESS_GREAT) ? 8 : 5), best ? 15.0f : 9.0f,
 		                       SpecialNights_FireColor(SN_FIRE_HOLY, best ? 0.9f : 0.4f));
 	}
-	SpecialNights_DrawFireNumbers(&pen, m);
 	SpecialNights_DrawTries(&pen, m, d);
 	SpecialNights_DrawPressBar(&pen, m, d);
 	SpecialNights_DrawFire(&pen, m);

@@ -1,40 +1,46 @@
 #include <common.h>
 
 #if defined(CTR_NATIVE)
-// Special Nights: the original layout has the weapon of 3 or 4 players in the outer corners
-// of a 4:3 screen. In widescreen the views reach further out, so it follows to where the view
-// really ends. The bottom half of a race is the same in every view: laps and place on the
-// left, the turbo meter on the right. (Originally the right views were mirrored.)
+// Special Nights: with 3 or 4 players every view has the same layout: the weapon top left, the
+// fruit top right, laps and place bottom left, the turbo meter (or the points of a battle)
+// bottom right. Originally the right views were mirrored. It is player 1's layout, measured
+// from the sides of the view, which are further apart in widescreen.
 internal struct UiElement2D *UI_ViewCorners(const struct GameTracker *gGT, struct UiElement2D *hud)
 {
-	static const u8 s_outer[] = {UI_HUD_SLOT_WEAPON, UI_HUD_SLOT_BATTLE_WEAPON_BG, UI_HUD_SLOT_BIG1, UI_HUD_SLOT_RANK};
-	local_persist struct UiElement2D s_wide[4 * UI_HUD_SLOT_COUNT];
+	enum
+	{
+		VIEW_WIDTH = 0xfd, // what the original layout was made for
+	};
+	static const u8 s_left[] = {UI_HUD_SLOT_WEAPON, UI_HUD_SLOT_BIG1, UI_HUD_SLOT_RANK};
+	static const u8 s_right[] = {UI_HUD_SLOT_FRUIT_MODEL, UI_HUD_SLOT_WUMPA_COUNT, UI_HUD_SLOT_SLIDE_METER, UI_HUD_SLOT_BATTLE_SCORE};
+	local_persist struct UiElement2D s_views[4 * UI_HUD_SLOT_COUNT];
 	const s32 players = gGT->numPlyrCurrGame;
 	if (players < 3)
 	{
 		return hud;
 	}
-	memcpy(s_wide, hud, sizeof(s_wide[0]) * UI_HUD_SLOT_COUNT * players);
+	memcpy(s_views, hud, sizeof(s_views[0]) * UI_HUD_SLOT_COUNT * players);
 	for (s32 i = 0; i < players; i++)
 	{
 		const RECT *view = &gGT->pushBuffer[i].rect;
-		const s32 right = view->x + view->w - SCREEN_WIDTH;
-		const s32 out = (view->x < 0) ? view->x : ((right > 0) ? right : 0);
-		for (u32 k = 0; k < len(s_outer); k++)
+		const s32 wider = view->w - VIEW_WIDTH;
+		// The shines are drawn inside the view. UI_Weapon_DrawBG adds what is left of the screen.
+		const s32 inside = (view->x < 0) ? view->x : 0;
+		struct UiElement2D *slot = &s_views[i * UI_HUD_SLOT_COUNT];
+		for (u32 k = 0; k < len(s_left); k++)
 		{
-			s_wide[i * UI_HUD_SLOT_COUNT + s_outer[k]].x += (s16)out;
+			slot[s_left[k]].x = (s16)(view->x + hud[s_left[k]].x);
 		}
-		if ((gGT->gameMode1 & BATTLE_MODE) == 0)
+		for (u32 k = 0; k < len(s_right); k++)
 		{
-			struct UiElement2D *slot = &s_wide[i * UI_HUD_SLOT_COUNT];
-			slot[UI_HUD_SLOT_BIG1].x = view->x + 10;
-			slot[UI_HUD_SLOT_RANK].x = view->x + 38;
-			slot[UI_HUD_SLOT_LAP_COUNT].x = view->x + 11;
-			slot[UI_HUD_SLOT_LAP_COUNT].y = slot[UI_HUD_SLOT_BIG1].y - 22;
-			slot[UI_HUD_SLOT_SLIDE_METER].x = (s16)(view->x + view->w - 9);
+			slot[s_right[k]].x = (s16)(view->x + wider + hud[s_right[k]].x);
 		}
+		slot[UI_HUD_SLOT_BATTLE_WEAPON_BG].x = (s16)(inside + hud[UI_HUD_SLOT_BATTLE_WEAPON_BG].x);
+		slot[UI_HUD_SLOT_RACING_WEAPON_BG].x = (s16)(inside + wider + hud[UI_HUD_SLOT_RACING_WEAPON_BG].x);
+		slot[UI_HUD_SLOT_LAP_COUNT].x = slot[UI_HUD_SLOT_BIG1].x + 1;
+		slot[UI_HUD_SLOT_LAP_COUNT].y = slot[UI_HUD_SLOT_BIG1].y - 22;
 	}
-	return s_wide;
+	return s_views;
 }
 #endif
 
@@ -1194,6 +1200,9 @@ void UI_RenderFrame_Wumpa3D_2P3P4P(struct GameTracker *gGT)
 	}
 
 	struct UiElement2D *hud = data.hudStructPtr[gGT->numPlyrCurrGame - 1];
+#ifdef CTR_NATIVE
+	hud = UI_ViewCorners(gGT, hud);
+#endif
 
 	for (int playerIndex = 0; playerIndex < gGT->numPlyrCurrGame; playerIndex++, hud += UI_HUD_SLOT_COUNT)
 	{
