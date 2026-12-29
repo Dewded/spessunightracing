@@ -22,6 +22,9 @@
 #define SN_TM_GOOD    320 // before this a turbo burns shorter than the wait for it took
 #define SN_TM_WORKS   480
 
+#define SN_TM_SHOUT_REST 3 // perfect presses with holy fire that get no shout after one that did
+#define SN_TM_SHOUT_ODDS 4 // and after that, one of so many gets one
+
 enum SpecialNightsPress
 {
 	SN_PRESS_NONE,
@@ -67,6 +70,7 @@ struct SpecialNightsTurboMeter
 	const char *word;
 	char text[24];
 	s32 wordAge, wordLife, wordLook, wordRank;
+	s32 shoutRest, shout; // perfect presses to go without one, and which was the last, +1
 };
 
 // The best of a race.
@@ -136,6 +140,28 @@ internal void SpecialNights_MeterForget(struct SpecialNightsTurboMeter *m, const
 	}
 }
 
+// The words of the house, for a perfect press while holy fire burns. Not often, or nobody
+// looks up any more, and never the same one twice in a row. NULL: not this time.
+internal const char *SpecialNights_MeterShout(struct SpecialNightsTurboMeter *m)
+{
+	static const char *s_shouts[] = {"NOICCU!", "TENDEE!"};
+	if (m->fire < SN_FIRE_HOLY)
+	{
+		return NULL;
+	}
+	// The frame of a press is as good as dice, and the game's own dice stay as they are.
+	const u32 dice = ((u32)GAME_TRACKER->timer + (u32)(m - s_snTurboMeter) * 7919u) * 2654435761u;
+	if ((m->shoutRest-- > 0) || ((dice >> 16) % SN_TM_SHOUT_ODDS != 0))
+	{
+		return NULL;
+	}
+	m->shoutRest = SN_TM_SHOUT_REST;
+	const s32 count = (s32)len(s_shouts), roll = (s32)((dice >> 8) & 0xff);
+	const s32 next = (m->shout == 0) ? (roll % count) : ((m->shout + roll % (count - 1)) % count);
+	m->shout = next + 1;
+	return s_shouts[next];
+}
+
 internal void SpecialNights_MeterPressed(struct SpecialNightsTurboMeter *m, enum SpecialNightsPress press, s32 left)
 {
 	m->press = press;
@@ -149,8 +175,16 @@ internal void SpecialNights_MeterPressed(struct SpecialNightsTurboMeter *m, enum
 	m->used++;
 	if (press == SN_PRESS_PERFECT)
 	{
-		m->perfects++;
-		SpecialNights_MeterSays(m, (m->perfects == SN_TM_TRIES) ? "TRIPLE!" : "PERFECT!", PAPU_YELLOW, (m->perfects == SN_TM_TRIES) ? 40 : 18, 3);
+		const b32 triple = ++m->perfects == SN_TM_TRIES;
+		const char *shout = triple ? NULL : SpecialNights_MeterShout(m);
+		if (shout != NULL)
+		{
+			SpecialNights_MeterSays(m, shout, LIME_GREEN, 36, 3);
+		}
+		else
+		{
+			SpecialNights_MeterSays(m, triple ? "TRIPLE!" : "PERFECT!", PAPU_YELLOW, triple ? 40 : 18, 3);
+		}
 	}
 	else if (press == SN_PRESS_GREAT)
 	{
@@ -312,7 +346,12 @@ void SpecialNights_TurbosFrame(struct GameTracker *gGT)
 		}
 		else
 		{
+			const struct SpecialNightsTurboMeter was = *m;
 			SpecialNights_MeterWatch(m, d, gGT);
+			if (m->turbos != was.turbos)
+			{
+				SpecialNights_ReplayFire(i, (m->turbos > 0) ? m->fire : was.fire, m->turbos, was.turbos, was.reserves, was.heldTicks);
+			}
 		}
 		m->seen = (u32)gGT->framesInThisLEV;
 		if (gGT->trafficLightsTimer > 0)

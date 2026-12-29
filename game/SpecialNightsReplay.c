@@ -153,6 +153,28 @@ internal void SpecialNights_ReplayHit(s32 to, s32 from, s32 weapon)
 	*last = now;
 }
 
+// From SpecialNightsTurboWatch.c: a player's fire got one more turbo, or went out (0). was,
+// left, held: how many it had, and for how many ticks it would have burnt and has burnt.
+internal void SpecialNights_ReplayFire(s32 who, s32 fire, s32 turbos, s32 was, s32 left, s32 held)
+{
+	if (!s_snReplay.recording || (s_snReplay.tape->frames == 0) || (who >= s_snReplay.tape->info.humans))
+	{
+		return;
+	}
+	const s32 tenths = held / 96;
+	struct SpecialNightsTapeEvent e = {0};
+	e.kind = SN_EVENT_FIRE;
+	e.frame = s_snReplay.tape->frames;
+	e.who = (u8)who;
+	e.by = SN_HIT_TRACK;
+	e.with = (u8)fire;
+	e.value = turbos;
+	e.place[SN_FIRE_WAS] = (s16)was;
+	e.place[SN_FIRE_LEFT] = (s16)left;
+	e.place[SN_FIRE_HELD] = (s16)((tenths < 0x7fff) ? tenths : 0x7fff);
+	SpecialNights_TapeEvent(s_snReplay.tape, e);
+}
+
 // A sound that comes from somewhere in the level.
 void SpecialNights_ReplaySound(u32 soundID, const struct Instance *inst)
 {

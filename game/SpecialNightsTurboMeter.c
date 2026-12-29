@@ -46,6 +46,7 @@ struct SpecialNightsTmPen
 	s32 foot; // the lowest line
 	s32 shake;
 	u32 time;
+	float grow; // the flame, 1: as behind the bar
 };
 
 // How a sprite goes over what is behind it: the PS1's modes, from 1.
@@ -444,7 +445,7 @@ internal void SpecialNights_DrawFlame(const struct SpecialNightsTmPen *pen, cons
 	const b32 dying = (m->reserves < 960) && !m->onPad;
 	const float stack = fminf(m->shown / 6.0f, 1.0f), row = fminf((float)m->turbos / (float)SN_TM_COMBO, 1.0f);
 	const float size = 0.4f * m->heat + 0.35f * stack + 0.25f * row;
-	const float tall = (dying ? 11.0f : 17.0f) + 22.0f * size + ((m->gainAge < 8) ? (1.0f - (float)m->gainAge / 8.0f) * 9.0f : 0.0f);
+	const float tall = pen->grow * ((dying ? 11.0f : 17.0f) + 22.0f * size + ((m->gainAge < 8) ? (1.0f - (float)m->gainAge / 8.0f) * 9.0f : 0.0f));
 	if (m->fire == SN_FIRE_NONE)
 	{
 		return;
@@ -463,7 +464,7 @@ internal void SpecialNights_DrawFlame(const struct SpecialNightsTmPen *pen, cons
 			const float rise = tall * (0.4f + 0.45f * sinf(part * 3.1415927f) + 0.35f * SpecialNights_TmNoise((u32)(i % TONGUES), pen->time / 5u));
 			const float x = part * full + (0.5f - part) * full * 0.3f * t + 3.0f * t * (SpecialNights_TmNoise((u32)i + 80u, birth) - 0.5f);
 			// Less than half of the sprite is bright.
-			const float puff = (13.0f + 6.0f * size) * (1.0f - 0.5f * t);
+			const float puff = pen->grow * (13.0f + 6.0f * size) * (1.0f - 0.5f * t);
 			const Color c =
 			    (t < 0.35f) ? SpecialNights_TmMix(fire->core, fire->body, t / 0.35f) : SpecialNights_TmMix(fire->body, fire->tip, (t - 0.35f) / 0.65f);
 			const float left = 1.0f - t * t * 0.5f;
@@ -565,6 +566,7 @@ void SpecialNights_DrawTurboMeter(s32 posX, s32 posY, const struct Driver *d)
 	pen.wide = SN_TM_WIDE;
 	pen.foot = posY;
 	pen.time = gGT->timer;
+	pen.grow = 1.0f;
 	if ((m->press == SN_PRESS_EARLY) && (m->pressAge < 8))
 	{
 		pen.shake = ((m->pressAge & 1) != 0) ? 2 : -2;

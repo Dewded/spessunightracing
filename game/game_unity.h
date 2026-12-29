@@ -289,6 +289,7 @@
 #include "SpecialNightsTurboMeter.c"
 #include "SpecialNightsReplayShow.c"
 #include "SpecialNightsReplayShotCam.c"
+#include "SpecialNightsReplayFires.c"
 #include "SpecialNightsReplayFiles.c"
 #include "SpecialNightsReplayWatch.c"
 #include "SpecialNightsReplaySession.c"

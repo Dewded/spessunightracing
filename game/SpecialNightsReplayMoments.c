@@ -5,10 +5,11 @@
 // Several kinds of them: a close finish, a chain of mishaps, a row of overtakes, a hit
 // that cost somebody dearly, taking the lead, a long flight, a rocket that somebody
 // stopped with a crate, a beaker or a shield, a mask that ran over one driver after the
-// other, and what is in SpecialNightsReplayBlasts.c: crates carried to somebody or shaken
-// off onto them, and one thing that got several. Each gets a score; a show takes the best,
-// but not the same person or the same kind all the time, and everybody who sat on the sofa
-// should be in it at least once.
+// other, what is in SpecialNightsReplayBlasts.c: crates carried to somebody or shaken off
+// onto them, and one thing that got several; and a long row of turbos that somebody ended
+// (SpecialNightsReplayFires.c). Each gets a score; a show takes the best, but not the same
+// person or the same kind all the time, and everybody who sat on the sofa should be in it at
+// least once.
 //
 // They are all about people. The computer's drivers and bots in empty seats are only ever
 // the other one.
@@ -46,6 +47,7 @@ enum SpecialNightsMomentKind
 	SN_MOMENT_DELIVERY, // a crate went off on a head next to somebody
 	SN_MOMENT_SHAKEN,   // or after it was shaken off
 	SN_MOMENT_TOGETHER, // several with one thing
+	SN_MOMENT_FIRE,     // somebody's long row of turbos was ended, SpecialNightsReplayFires.c
 	SN_MOMENT_KINDS,
 };
 
@@ -62,7 +64,7 @@ struct SpecialNightsMoment
 	u8 link[SN_MOMENT_LINKS]; // SN_HIT_*, SN_LINK_*; or karts: of a close finish, a streak, a blast
 	u8 linkBy[SN_MOMENT_LINKS];
 	s16 flight; // of what hit them first, +1; 0: nobody threw anything
-	s16 other;  // of what stopped it, +1; the weapon that got several
+	s16 other;  // of what stopped it, +1; the weapon that got several; turbos in a row
 	s32 linkAt[SN_MOMENT_LINKS];
 	float gap; // seconds, of a close finish
 	float score;
@@ -70,6 +72,7 @@ struct SpecialNightsMoment
 
 internal void SpecialNights_FindCrates(struct SpecialNightsTape *t);
 internal void SpecialNights_FindTogether(struct SpecialNightsTape *t);
+internal void SpecialNights_FindFires(struct SpecialNightsTape *t);
 
 // Somebody on the sofa.
 internal b32 SpecialNights_IsPerson(const struct SpecialNightsTape *t, s32 kart)
@@ -624,6 +627,7 @@ internal b32 SpecialNights_FindMoments(struct SpecialNightsTape *t)
 	SpecialNights_FindBlocks(t);
 	SpecialNights_FindCrates(t);
 	SpecialNights_FindTogether(t);
+	SpecialNights_FindFires(t);
 	for (s32 i = 0; i < SN_WORLD_KARTS; i++)
 	{
 		if (SpecialNights_IsPerson(t, i))

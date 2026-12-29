@@ -122,7 +122,8 @@ internal void SpecialNights_WatchJump(struct SpecialNightsShot *s, s32 way)
 	if (best != NULL)
 	{
 		s_snShow.at = fmaxf((float)best->from - 50.0f, 0.0f);
-		SpecialNights_WatchDriver(s, (best->kind == SN_MOMENT_STRIKE) ? best->whom : best->who);
+		SpecialNights_WatchDriver(s, (best->kind == SN_MOMENT_STRIKE) ? best->whom
+		                                                              : ((best->kind == SN_MOMENT_FIRE) ? SpecialNights_FireVictim(best) : best->who));
 	}
 	else if (way < 0)
 	{
@@ -234,7 +235,7 @@ internal void SpecialNights_DrawWatch(struct GameTracker *gGT, u32 *ot)
 	static const Color s_tick[SN_MOMENT_KINDS] = {{.r = 250, .g = 220, .b = 40},  {.r = 250, .g = 110, .b = 30},  {.r = 90, .g = 220, .b = 90},
 	                                              {.r = 250, .g = 40, .b = 60},   {.r = 230, .g = 230, .b = 230}, {.r = 80, .g = 170, .b = 250},
 	                                              {.r = 190, .g = 110, .b = 250}, {.r = 250, .g = 120, .b = 200}, {.r = 250, .g = 60, .b = 20},
-	                                              {.r = 250, .g = 170, .b = 90},  {.r = 160, .g = 250, .b = 250}};
+	                                              {.r = 250, .g = 170, .b = 90},  {.r = 160, .g = 250, .b = 250}, {.r = 255, .g = 250, .b = 150}};
 	const struct SpecialNightsShot *s = &s_snShow.shot[0];
 	const struct SpecialNightsTape *t = s->tape;
 	struct PrimMem *mem = &gGT->backBuffer->primMem;

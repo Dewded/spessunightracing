@@ -70,11 +70,15 @@ global_variable struct
 	b32 engine;  // is running
 	RECT text;   // names over karts keep out of there
 	RECT count;  // and there
+	RECT stamp;  // and there
 	s32 lost;    // places that are counted already
 	s32 lostAt;  // age when the last one was
 	s32 landed;  // age when the stamp came down, 0: not yet
 	s32 fuse;    // seconds left of a crate on a head, as shown
 	s32 fuseAt;  // age when that number came
+	s32 fires;   // turbos in a row, as shown
+	s32 firesAt; // age when that number came
+	s32 outAt;   // age when they were put out, 0: they burn
 } s_snShow;
 
 internal const char *SpecialNights_TapeName(const struct SpecialNightsTape *t, s32 kart)
@@ -115,6 +119,10 @@ internal b32 SpecialNights_StoryShots(const struct GameTracker *gGT, struct Spec
 internal void SpecialNights_BlockShots(const struct GameTracker *gGT, struct SpecialNightsTape *t, const struct SpecialNightsMoment *m, s32 clip);
 internal void SpecialNights_CrateShots(const struct GameTracker *gGT, struct SpecialNightsTape *t, const struct SpecialNightsMoment *m, s32 clip);
 internal void SpecialNights_TogetherShots(const struct GameTracker *gGT, struct SpecialNightsTape *t, const struct SpecialNightsMoment *m, s32 clip);
+internal void SpecialNights_FireShots(const struct GameTracker *gGT, struct SpecialNightsTape *t, const struct SpecialNightsMoment *m, s32 clip);
+internal s32 SpecialNights_FireVictim(const struct SpecialNightsMoment *m);
+internal s32 SpecialNights_ShowFireCaption(struct GameTracker *gGT, const struct SpecialNightsShot *s, float at, char *title, u32 titleBytes, char *line,
+                                           u32 lineBytes);
 
 internal struct SpecialNightsShot *SpecialNights_NewShot(struct SpecialNightsTape *t, const struct SpecialNightsMoment *m, s32 clip, float from, float to)
 {
@@ -458,6 +466,9 @@ internal void SpecialNights_ShotsOf(const struct GameTracker *gGT, struct Specia
 	case SN_MOMENT_TOGETHER:
 		SpecialNights_TogetherShots(gGT, t, m, clip);
 		break;
+	case SN_MOMENT_FIRE:
+		SpecialNights_FireShots(gGT, t, m, clip);
+		break;
 	case SN_MOMENT_LEAD:
 		s = SpecialNights_NewShot(t, m, clip, (float)m->from - 60.0f, (float)m->to + 50.0f);
 		if (s != NULL)
@@ -494,6 +505,11 @@ internal void SpecialNights_ShowShot(s32 number)
 	{
 		s_snShow.lost = 0;
 		s_snShow.landed = 0;
+	}
+	if ((number == 0) || (number >= s_snShow.shots) || (s_snShow.shot[number].clip != s_snShow.shot[number - 1].clip))
+	{
+		s_snShow.fires = 0;
+		s_snShow.outAt = 0;
 	}
 	s_snShow.now = number;
 	s_snShow.at = (number < s_snShow.shots) ? s_snShow.shot[number].from : 0.0f;
@@ -934,7 +950,8 @@ internal void SpecialNights_ShowTags(const struct GameTracker *gGT, const struct
 					k = 0;
 				}
 			}
-			if (!SpecialNights_Overlap(&tag, &taken[0]) && !SpecialNights_Overlap(&tag, &s_snShow.count) && (tag.y > SN_SHOW_BAR))
+			if (!SpecialNights_Overlap(&tag, &taken[0]) && !SpecialNights_Overlap(&tag, &s_snShow.count) && !SpecialNights_Overlap(&tag, &s_snShow.stamp) &&
+			    (tag.y > SN_SHOW_BAR))
 			{
 				SpecialNights_ShowText(name, (s32)x, tag.y, FONT_SMALL, JUSTIFY_CENTER | SpecialNights_TapeColor(s->tape, i));
 				taken[count++] = tag;
@@ -1029,7 +1046,7 @@ internal void SpecialNights_ShowPlacesLost(struct GameTracker *gGT, const struct
 	const struct SpecialNightsMoment *m = &s->moment;
 	const b32 other = (m->kind == SN_MOMENT_STRIKE) ||
 	                  (((m->kind == SN_MOMENT_DELIVERY) || (m->kind == SN_MOMENT_SHAKEN)) && (s->tape->flight[m->flight - 1].carrier == m->who));
-	const s32 victim = other ? m->whom : m->who;
+	const s32 victim = (m->kind == SN_MOMENT_FIRE) ? SpecialNights_FireVictim(m) : (other ? m->whom : m->who);
 	const s32 hit = m->linkAt[0];
 	const s32 lost = (s->counts && (at >= (float)hit)) ? SpecialNights_PlacesLost(s->tape, victim, hit - 5, hit, (s32)at) : 0;
 	SpecialNights_ShowCount(gGT, lost, -0xc, "PLACE LOST", "PLACES LOST");
@@ -1056,7 +1073,7 @@ internal void SpecialNights_ShowStamp(struct GameTracker *gGT, const char *text,
 	const s32 wide = SpecialNights_JuiceWidth(text, FONT_BIG, 1.9f);
 	RECT place = {(s16)(256 - wide / 2), 30, (s16)wide, 48};
 	SpecialNights_DrawJuicy(gGT, text, 256, 72, FONT_BIG, 1.9f, look, &j);
-	s_snShow.count = place;
+	s_snShow.stamp = place;
 }
 
 // A crate on a head: the seconds until it goes off.
@@ -1153,6 +1170,7 @@ internal void SpecialNights_ShowCaption(struct GameTracker *gGT, const struct Sp
 	char title[80] = "", line[80] = "", part[32];
 	s32 y = 216 - SN_SHOW_BAR - 14;
 	s32 seen = 0;
+	s32 star = m->who;
 	for (s32 i = 0; i < m->links; i++)
 	{
 		seen += at >= (float)m->linkAt[i];
@@ -1288,6 +1306,9 @@ internal void SpecialNights_ShowCaption(struct GameTracker *gGT, const struct Sp
 		}
 		break;
 	}
+	case SN_MOMENT_FIRE:
+		star = SpecialNights_ShowFireCaption(gGT, s, at, title, sizeof(title), line, sizeof(line));
+		break;
 	case SN_MOMENT_PASSES:
 		if (seen > 1)
 		{
@@ -1319,7 +1340,7 @@ internal void SpecialNights_ShowCaption(struct GameTracker *gGT, const struct Sp
 	}
 	if (line[0] != 0)
 	{
-		SpecialNights_ShowText(line, 256, y, FONT_SMALL, JUSTIFY_CENTER | SpecialNights_TapeColor(t, m->who));
+		SpecialNights_ShowText(line, 256, y, FONT_SMALL, JUSTIFY_CENTER | SpecialNights_TapeColor(t, star));
 	}
 	SpecialNights_ShowText(title, 256, 216 - SN_SHOW_BAR + 3, FONT_BIG, JUSTIFY_CENTER | ORANGE);
 }
@@ -1356,6 +1377,7 @@ internal void SpecialNights_DrawShowOver(struct GameTracker *gGT)
 	s32 bar = SN_SHOW_BAR;
 	memset(&s_snShow.text, 0, sizeof(s_snShow.text));
 	memset(&s_snShow.count, 0, sizeof(s_snShow.count));
+	memset(&s_snShow.stamp, 0, sizeof(s_snShow.stamp));
 	if (s_snShow.kind == SN_SHOW_WATCH)
 	{
 		SpecialNights_DrawWatch(gGT, ot);

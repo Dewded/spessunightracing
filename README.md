@@ -223,6 +223,7 @@ over the memory card's. The third page goes to `track-lighting.txt`, which is me
 - **Turbo meter for 3 and 4 players:** a swoop for the timing of the next turbo, which fills from left to right in the
   game's own colours: green as long as a press fizzles, then from the mark in the middle on yellow, orange and red for
   what a press is worth right now. The red field at its end is PERFECT, the last 3 frames, and the bar flashes there.
+  Now and then, and only while holy fire burns, a PERFECT is a NOICCU! or a TENDEE!
   The fuse under the bar is the time the fire has left. The flame behind the bar is the fire itself: the longer it will
   burn, the faster it is and the more turbos are in it, the bigger it gets. Orange is a normal turbo, gold is holy fire
   (a turbo pad's speed, kept for as long as the fire never goes out), blue is a super turbo pad's. Any other turbo ends
@@ -463,6 +464,9 @@ Every Arcade and VS race is recorded while you drive. What you get out of it:
     gets the one who dropped it in the first place, that beats nearly everything.
   - Two or more drivers with one bomb, nitro, TNT or mask at the same moment: DOUBLE HIT, TRIPLE HIT and so on.
   - The places it costs are counted on the screen while they are lost, each one with a thump.
+  - Putting an end to somebody's row of turbos: twenty or more without the fire going out, holy fire still burning (or
+    thirty with an ordinary fire), and then a hit. It starts with the driver on fire and their number going up, shows who
+    fires what at them, and the number goes out with them. Replays from before this was added don't have it.
   - A good mask gets a clip too: three or more drivers run over within five seconds, or four or more with one mask. With
     four or more it shows the whole ride, from the moment Aku Aku or Uka Uka comes until they leave, and counts them up.
 - **Watch it yourself.** Press **Select** on the results of a race, or open SPESSU STATS and press **Circle** for the saved

@@ -125,7 +125,13 @@ enum SpecialNightsTapeEventKind
 	SN_EVENT_FINISH, // who; value: ticks into the frame when the line was crossed
 	SN_EVENT_CRASH,  // who; spun out or stopped without a hit that was counted
 	SN_EVENT_SOUND,  // value: which one, place: where
+	SN_EVENT_FIRE,   // who; value: turbos in a row by now, 0: the fire went out; with: which fire; place: SN_FIRE_*
 };
+
+// In the place of SN_EVENT_FIRE: what there was a frame before.
+#define SN_FIRE_WAS  0 // turbos in a row
+#define SN_FIRE_LEFT 1 // ticks it would have burnt on
+#define SN_FIRE_HELD 2 // tenths of a second for which it burnt
 
 struct SpecialNightsTapeEvent
 {
