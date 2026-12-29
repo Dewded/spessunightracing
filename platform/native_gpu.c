@@ -40,6 +40,8 @@ extern int g_dbg_polygonSelected;
 
 #define GET_TPAGE_DITHER(tpage)    ((tpage >> 9) & 0x1)
 #define DITHER_WANTED()            ((GET_TPAGE_DITHER(activeDrawEnv.tpage) || activeDrawEnv.dtd) && NativeDisplay_Dithering())
+// Polygons with a colour at each corner and no texture, whatever the draw mode says.
+#define SHADED_DITHER_WANTED()     (NativeDisplay_Dithering() ? 1 : 0)
 
 #define GET_CLUT_X(clut)           ((clut & 0x3F) << 4)
 #define GET_CLUT_Y(clut)           (clut >> 6)
@@ -1622,7 +1624,7 @@ internal int ProcessGouraudPoly(P_TAG *polyTag)
 
 		GrVertex *firstVertex = &s_gpu.vertexBuffer[s_gpu.vertexIndex];
 		MakeVertexTriangle(firstVertex, &poly->x0, &poly->x1, &poly->x2);
-		MakeTexcoordTriangleZero(firstVertex, 1);
+		MakeTexcoordTriangleZero(firstVertex, SHADED_DITHER_WANTED());
 		MakeColourTriangle(firstVertex, shadeTexOn, &poly->r0, &poly->r1, &poly->r2);
 
 		s_gpu.vertexIndex += 3;
@@ -1654,7 +1656,7 @@ internal int ProcessGouraudPoly(P_TAG *polyTag)
 
 		GrVertex *firstVertex = &s_gpu.vertexBuffer[s_gpu.vertexIndex];
 		MakeVertexQuad(firstVertex, &poly->x0, &poly->x1, &poly->x3, &poly->x2);
-		MakeTexcoordQuadZero(firstVertex, 1);
+		MakeTexcoordQuadZero(firstVertex, SHADED_DITHER_WANTED());
 		MakeColourQuad(firstVertex, shadeTexOn, &poly->r0, &poly->r1, &poly->r3, &poly->r2);
 
 		TriangulateQuad();
