@@ -270,7 +270,8 @@ internal void SpecialNights_MeterWatch(struct SpecialNightsTurboMeter *m, const 
 		SpecialNights_MeterWatchSlide(m, d);
 	}
 	SpecialNights_MeterWatchFire(m, d, elapsed);
-	const b32 busy = (d->kartState == KS_DRIFTING) || (d->kartState == KS_ENGINE_REVVING) || (m->pressAge < 14);
+	// After the third turbo of a slide there is nothing to time.
+	const b32 busy = ((d->kartState == KS_DRIFTING) && (m->used < SN_TM_TRIES)) || (d->kartState == KS_ENGINE_REVVING) || (m->pressAge < 14);
 	m->open += ((busy ? 1.0f : 0.0f) - m->open) * (busy ? 0.6f : 0.3f);
 	m->maskStart = (d->kartState == KS_ENGINE_REVVING) && d->KartStates.RevEngine.boolMaskGrab;
 	m->onPad = (d->stepFlagSet & COLL_STEP_TRIGGER_TURBO_PAD_MASK) != 0;
