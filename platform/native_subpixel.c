@@ -1,5 +1,7 @@
 #include "platform/native_subpixel.h"
 
+#include <platform/native_prefetch.h>
+
 #define NATIVE_SUBPIXEL_BITS   15 // of a note's place among a view's notes
 #define NATIVE_SUBPIXEL_TRIES  8  // places next to it, for corners that meet there
 #define NATIVE_SUBPIXEL_NOTES  ((1 << NATIVE_SUBPIXEL_BITS) + NATIVE_SUBPIXEL_TRIES)
@@ -144,6 +146,14 @@ internal u32 NativeSubpixel_Place(s32 x, s32 y)
 	return (((u32)x * 0x9e3779b1u) + ((u32)y * 0x85ebca77u)) >> (32 - NATIVE_SUBPIXEL_BITS);
 }
 
+void NativeSubpixel_Expect(s32 x, s32 y)
+{
+	if (s_subpixel.view != NULL)
+	{
+		NATIVE_PREFETCH(&s_subpixel.view->notes[NativeSubpixel_Place(x, y)]);
+	}
+}
+
 b32 NativeSubpixel_Wants(s32 x, s32 y, u32 depth)
 {
 	const u16 near16 = (s_subpixel.depthShift < 0) ? 0xffff : (u16)(depth >> s_subpixel.depthShift);
@@ -243,6 +253,14 @@ const struct NativeSubpixelView *NativeSubpixel_FindView(const void *polygon)
 		}
 	}
 	return NULL;
+}
+
+void NativeSubpixel_ExpectCorners(const struct NativeSubpixelView *view, const s16 *const *xy, int corners)
+{
+	for (int i = 0; (view != NULL) && (i < corners); i++)
+	{
+		NATIVE_PREFETCH(&view->notes[NativeSubpixel_Place(xy[i][0], xy[i][1])]);
+	}
 }
 
 s8 NativeSubpixel_Corner(const struct NativeSubpixelView *view, const s16 *xy)

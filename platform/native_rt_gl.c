@@ -2149,6 +2149,30 @@ int NativeRt_TextureHasHoles(u32 tpageClut, const u8 *uv, int corners)
 	{
 		return 0;
 	}
+	if (w.depth == 0)
+	{
+		// Most palettes have no see-through colour at all.
+		u32 holes = 0;
+		for (int i = 0; i < 16; i++)
+		{
+			holes |= (NativeRtGl_VramWord(w.cx + i, w.cy) == 0) ? (1u << i) : 0u;
+		}
+		for (int y = w.v0; (holes != 0) && (y <= w.v1); y++)
+		{
+			for (int x = w.u0 & ~3; x <= w.u1; x += 4)
+			{
+				const u32 word = NativeRtGl_VramWord(w.px + x / 4, w.py + y);
+				for (int i = 0; i < 4; i++)
+				{
+					if ((x + i >= w.u0) && (x + i <= w.u1) && (((holes >> ((word >> (i * 4)) & 15u)) & 1u) != 0))
+					{
+						return 1;
+					}
+				}
+			}
+		}
+		return 0;
+	}
 	for (int y = w.v0; y <= w.v1; y++)
 	{
 		for (int x = w.u0; x <= w.u1; x++)

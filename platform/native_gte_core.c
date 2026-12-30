@@ -12,6 +12,10 @@
 #include <platform/native_subpixel.h>
 #endif
 
+#if defined(_MSC_VER)
+#include <intrin.h>
+#endif
+
 GTERegisters gteRegs;
 
 #define GTE_SF(op)    ((op >> 19) & 1)
@@ -109,6 +113,18 @@ internal int BOUNDS(/*int44*/ s64 value, u32 max_flag, u32 min_flag)
 	return (int)(gte_shift(value /*.value()*/, m_sf));
 }
 
+// The zeros in front of the first 1 of a 16-bit number that isn't 0.
+internal int gte_zeros16(u16 value)
+{
+#if defined(_MSC_VER)
+	unsigned long top;
+	_BitScanReverse(&top, value);
+	return 15 - (int)top;
+#else
+	return __builtin_clz(value) - 16;
+#endif
+}
+
 internal u32 gte_divide(u16 numerator, u16 denominator)
 {
 	if (numerator < (denominator * 2))
@@ -126,7 +142,7 @@ internal u32 gte_divide(u16 numerator, u16 denominator)
 		    0x15, 0x14, 0x14, 0x13, 0x12, 0x12, 0x11, 0x11, 0x10, 0x0f, 0x0f, 0x0e, 0x0e, 0x0d, 0x0d, 0x0c, 0x0c, 0x0b, 0x0a, 0x0a, 0x09, 0x09, 0x08, 0x08,
 		    0x07, 0x07, 0x06, 0x06, 0x05, 0x05, 0x04, 0x04, 0x03, 0x03, 0x02, 0x02, 0x01, 0x01, 0x00, 0x00, 0x00};
 
-		int shift = gte_leadingzerocount(denominator) - 16;
+		int shift = gte_zeros16(denominator);
 
 		int r1 = (denominator << shift) & 0x7fff;
 		int r2 = table[((r1 + 0x40) >> 7)] + 0x101;
@@ -278,31 +294,6 @@ internal int Lm_G2(s64 a)
 	return (int)(a);
 }
 
-internal int Lm_H(s64 value, int sf)
-{
-	s64 value_sf = gte_shift(value, sf);
-	int value_12 = (int)(gte_shift(value, 1));
-	int max = 0x1000;
-	int min = 0x0000;
-
-	if (value_sf < min || value_sf > max)
-	{
-		C2_FLAG |= (1 << 12);
-	}
-
-	if (value_12 > max)
-	{
-		return max;
-	}
-
-	if (value_12 < min)
-	{
-		return min;
-	}
-
-	return value_12;
-}
-
 internal int GTE_RotTransPers(int idx, int lm)
 {
 	// NOTE(aalhendi): Signed translation lanes may be negative. Multiplication
@@ -347,7 +338,7 @@ internal int GTE_RotTransPers(int idx, int lm)
 			}
 		}
 	}
-	if (g_nativeRtCaptureActive)
+	if (g_nativeRtCaptureActive && NativeRt_BeginProjections())
 	{
 		// RT lighting: log the exact camera-space position behind this screen
 		// position. MAC holds it unclamped, but without its 12 fraction bits.
@@ -360,6 +351,214 @@ internal int GTE_RotTransPers(int idx, int lm)
 #endif
 
 	return h_over_sz3;
+}
+
+// Whether GTE_Project can do what GTE_RotTransPers does: no sum may leave 44 bits, nor
+// the first two products of one 32.
+internal b32 GTE_CanProject(int count, int lm)
+{
+	const u32 far26 = 1u << 26;
+
+	if ((m_sf == 0) || (lm != 0) || ((u32)C2_TRX + far26 >= far26 * 2) || ((u32)C2_TRY + far26 >= far26 * 2) || ((u32)C2_TRZ + far26 >= far26 * 2))
+	{
+		return false;
+	}
+	for (int i = 0; i < count; i++)
+	{
+		if (gteRegs.CP2D.p[i << 1].d == 0x80008000u)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+// The same as GTE_RotTransPers for the first corners one after the other, in every
+// register and flag, for nearly all that a frame projects. Each sum is kept as two numbers
+// of 32 bits, its whole part (MAC) and the 12 bits below.
+internal int GTE_Project(int count)
+{
+	const s32 r11 = C2_R11, r12 = C2_R12, r13 = C2_R13;
+	const s32 r21 = C2_R21, r22 = C2_R22, r23 = C2_R23;
+	const s32 r31 = C2_R31, r32 = C2_R32, r33 = C2_R33;
+	const s32 trx = C2_TRX, try_ = C2_TRY, trz = C2_TRZ;
+	const s32 ofx = C2_OFX, ofy = C2_OFY;
+	const u16 h = (u16)C2_H;
+	s32 mac1 = 0, mac2 = 0, mac3 = 0;
+	s32 ir1 = 0, ir2 = 0, ir3 = 0;
+	s32 scale = 0;
+	u32 flag = 0;
+#if defined(CTR_NATIVE_RT_CAPTURE)
+	const b32 record = g_nativeRtCaptureActive && NativeRt_BeginProjections();
+	struct
+	{
+		s32 mac[3];
+		s32 low[3];
+		s32 x, y; // eighths of a pixel
+		s32 sz;
+		u32 sxy;
+	} corners[3];
+#endif
+
+	for (int i = 0; i < count; i++)
+	{
+		const s32 vx = gteRegs.CP2D.p[i << 1].sw.l;
+		const s32 vy = gteRegs.CP2D.p[i << 1].sw.h;
+		const s32 vz = gteRegs.CP2D.p[(i << 1) + 1].sw.l;
+		const s32 ab1 = r11 * vx + r12 * vy, c1 = r13 * vz;
+		const s32 ab2 = r21 * vx + r22 * vy, c2 = r23 * vz;
+		const s32 ab3 = r31 * vx + r32 * vy, c3 = r33 * vz;
+		const s32 low1 = (ab1 & 0xfff) + (c1 & 0xfff);
+		const s32 low2 = (ab2 & 0xfff) + (c2 & 0xfff);
+		const s32 low3 = (ab3 & 0xfff) + (c3 & 0xfff);
+		s32 sz, sx, sy;
+
+		mac1 = trx + (ab1 >> 12) + (c1 >> 12) + (low1 >> 12);
+		mac2 = try_ + (ab2 >> 12) + (c2 >> 12) + (low2 >> 12);
+		mac3 = trz + (ab3 >> 12) + (c3 >> 12) + (low3 >> 12);
+
+		ir1 = mac1;
+		if (ir1 != (s16)ir1)
+		{
+			ir1 = (ir1 < 0) ? -0x8000 : 0x7fff;
+			flag |= (1u << 31) | (1 << 24);
+		}
+		ir2 = mac2;
+		if (ir2 != (s16)ir2)
+		{
+			ir2 = (ir2 < 0) ? -0x8000 : 0x7fff;
+			flag |= (1u << 31) | (1 << 23);
+		}
+		ir3 = mac3;
+		if (ir3 != (s16)ir3)
+		{
+			ir3 = (ir3 < 0) ? -0x8000 : 0x7fff;
+			flag |= 1 << 22;
+		}
+		sz = mac3;
+		if (sz != (u16)sz)
+		{
+			sz = (sz < 0) ? 0 : 0xffff;
+			flag |= (1u << 31) | (1 << 18);
+		}
+
+		{
+			const u32 quotient = gte_divide(h, (u16)sz);
+			scale = (quotient > 0x1ffff) ? 0x1ffff : (s32)quotient;
+			if (quotient == 0xffffffff)
+			{
+				flag |= (1u << 31) | (1 << 17);
+			}
+		}
+
+		const s64 x = (s64)ofx + (s64)ir1 * scale;
+		const s64 y = (s64)ofy + (s64)ir2 * scale;
+		if (x != (s32)x)
+		{
+			flag |= (1u << 31) | ((x < 0) ? (1 << 15) : (1 << 16));
+		}
+		if (y != (s32)y)
+		{
+			flag |= (1u << 31) | ((y < 0) ? (1 << 15) : (1 << 16));
+		}
+		const s32 atX = (s32)(x >> 16);
+		const s32 atY = (s32)(y >> 16);
+		sx = atX;
+		if ((u32)(sx + 0x400) > 0x7ff)
+		{
+			sx = (sx < 0) ? -0x400 : 0x3ff;
+			flag |= (1u << 31) | (1 << 14);
+		}
+		sy = atY;
+		if ((u32)(sy + 0x400) > 0x7ff)
+		{
+			sy = (sy < 0) ? -0x400 : 0x3ff;
+			flag |= (1u << 31) | (1 << 13);
+		}
+
+		C2_SZ0 = C2_SZ1;
+		C2_SZ1 = C2_SZ2;
+		C2_SZ2 = C2_SZ3;
+		C2_SZ3 = (u16)sz;
+		C2_SXY0 = C2_SXY1;
+		C2_SXY1 = C2_SXY2;
+		C2_SXY2 = (u16)sx | ((u32)(u16)sy << 16);
+
+#if defined(CTR_NATIVE_RT_CAPTURE)
+		corners[i].mac[0] = mac1, corners[i].mac[1] = mac2, corners[i].mac[2] = mac3;
+		corners[i].low[0] = low1 & 0xfff, corners[i].low[1] = low2 & 0xfff, corners[i].low[2] = low3 & 0xfff;
+		corners[i].x = (s32)(x >> 13), corners[i].y = (s32)(y >> 13);
+		corners[i].sz = sz;
+		corners[i].sxy = C2_SXY2;
+		if (g_nativeSubpixelActive)
+		{
+			NativeSubpixel_Expect(atX, atY);
+		}
+		if (record)
+		{
+			NativeRt_ExpectProjection(C2_SXY2);
+		}
+#endif
+	}
+
+#if defined(CTR_NATIVE_RT_CAPTURE)
+	for (int i = 0; (i < count) && (g_nativeSubpixelActive || record); i++)
+	{
+		const s32 *mac = corners[i].mac;
+		const s32 *low = corners[i].low;
+		const f32 fraction = 1.0f / 4096.0f;
+		if (g_nativeSubpixelActive && NativeSubpixel_Wants(corners[i].x >> 3, corners[i].y >> 3, (u32)corners[i].sz))
+		{
+			if ((g_nativeSubpixelActive == NATIVE_SUBPIXEL_EXACT) && (mac[2] > 0))
+			{
+				// Without any rounding, see GTE_RotTransPers.
+				const f32 exact = (f32)(s16)h / ((f32)mac[2] + (f32)low[2] * fraction);
+				NativeSubpixel_NoteExact((f32)ofx * (1.0f / 65536.0f) + ((f32)mac[0] + (f32)low[0] * fraction) * exact,
+				                         (f32)ofy * (1.0f / 65536.0f) + ((f32)mac[1] + (f32)low[1] * fraction) * exact);
+			}
+			else
+			{
+				NativeSubpixel_Note(corners[i].x & 7, corners[i].y & 7);
+			}
+		}
+		if (record && (mac[2] >= 1))
+		{
+			// The whole sums, rounded once.
+			const f64 part = 1.0 / 4096.0;
+			NativeRt_RecordProjection(i, corners[i].sxy, (f32)((f64)mac[0] + (f64)low[0] * part), (f32)((f64)mac[1] + (f64)low[1] * part),
+			                          (f32)((f64)mac[2] + (f64)low[2] * part));
+		}
+	}
+#endif
+
+	C2_MAC1 = mac1;
+	C2_MAC2 = mac2;
+	C2_MAC3 = mac3;
+	C2_IR1 = (s16)ir1;
+	C2_IR2 = (s16)ir2;
+	C2_IR3 = (s16)ir3;
+	C2_FLAG |= flag;
+	return scale;
+}
+
+// What follows the last corner: how much of the far colour its depth gets.
+internal void GTE_DepthCue(s32 h_over_sz3)
+{
+	const s64 value = (s64)C2_DQB + (s64)C2_DQA * h_over_sz3;
+	const s32 part = (s32)(value >> 12);
+
+	if (value != (s32)value)
+	{
+		C2_FLAG |= (1u << 31) | ((value < 0) ? (1 << 15) : (1 << 16));
+	}
+	C2_MAC0 = (s32)value;
+	if ((part < 0) || (part > 0x1000))
+	{
+		C2_FLAG |= 1 << 12;
+		C2_IR0 = (part < 0) ? 0 : 0x1000;
+		return;
+	}
+	C2_IR0 = (s16)part;
 }
 
 int GTE_operator(int op)
@@ -378,11 +577,7 @@ int GTE_operator(int op)
 	{
 	case 0x00:
 	case 0x01:
-		h_over_sz3 = GTE_RotTransPers(0, lm);
-
-		C2_MAC0 = (int)(F((s64)C2_DQB + ((s64)C2_DQA * h_over_sz3)));
-		C2_IR0 = Lm_H(m_mac0, 1);
-
+		GTE_DepthCue(GTE_CanProject(1, lm) ? GTE_Project(1) : GTE_RotTransPers(0, lm));
 		return 1;
 
 	case 0x06:
@@ -708,13 +903,18 @@ int GTE_operator(int op)
 
 	case 0x30:
 
-		for (v = 0; v < 3; v++)
+		if (GTE_CanProject(3, lm))
 		{
-			h_over_sz3 = GTE_RotTransPers(v, lm);
+			h_over_sz3 = GTE_Project(3);
 		}
-
-		C2_MAC0 = (int)(F((s64)C2_DQB + ((s64)C2_DQA * h_over_sz3)));
-		C2_IR0 = Lm_H(m_mac0, 1);
+		else
+		{
+			for (v = 0; v < 3; v++)
+			{
+				h_over_sz3 = GTE_RotTransPers(v, lm);
+			}
+		}
+		GTE_DepthCue(h_over_sz3);
 		return 1;
 
 	case 0x3d:

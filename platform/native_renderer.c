@@ -175,11 +175,6 @@ TextureID NativeRenderer_GetVRAMTexture(void)
 	return s_vram.texture;
 }
 
-TextureID NativeRenderer_GetWhiteTexture(void)
-{
-	return s_whiteTexture;
-}
-
 int g_windowWidth = 0;
 int g_windowHeight = 0;
 
@@ -948,81 +943,89 @@ GLint u_psxTextureOutputStpLoc;
 
 #define GPU_ARRAY_FUNC "	float _idx2(vec2 array, int idx) { return array[idx]; }\n"
 
-#define GPU_FRAGMENT_SAMPLE_SHADER(bit)                                                                                                               \
-	GPU_FETCH_VRAM_FUNC                                                                                                                               \
-	GPU_ARRAY_FUNC                                                                                                                                    \
-	GPU_SAMPLE_TEXTURE_##bit##BIT_FUNC                                                                                                                \
-	    "	uniform sampler2D s_rgLut;\n"                                                                                                               \
-	    "	uniform int bilinearFilter;\n"                                                                                                              \
-	    "	uniform int psxSemiTransPass;\n"                                                                                                            \
-	    "	uniform int psxDrawMaskSet;\n"                                                                                                              \
-	    "	uniform int psxTextureOutputStp;\n"                                                                                                         \
-	    "	float sampledStp = 0.0;\n"                                                                                                                  \
-	    "	const vec2 c_LUTTexel = vec2(1.0 / 256.0, 1.0 / 256.0);\n"                                                                                  \
-	    "	vec4 lut(vec2 rg) { return texture2D(s_rgLut, rg - c_LUTTexel * 0.0001); }\n" GPU_STP_PASS_FUNC "	vec4 bilinearTextureSample(vec2 P) {\n" \
-	    "		vec2 frac = fract(P);\n"                                                                                                                   \
-	    "		vec2 pixel = floor(P);\n"                                                                                                                  \
-	    "		vec2 C11 = samplePSX(pixel);\n"                                                                                                            \
-	    "		vec2 C21 = samplePSX(pixel + vec2(1.0, 0.0));\n"                                                                                           \
-	    "		vec2 C12 = samplePSX(pixel + vec2(0.0, 1.0));\n"                                                                                           \
-	    "		vec2 C22 = samplePSX(pixel + vec2(1.0, 1.0));\n"                                                                                           \
-	    "		float v11 = texelVisible(C11);\n"                                                                                                          \
-	    "		float v21 = texelVisible(C21);\n"                                                                                                          \
-	    "		float v12 = texelVisible(C12);\n"                                                                                                          \
-	    "		float v22 = texelVisible(C22);\n"                                                                                                          \
-	    "		float s11 = v11 * stpWeight(C11);\n"                                                                                                       \
-	    "		float s21 = v21 * stpWeight(C21);\n"                                                                                                       \
-	    "		float s12 = v12 * stpWeight(C12);\n"                                                                                                       \
-	    "		float s22 = v22 * stpWeight(C22);\n"                                                                                                       \
-	    "		float n11 = v11 - s11;\n"                                                                                                                  \
-	    "		float n21 = v21 - s21;\n"                                                                                                                  \
-	    "		float n12 = v12 - s12;\n"                                                                                                                  \
-	    "		float n22 = v22 - s22;\n"                                                                                                                  \
-	    "		float ax1 = mix(v11, v21, frac.x);\n"                                                                                                      \
-	    "		float ax2 = mix(v12, v22, frac.x);\n"                                                                                                      \
-	    "		float axm = mix(ax1, ax2, frac.y);\n"                                                                                                      \
-	    "		float sx1 = mix(s11, s21, frac.x);\n"                                                                                                      \
-	    "		float sx2 = mix(s12, s22, frac.x);\n"                                                                                                      \
-	    "		float stp = mix(sx1, sx2, frac.y);\n"                                                                                                      \
-	    "		float nx1 = mix(n11, n21, frac.x);\n"                                                                                                      \
-	    "		float nx2 = mix(n12, n22, frac.x);\n"                                                                                                      \
-	    "		float nonStp = mix(nx1, nx2, frac.y);\n"                                                                                                   \
-	    "		vec2 rg = mix(mix(C11, C21, frac.x), mix(C12, C22, frac.x), frac.y);\n"                                                                    \
-	    "		sampledStp = stp;\n"                                                                                                                       \
-	    "		if(discardForSemiTransPass(axm, stp, nonStp)) { discard; }\n"                                                                              \
-	    "		vec4 x1 = mix(lut(C11), lut(C21), frac.x);\n"                                                                                              \
-	    "		vec4 x2 = mix(lut(C12), lut(C22), frac.x);\n"                                                                                              \
-	    "		vec4 t = mix(x1, x2, frac.y);\n"                                                                                                           \
-	    "		t.w = 1.0 - t.w;\n"                                                                                                                        \
-	    "		return t;\n"                                                                                                                               \
-	    "	}\n"                                                                                                                                        \
-	    "	vec4 nearestTextureSample(vec2 P) {\n"                                                                                                      \
-	    "		vec2 rg = samplePSX(P);\n"                                                                                                                 \
-	    "		float visible = texelVisible(rg);\n"                                                                                                       \
-	    "		sampledStp = visible * stpWeight(rg);\n"                                                                                                   \
-	    "		if(discardForSemiTransPass(visible, sampledStp, visible - sampledStp)) { discard; }\n"                                                     \
-	    "		vec4 t = lut(rg);\n"                                                                                                                       \
-	    "		t.w = 1.0 - t.w;\n"                                                                                                                        \
-	    "		return t;\n"                                                                                                                               \
-	    "	}\n"                                                                                                                                        \
-	    "	void main() {\n"                                                                                                                            \
-	    "		vec4 color = (bilinearFilter > 0) ? bilinearTextureSample(v_texcoord.xy) : nearestTextureSample(v_texcoord.xy);\n"                         \
-	    "		// Tint flag (NATIVE_TPAGE_FLAG_TINT_BLUE): texel brightness mapped onto light blue.\n"                                                    \
-	    "		if (v_tint > 0.5) {\n"                                                                                                                      \
-	    "			float l = dot(color.rgb, vec3(0.299, 0.587, 0.114));\n"                                                                                  \
-	    "			color.rgb = min(vec3(l * 0.6, l * 1.1, l * 1.4), vec3(1.0));\n"                                                                         \
-	    "		}\n"                                                                                                                                        \
-	    "		fragColor = dither(color * v_color);\n"                                                                                                    \
-	    "		fragColor.a = (psxDrawMaskSet != 0 || (psxTextureOutputStp != 0 && sampledStp >= 0.5)) ? 1.0 : 0.0;\n"                                     \
-	    "		rtWriteGbuffer();\n"                                                                                                                       \
-	    "	}\n"
+#define GPU_FRAGMENT_SAMPLE_SHADER(bit)                                                                                                          \
+	GPU_FETCH_VRAM_FUNC                                                                                                                          \
+	GPU_ARRAY_FUNC                                                                                                                               \
+	GPU_SAMPLE_TEXTURE_##bit##BIT_FUNC "	uniform sampler2D s_rgLut;\n"                                                                           \
+	                                   "	uniform int bilinearFilter;\n"                                                                          \
+	                                   "	uniform int psxSemiTransPass;\n"                                                                        \
+	                                   "	uniform int psxDrawMaskSet;\n"                                                                          \
+	                                   "	uniform int psxTextureOutputStp;\n"                                                                     \
+	                                   "	float sampledStp = 0.0;\n"                                                                              \
+	                                   "	const vec2 c_LUTTexel = vec2(1.0 / 256.0, 1.0 / 256.0);\n"                                              \
+	                                   "	vec4 lut(vec2 rg) { return texture2D(s_rgLut, rg - c_LUTTexel * 0.0001); }\n" GPU_STP_PASS_FUNC      \
+	                                   "	vec4 bilinearTextureSample(vec2 P) {\n"                                                                 \
+	                                   "		vec2 frac = fract(P);\n"                                                                               \
+	                                   "		vec2 pixel = floor(P);\n"                                                                              \
+	                                   "		vec2 C11 = samplePSX(pixel);\n"                                                                        \
+	                                   "		vec2 C21 = samplePSX(pixel + vec2(1.0, 0.0));\n"                                                       \
+	                                   "		vec2 C12 = samplePSX(pixel + vec2(0.0, 1.0));\n"                                                       \
+	                                   "		vec2 C22 = samplePSX(pixel + vec2(1.0, 1.0));\n"                                                       \
+	                                   "		float v11 = texelVisible(C11);\n"                                                                      \
+	                                   "		float v21 = texelVisible(C21);\n"                                                                      \
+	                                   "		float v12 = texelVisible(C12);\n"                                                                      \
+	                                   "		float v22 = texelVisible(C22);\n"                                                                      \
+	                                   "		float s11 = v11 * stpWeight(C11);\n"                                                                   \
+	                                   "		float s21 = v21 * stpWeight(C21);\n"                                                                   \
+	                                   "		float s12 = v12 * stpWeight(C12);\n"                                                                   \
+	                                   "		float s22 = v22 * stpWeight(C22);\n"                                                                   \
+	                                   "		float n11 = v11 - s11;\n"                                                                              \
+	                                   "		float n21 = v21 - s21;\n"                                                                              \
+	                                   "		float n12 = v12 - s12;\n"                                                                              \
+	                                   "		float n22 = v22 - s22;\n"                                                                              \
+	                                   "		float ax1 = mix(v11, v21, frac.x);\n"                                                                  \
+	                                   "		float ax2 = mix(v12, v22, frac.x);\n"                                                                  \
+	                                   "		float axm = mix(ax1, ax2, frac.y);\n"                                                                  \
+	                                   "		float sx1 = mix(s11, s21, frac.x);\n"                                                                  \
+	                                   "		float sx2 = mix(s12, s22, frac.x);\n"                                                                  \
+	                                   "		float stp = mix(sx1, sx2, frac.y);\n"                                                                  \
+	                                   "		float nx1 = mix(n11, n21, frac.x);\n"                                                                  \
+	                                   "		float nx2 = mix(n12, n22, frac.x);\n"                                                                  \
+	                                   "		float nonStp = mix(nx1, nx2, frac.y);\n"                                                               \
+	                                   "		vec2 rg = mix(mix(C11, C21, frac.x), mix(C12, C22, frac.x), frac.y);\n"                                \
+	                                   "		sampledStp = stp;\n"                                                                                   \
+	                                   "		if(discardForSemiTransPass(axm, stp, nonStp)) { discard; }\n"                                          \
+	                                   "		vec4 x1 = mix(lut(C11), lut(C21), frac.x);\n"                                                          \
+	                                   "		vec4 x2 = mix(lut(C12), lut(C22), frac.x);\n"                                                          \
+	                                   "		vec4 t = mix(x1, x2, frac.y);\n"                                                                       \
+	                                   "		t.w = 1.0 - t.w;\n"                                                                                    \
+	                                   "		return t;\n"                                                                                           \
+	                                   "	}\n"                                                                                                    \
+	                                   "	vec4 nearestTextureSample(vec2 P) {\n"                                                                  \
+	                                   "		vec2 rg = samplePSX(P);\n"                                                                             \
+	                                   "		float visible = texelVisible(rg);\n"                                                                   \
+	                                   "		sampledStp = visible * stpWeight(rg);\n"                                                               \
+	                                   "		if(discardForSemiTransPass(visible, sampledStp, visible - sampledStp)) { discard; }\n"                 \
+	                                   "		vec4 t = lut(rg);\n"                                                                                   \
+	                                   "		t.w = 1.0 - t.w;\n"                                                                                    \
+	                                   "		return t;\n"                                                                                           \
+	                                   "	}\n"                                                                                                    \
+	                                   "	void main() {\n"                                                                                        \
+	                                   "		vec4 color;\n"                                                                                         \
+	                                   "		if (v_mode > 1.5) {\n"                                                                                 \
+	                                   "			// No texture (GRVERTEX_PLAIN): white, as bright as 5 bits get.\n"                                    \
+	                                   "			color = vec4(vec3(248.0 / 255.0), 1.0);\n"                                                            \
+	                                   "		} else if (bilinearFilter > 0) {\n"                                                                    \
+	                                   "			color = bilinearTextureSample(v_texcoord.xy);\n"                                                      \
+	                                   "		} else {\n"                                                                                            \
+	                                   "			color = nearestTextureSample(v_texcoord.xy);\n"                                                       \
+	                                   "		}\n"                                                                                                   \
+	                                   "		if (v_mode > 0.5 && v_mode < 1.5) {\n"                                                                 \
+	                                   "			// GRVERTEX_BLUE: texel brightness mapped onto light blue.\n"                                         \
+	                                   "			float l = dot(color.rgb, vec3(0.299, 0.587, 0.114));\n"                                               \
+	                                   "			color.rgb = min(vec3(l * 0.6, l * 1.1, l * 1.4), vec3(1.0));\n"                                       \
+	                                   "		}\n"                                                                                                   \
+	                                   "		fragColor = dither(color * v_color);\n"                                                                \
+	                                   "		fragColor.a = (psxDrawMaskSet != 0 || (psxTextureOutputStp != 0 && sampledStp >= 0.5)) ? 1.0 : 0.0;\n" \
+	                                   "		rtWriteGbuffer();\n"                                                                                   \
+	                                   "	}\n"
 
 global_variable const char *gpu_shader_common = "	varying vec4 v_texcoord;\n"
                                                 "	varying vec4 v_color;\n"
                                                 "	varying vec4 v_page_clut;\n"
                                                 "	varying vec2 v_ditherCoord;\n"
                                                 "	varying float v_z;\n"
-                                                "	varying float v_tint;\n"
+                                                "	varying float v_mode;\n"
                                                 "	varying vec3 v_rtPos;\n"
                                                 "	flat varying float v_rtId;\n";
 
@@ -1069,7 +1072,7 @@ const char *gte_shader_32_rgba = "	uniform sampler2D s_texture;\n"
 	"	attribute vec4 a_position;\n"                                                                                      \
 	"	attribute vec4 a_texcoord; // uv, color multiplier, dither\n"                                                      \
 	"	attribute vec4 a_color;\n"                                                                                         \
-	"	attribute vec4 a_extra; // texcoord.xy ofs, tint flag, part of a pixel\n"                                          \
+	"	attribute vec4 a_extra; // texcoord.xy ofs, enum GrVertexMode, part of a pixel\n"                                  \
 	"	attribute vec4 a_rt; // RT: x/z, y/z, 1/z, triangle id\n"                                                          \
 	"	uniform mat4 Projection;\n"                                                                                        \
 	"	const vec2 c_UVFudge = vec2(0.00025, 0.00025);\n"                                                                  \
@@ -1077,7 +1080,7 @@ const char *gte_shader_32_rgba = "	uniform sampler2D s_texture;\n"
 	"		v_ditherCoord = a_position.xy;\n"                                                                                 \
 	"		v_texcoord = a_texcoord;\n"                                                                                       \
 	"		v_texcoord.xy += a_extra.xy * 0.5;\n"                                                                             \
-	"		v_tint = a_extra.z;\n"                                                                                            \
+	"		v_mode = a_extra.z;\n"                                                                                            \
 	"		v_rtPos = a_rt.xyz;\n"                                                                                            \
 	"		v_rtId = a_rt.w;\n"                                                                                               \
 	"		v_color = a_color;\n"                                                                                             \

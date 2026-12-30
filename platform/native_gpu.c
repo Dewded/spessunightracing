@@ -13,6 +13,7 @@
 
 #include "platform/native_log.h"
 #include "platform/native_perf.h"
+#include "platform/native_prefetch.h"
 #include "platform/native_renderer.h"
 #include "platform/native_rt.h"
 #include "platform/native_subpixel.h"
@@ -540,12 +541,11 @@ void MakeTexcoordQuad(GrVertex *vertex, u8 *uv0, u8 *uv1, u8 *uv2, u8 *uv3, s16 
 	    vertex[3].tcy = -1;
 	}*/
 	// Native tint flag (Special Nights blue flames) rides in the spare vertex byte.
-	const s8 tint = NATIVE_TPAGE_IS_TINTED(page) ? 1 : 0;
-	vertex[0]._p0 = tint;
-	vertex[1]._p0 = tint;
-	vertex[2]._p0 = tint;
-	vertex[3]._p0 = tint;
-
+	const s8 mode = NATIVE_TPAGE_IS_TINTED(page) ? GRVERTEX_BLUE : GRVERTEX_TEXTURED;
+	vertex[0].mode = mode;
+	vertex[1].mode = mode;
+	vertex[2].mode = mode;
+	vertex[3].mode = mode;
 }
 
 void MakeTexcoordTriangle(GrVertex *vertex, u8 *uv0, u8 *uv1, u8 *uv2, s16 page, s16 clut, u8 dither)
@@ -594,11 +594,10 @@ void MakeTexcoordTriangle(GrVertex *vertex, u8 *uv0, u8 *uv1, u8 *uv2, s16 page,
 	    vertex[3].tcy = -1;
 	}*/
 	// Native tint flag (Special Nights blue flames) rides in the spare vertex byte.
-	const s8 tint = NATIVE_TPAGE_IS_TINTED(page) ? 1 : 0;
-	vertex[0]._p0 = tint;
-	vertex[1]._p0 = tint;
-	vertex[2]._p0 = tint;
-
+	const s8 mode = NATIVE_TPAGE_IS_TINTED(page) ? GRVERTEX_BLUE : GRVERTEX_TEXTURED;
+	vertex[0].mode = mode;
+	vertex[1].mode = mode;
+	vertex[2].mode = mode;
 }
 
 void MakeTexcoordRect(GrVertex *vertex, u8 *uv, s16 page, s16 clut, s16 w, s16 h)
@@ -663,12 +662,11 @@ void MakeTexcoordRect(GrVertex *vertex, u8 *uv, s16 page, s16 clut, s16 w, s16 h
 		vertex[3].tcy = -1;
 	}
 	// Native tint flag (Special Nights blue flames) rides in the spare vertex byte.
-	const s8 tint = NATIVE_TPAGE_IS_TINTED(page) ? 1 : 0;
-	vertex[0]._p0 = tint;
-	vertex[1]._p0 = tint;
-	vertex[2]._p0 = tint;
-	vertex[3]._p0 = tint;
-
+	const s8 mode = NATIVE_TPAGE_IS_TINTED(page) ? GRVERTEX_BLUE : GRVERTEX_TEXTURED;
+	vertex[0].mode = mode;
+	vertex[1].mode = mode;
+	vertex[2].mode = mode;
+	vertex[3].mode = mode;
 }
 
 void MakeTexcoordLineZero(GrVertex *vertex, u8 dither)
@@ -681,6 +679,7 @@ void MakeTexcoordLineZero(GrVertex *vertex, u8 dither)
 	vertex[0].dither = dither;
 	vertex[0].page = 0;
 	vertex[0].clut = 0;
+	vertex[0].mode = GRVERTEX_PLAIN;
 
 	vertex[1].u = 0;
 	vertex[1].v = 0;
@@ -688,6 +687,7 @@ void MakeTexcoordLineZero(GrVertex *vertex, u8 dither)
 	vertex[1].dither = dither;
 	vertex[1].page = 0;
 	vertex[1].clut = 0;
+	vertex[1].mode = GRVERTEX_PLAIN;
 
 	vertex[2].u = 0;
 	vertex[2].v = 0;
@@ -695,6 +695,7 @@ void MakeTexcoordLineZero(GrVertex *vertex, u8 dither)
 	vertex[2].dither = dither;
 	vertex[2].page = 0;
 	vertex[2].clut = 0;
+	vertex[2].mode = GRVERTEX_PLAIN;
 
 	vertex[3].u = 0;
 	vertex[3].v = 0;
@@ -702,6 +703,7 @@ void MakeTexcoordLineZero(GrVertex *vertex, u8 dither)
 	vertex[3].dither = dither;
 	vertex[3].page = 0;
 	vertex[3].clut = 0;
+	vertex[3].mode = GRVERTEX_PLAIN;
 }
 
 void MakeTexcoordTriangleZero(GrVertex *vertex, u8 dither)
@@ -714,6 +716,7 @@ void MakeTexcoordTriangleZero(GrVertex *vertex, u8 dither)
 	vertex[0].dither = dither;
 	vertex[0].page = 0;
 	vertex[0].clut = 0;
+	vertex[0].mode = GRVERTEX_PLAIN;
 
 	vertex[1].u = 0;
 	vertex[1].v = 0;
@@ -721,6 +724,7 @@ void MakeTexcoordTriangleZero(GrVertex *vertex, u8 dither)
 	vertex[1].dither = dither;
 	vertex[1].page = 0;
 	vertex[1].clut = 0;
+	vertex[1].mode = GRVERTEX_PLAIN;
 
 	vertex[2].u = 0;
 	vertex[2].v = 0;
@@ -728,6 +732,7 @@ void MakeTexcoordTriangleZero(GrVertex *vertex, u8 dither)
 	vertex[2].dither = dither;
 	vertex[2].page = 0;
 	vertex[2].clut = 0;
+	vertex[2].mode = GRVERTEX_PLAIN;
 }
 
 void MakeTexcoordQuadZero(GrVertex *vertex, u8 dither)
@@ -740,6 +745,7 @@ void MakeTexcoordQuadZero(GrVertex *vertex, u8 dither)
 	vertex[0].dither = dither;
 	vertex[0].page = 0;
 	vertex[0].clut = 0;
+	vertex[0].mode = GRVERTEX_PLAIN;
 
 	vertex[1].u = 0;
 	vertex[1].v = 0;
@@ -747,6 +753,7 @@ void MakeTexcoordQuadZero(GrVertex *vertex, u8 dither)
 	vertex[1].dither = dither;
 	vertex[1].page = 0;
 	vertex[1].clut = 0;
+	vertex[1].mode = GRVERTEX_PLAIN;
 
 	vertex[2].u = 0;
 	vertex[2].v = 0;
@@ -754,6 +761,7 @@ void MakeTexcoordQuadZero(GrVertex *vertex, u8 dither)
 	vertex[2].dither = dither;
 	vertex[2].page = 0;
 	vertex[2].clut = 0;
+	vertex[2].mode = GRVERTEX_PLAIN;
 
 	vertex[3].u = 0;
 	vertex[3].v = 0;
@@ -761,6 +769,7 @@ void MakeTexcoordQuadZero(GrVertex *vertex, u8 dither)
 	vertex[3].dither = dither;
 	vertex[3].page = 0;
 	vertex[3].clut = 0;
+	vertex[3].mode = GRVERTEX_PLAIN;
 }
 
 void MakeColourNoShade(GrVertex *vertex, int n)
@@ -958,12 +967,14 @@ internal void AddSplit(bool semiTrans, bool textured, bool framebufferFeedback)
 
 	BlendMode blendMode = semiTrans ? GET_TPAGE_BLEND(tpage) : BM_NONE;
 	TexFormat texFormat = GetTPageFormat(tpage);
-	TextureID textureId = textured ? NativeRenderer_GetVRAMTexture() : NativeRenderer_GetWhiteTexture();
+	// Polygons without a texture (GRVERTEX_PLAIN) don't look at it, and go together with
+	// those that have one: the game mixes them all the time.
+	TextureID textureId = NativeRenderer_GetVRAMTexture();
 	bool psxTexturedSemiTrans = semiTrans && textured && s_gpu.overrideTexture == 0;
 	// NOTE(aalhendi): PS1 framebuffer bit 15 follows sampled texture STP for
 	// textured draws unless E6 forces it. Recursive screen-copy effects depend
 	// on this bit surviving after the blended textured pass.
-	bool psxTextureOutputSTP = textured && s_gpu.overrideTexture == 0;
+	bool psxTextureOutputSTP = !textured || s_gpu.overrideTexture == 0;
 
 	if (textured && s_gpu.overrideTexture != 0)
 	{
@@ -1271,6 +1282,14 @@ void ParsePrimitivesLinkedList(u32 *p, int singlePrimitive)
 		while (true)
 		{
 			const int tagLength = getlen(basePacket);
+			const bool last = isendprim(basePacket);
+			u8 *nextPacket = last ? NULL : (u8 *)nextPrim(basePacket);
+			if (!last)
+			{
+				// The next one is anywhere: let it come in while this one is worked on.
+				NATIVE_PREFETCH(nextPacket);
+				NATIVE_PREFETCH(nextPacket + 48);
+			}
 			if (tagLength > 0)
 			{
 				if (tagLength > 32)
@@ -1313,12 +1332,11 @@ void ParsePrimitivesLinkedList(u32 *p, int singlePrimitive)
 			GPUDrawSplit *lastSplit = &s_gpu.splits[s_gpu.splitIndex];
 			lastSplit->numVerts = s_gpu.vertexIndex - lastSplit->startVertex;
 
-			if (isendprim(basePacket))
+			if (last)
 			{
 				break;
 			}
 
-			u8 *nextPacket = nextPrim(basePacket);
 			if (!NativeGpu_IsValidOTLink((uintptr_t)nextPacket))
 			{
 				char packetRegion[64];
@@ -2096,15 +2114,11 @@ internal void NativeGpu_RtPreparePrimitive(P_TAG *polyTag)
 	{
 		s_gpuRt.pendingXy[i][0] = xy[i][0];
 		s_gpuRt.pendingXy[i][1] = xy[i][1];
-		if (!NativeRt_LookupVertex(xy[i], s_gpuRt.pending[i], &info[i]))
-		{
-			return;
-		}
-		// All corners must come from the same player's view.
-		if ((i > 0) && ((info[i] & 3u) != (info[0] & 3u)))
-		{
-			return;
-		}
+	}
+	NativeSubpixel_ExpectCorners(NativeSubpixel_FindView(xy[0]), (const s16 *const *)xy, vertexCount);
+	if (!NativeRt_LookupCorners((const s16 *const *)xy, vertexCount, s_gpuRt.pending, info))
+	{
+		return;
 	}
 	if (((code & 2) != 0) && NativeRt_InfoIsEmissive(info[0]))
 	{

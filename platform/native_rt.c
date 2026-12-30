@@ -2,6 +2,7 @@
 
 #include <macros.h>
 #include <platform/native_log.h>
+#include <platform/native_prefetch.h>
 #include <psx/gtereg.h>
 
 #include <SDL3/SDL.h>
@@ -16,12 +17,15 @@
 #define NATIVE_RT_HASH_BITS             16
 #define NATIVE_RT_HASH_SIZE             (1 << NATIVE_RT_HASH_BITS)
 #define NATIVE_RT_CHAIN_WALK_MAX        512
+#define NATIVE_RT_LOG_PIECES            (1 << 15)
+#define NATIVE_RT_LOG_BACK              32
 #define NATIVE_RT_TRI_CAPACITY          (1 << 17)
 #define NATIVE_RT_LEAF_SIZE             4
 #define NATIVE_RT_BIN_COUNT             12
 #define NATIVE_RT_STATS_INTERVAL        600
 #define NATIVE_RT_OWNER_SLOTS           2048
 #define NATIVE_RT_TEXAVG_SLOTS          16384 // four views see thousands of textures at once
+#define NATIVE_RT_TEXAVG_WAYS           4
 #define NATIVE_RT_LOG_WINDOWS           64
 #define NATIVE_RT_CASTER_RECTS          2048
 #define NATIVE_RT_LATE_SECONDS          10
@@ -70,7 +74,6 @@
 
 struct NativeRtLogEntry
 {
-	u32 sxy;
 	u32 cursor;
 	s32 next;
 	u32 info;
@@ -80,6 +83,7 @@ struct NativeRtLogEntry
 struct NativeRtLog
 {
 	struct NativeRtLogEntry *entries;
+	u32 *sxy; // of each entry, side by side: that is what gets searched
 	s32 count;
 	u32 frame;
 	uintptr_t primStart;
@@ -87,8 +91,16 @@ struct NativeRtLog
 	// Where each capture window's polygons begin. Split screen uses the same screen
 	// positions once per view: an entry is only looked for in its own window.
 	uintptr_t windowStart[NATIVE_RT_LOG_WINDOWS];
+	s32 windowFirst[NATIVE_RT_LOG_WINDOWS]; // and its first entry
 	s32 windowCount;
 	s32 heads[NATIVE_RT_HASH_SIZE];
+	// The corners of a polygon are mostly among the last few logged before it. For each
+	// piece of the prim buffer: how many entries there were when the game came to it.
+	s32 upTo[NATIVE_RT_LOG_PIECES + 1];
+	s32 pieceShift;
+	s32 pieces; // written so far
+	u32 lastCursor;
+	b32 inOrder; // the game went through the prim buffer from start to end
 };
 
 // World space.
@@ -233,6 +245,9 @@ struct NativeRtState
 	float upSign;
 	struct NativeRtViewport viewports[NATIVE_RT_MAX_VIEWPORTS];
 	s32 gteMatchCache;
+	u32 projInfo; // of the corners the GTE is projecting
+	float projOfs[2];
+	float projDist;
 	u32 gteMatchWords[8];
 
 	// Frame parameters from the first capture of the frame.
@@ -375,6 +390,7 @@ internal int NativeRt_Allocate(void)
 		if (s_nativeRtLogs[i] != NULL)
 		{
 			s_nativeRtLogs[i]->entries = (struct NativeRtLogEntry *)malloc(sizeof(struct NativeRtLogEntry) * NATIVE_RT_LOG_CAPACITY);
+			s_nativeRtLogs[i]->sxy = (u32 *)malloc(sizeof(u32) * NATIVE_RT_LOG_CAPACITY);
 		}
 	}
 	s_nativeRt.tris = (struct NativeRtTri *)malloc(sizeof(struct NativeRtTri) * NATIVE_RT_TRI_CAPACITY);
@@ -394,7 +410,7 @@ internal int NativeRt_Allocate(void)
 	         (s_nativeRt.shapeNodes != NULL);
 	for (int i = 0; i < 2; i++)
 	{
-		ok = ok && (s_nativeRtLogs[i] != NULL) && (s_nativeRtLogs[i]->entries != NULL);
+		ok = ok && (s_nativeRtLogs[i] != NULL) && (s_nativeRtLogs[i]->entries != NULL) && (s_nativeRtLogs[i]->sxy != NULL);
 	}
 
 	if (!ok)
@@ -1072,6 +1088,14 @@ internal void NativeRt_ResetLog(struct NativeRtLog *log, const void *primStart, 
 	log->primEnd = (uintptr_t)primEnd;
 	log->windowCount = 0;
 	memset(log->heads, 0xff, sizeof(log->heads));
+	log->pieceShift = 5;
+	while (((log->primEnd - log->primStart) >> log->pieceShift) >= NATIVE_RT_LOG_PIECES)
+	{
+		log->pieceShift++;
+	}
+	log->pieces = 0;
+	log->lastCursor = 0;
+	log->inOrder = true;
 }
 
 int NativeRt_LevelHasSun(s32 levelId)
@@ -1400,6 +1424,7 @@ void NativeRt_BeginCapture(void *primMemCursorPtr, const void *primStart, const 
 	s_nativeRt.cursorPtr = (void *const *)primMemCursorPtr;
 	if (s_nativeRt.captureLog->windowCount < NATIVE_RT_LOG_WINDOWS)
 	{
+		s_nativeRt.captureLog->windowFirst[s_nativeRt.captureLog->windowCount] = s_nativeRt.captureLog->count;
 		s_nativeRt.captureLog->windowStart[s_nativeRt.captureLog->windowCount++] = (uintptr_t)*s_nativeRt.cursorPtr;
 	}
 	s_nativeRt.windowOpen = true;
@@ -1465,12 +1490,11 @@ internal s32 NativeRt_Floor(float v)
 	return whole - (((float)whole > v) ? 1 : 0);
 }
 
-void NativeRt_RecordProjection(int vertex, u32 sxy, float x, float y, float z)
+int NativeRt_BeginProjections(void)
 {
-	struct NativeRtLog *log = s_nativeRt.captureLog;
-	if ((log == NULL) || (log->count >= NATIVE_RT_LOG_CAPACITY) || (z < 1.0f))
+	if (s_nativeRt.captureLog == NULL)
 	{
-		return;
+		return 0;
 	}
 
 	u32 info;
@@ -1481,7 +1505,7 @@ void NativeRt_RecordProjection(int vertex, u32 sxy, float x, float y, float z)
 		const s32 vp = NativeRt_MatchGteViewport();
 		if (vp < 0)
 		{
-			return;
+			return 0;
 		}
 		info = (u32)vp | NATIVE_RT_INFO_LEVEL | (s_nativeRt.captureCoarse ? NATIVE_RT_INFO_COARSE : 0u);
 	}
@@ -1489,7 +1513,7 @@ void NativeRt_RecordProjection(int vertex, u32 sxy, float x, float y, float z)
 	{
 		if (!NativeRt_ViewportValid(s_nativeRt.captureViewport))
 		{
-			return;
+			return 0;
 		}
 		info = (u32)s_nativeRt.captureViewport | (s_nativeRt.captureOwner << NATIVE_RT_INFO_OWNER_SHIFT);
 		if ((s_nativeRt.captureOwnerFlags & NATIVE_RT_OWNER_EMISSIVE) != 0)
@@ -1505,12 +1529,32 @@ void NativeRt_RecordProjection(int vertex, u32 sxy, float x, float y, float z)
 			info |= NATIVE_RT_INFO_FACING;
 		}
 	}
+	s_nativeRt.projInfo = info;
+	s_nativeRt.projOfs[0] = (float)C2_OFX / 65536.0f;
+	s_nativeRt.projOfs[1] = (float)C2_OFY / 65536.0f;
+	s_nativeRt.projDist = (float)C2_H;
+	return 1;
+}
 
+void NativeRt_ExpectProjection(u32 sxy)
+{
+	NATIVE_PREFETCH(&s_nativeRt.captureLog->heads[NativeRt_Hash(sxy, s_nativeRt.captureLog->windowCount - 1)]);
+}
+
+void NativeRt_RecordProjection(int vertex, u32 sxy, float x, float y, float z)
+{
+	struct NativeRtLog *log = s_nativeRt.captureLog;
+	if ((log->count >= NATIVE_RT_LOG_CAPACITY) || (z < 1.0f))
+	{
+		return;
+	}
+
+	u32 info = s_nativeRt.projInfo;
 	// Right in front of the camera the GTE's divide saturates and its screen
 	// coordinates clamp, so the corner is drawn somewhere else than it projects.
-	const float ofx = (float)C2_OFX / 65536.0f;
-	const float ofy = (float)C2_OFY / 65536.0f;
-	const float dist = (float)C2_H;
+	const float ofx = s_nativeRt.projOfs[0];
+	const float ofy = s_nativeRt.projOfs[1];
+	const float dist = s_nativeRt.projDist;
 	const float whole = (z < 1e6f) ? (float)(s32)z : z; // the GTE divides by the whole number
 	const float trueX = ofx + x * dist / whole;
 	const float trueY = ofy + y * dist / whole;
@@ -1529,8 +1573,25 @@ void NativeRt_RecordProjection(int vertex, u32 sxy, float x, float y, float z)
 	const float scale = s_nativeRt.captureScale * s_nativeRt.vertexScale[vertex];
 	const s32 index = log->count++;
 	struct NativeRtLogEntry *entry = &log->entries[index];
-	entry->sxy = sxy;
-	entry->cursor = (u32)(uintptr_t)*s_nativeRt.cursorPtr;
+	const u32 cursor = (u32)(uintptr_t)*s_nativeRt.cursorPtr;
+	log->sxy[index] = sxy;
+	entry->cursor = cursor;
+	if (cursor != log->lastCursor)
+	{
+		if ((cursor < log->lastCursor) || (cursor < log->primStart) || (cursor > log->primEnd))
+		{
+			log->inOrder = false;
+		}
+		else
+		{
+			const s32 piece = (s32)((cursor - log->primStart) >> log->pieceShift);
+			while (log->pieces <= piece)
+			{
+				log->upTo[log->pieces++] = index;
+			}
+		}
+		log->lastCursor = cursor;
+	}
 	entry->info = info;
 	entry->pos[0] = x * scale;
 	entry->pos[1] = y * scale * NATIVE_RT_VIEW_Y_UNSCALE;
@@ -1563,50 +1624,90 @@ int NativeRt_IsCollecting(void)
 	return s_nativeRt.enabled && s_nativeRt.allocated;
 }
 
-int NativeRt_LookupVertex(const void *xyAddr, float *outPos, u32 *outInfo)
+// The newest entry of this screen position logged before the address, among all of a window.
+internal s32 NativeRt_FindEntry(const struct NativeRtLog *log, s32 window, u32 key, u32 addr)
 {
-	const uintptr_t addr = (uintptr_t)xyAddr;
-	struct NativeRtLog *log = NULL;
+	s32 index = log->heads[NativeRt_Hash(key, window)];
+	for (int walk = 0; (index >= 0) && (walk < NATIVE_RT_CHAIN_WALK_MAX); walk++)
+	{
+		if ((log->sxy[index] == key) && (log->entries[index].cursor <= addr))
+		{
+			return index;
+		}
+		index = log->entries[index].next;
+	}
+	return -1;
+}
+
+int NativeRt_LookupCorners(const s16 *const *xy, int corners, float (*outPos)[3], u32 *outInfo)
+{
+	const uintptr_t first = (uintptr_t)xy[0];
+	const struct NativeRtLog *log = NULL;
 	for (int i = 0; i < 2; i++)
 	{
-		struct NativeRtLog *candidate = s_nativeRtLogs[i];
-		if ((candidate != NULL) && (candidate->frame != 0) && (addr >= candidate->primStart) && (addr < candidate->primEnd))
+		const struct NativeRtLog *candidate = s_nativeRtLogs[i];
+		if ((candidate != NULL) && (candidate->frame != 0) && (first >= candidate->primStart) && (first < candidate->primEnd))
 		{
 			log = candidate;
 		}
 	}
 
-	s_nativeRt.statLookups++;
+	s_nativeRt.statLookups += (u32)corners;
 	if (log == NULL)
 	{
 		return 0;
 	}
 
-	const s16 *xy = (const s16 *)xyAddr;
-	const u32 key = (u32)(u16)xy[0] | ((u32)(u16)xy[1] << 16);
 	s32 window = log->windowCount - 1;
-	while ((window > 0) && (addr < log->windowStart[window]))
+	while ((window > 0) && (first < log->windowStart[window]))
 	{
 		window--;
 	}
-	s32 index = log->heads[NativeRt_Hash(key, window)];
-	for (int walk = 0; (index >= 0) && (walk < NATIVE_RT_CHAIN_WALK_MAX); walk++)
+	s32 last = -1; // entry logged before the polygon was allocated
+	s32 oldest = 0;
+	if (log->inOrder && (window >= 0))
 	{
-		const struct NativeRtLogEntry *entry = &log->entries[index];
-		// The newest projection made before this polygon was allocated.
-		if ((entry->sxy == key) && (entry->cursor <= (u32)addr))
-		{
-			outPos[0] = entry->pos[0];
-			outPos[1] = entry->pos[1];
-			outPos[2] = entry->pos[2];
-			*outInfo = entry->info;
-			s_nativeRt.statHits++;
-			return 1;
-		}
-		index = entry->next;
+		const s32 next = (s32)((first - log->primStart) >> log->pieceShift) + 1;
+		last = ((next < log->pieces) ? log->upTo[next] : log->count) - 1;
+		oldest = log->windowFirst[window];
 	}
 
-	return 0;
+	for (int i = 0; i < corners; i++)
+	{
+		// Read at once, as the game wrote it.
+		const u32 key = (u32)(u16)xy[i][0] | ((u32)(u16)xy[i][1] << 16);
+		const u32 addr = (u32)(uintptr_t)xy[i];
+		s32 index = last;
+		while ((index >= oldest) && (log->entries[index].cursor > addr))
+		{
+			index--;
+		}
+		const s32 end = (index - NATIVE_RT_LOG_BACK >= oldest) ? index - NATIVE_RT_LOG_BACK : oldest - 1;
+		while ((index > end) && (log->sxy[index] != key))
+		{
+			index--;
+		}
+		if (index <= end)
+		{
+			index = NativeRt_FindEntry(log, window, key, addr);
+			if (index < 0)
+			{
+				return 0;
+			}
+		}
+		const struct NativeRtLogEntry *entry = &log->entries[index];
+		outPos[i][0] = entry->pos[0];
+		outPos[i][1] = entry->pos[1];
+		outPos[i][2] = entry->pos[2];
+		outInfo[i] = entry->info;
+		s_nativeRt.statHits++;
+		// All corners must come from the same player's view.
+		if ((entry->info & NATIVE_RT_INFO_VIEWPORT_MASK) != (outInfo[0] & NATIVE_RT_INFO_VIEWPORT_MASK))
+		{
+			return 0;
+		}
+	}
+	return 1;
 }
 
 int NativeRt_InfoIsEmissive(u32 info)
@@ -1715,9 +1816,25 @@ internal u32 NativeRt_CachedTexture(u32 tpageClut, const u8 *uv)
 		v1 = SDL_max(v1, (u32)uv[i * 2 + 1]);
 	}
 	const u64 key = (((u64)tpageClut << 32) | u0 | (v0 << 8) | (u1 << 16) | (v1 << 24)) + 1u;
-	const u32 slot = (u32)((key * 0x9E3779B97F4A7C15ull) >> 50) & (NATIVE_RT_TEXAVG_SLOTS - 1);
-	if (s_nativeRt.texAvgKeys[slot] != key)
+	// Any of a few slots side by side will do, or two textures that both want the same one
+	// would push each other out for every triangle.
+	const u32 first = (u32)((key * 0x9E3779B97F4A7C15ull) >> 50) & (NATIVE_RT_TEXAVG_SLOTS - NATIVE_RT_TEXAVG_WAYS);
+	u32 slot = first;
+	while ((slot < first + NATIVE_RT_TEXAVG_WAYS) && (s_nativeRt.texAvgKeys[slot] != key))
 	{
+		slot++;
+	}
+	if (slot == first + NATIVE_RT_TEXAVG_WAYS)
+	{
+		slot = first;
+		while ((slot < first + NATIVE_RT_TEXAVG_WAYS) && (s_nativeRt.texAvgKeys[slot] != 0))
+		{
+			slot++;
+		}
+		if (slot == first + NATIVE_RT_TEXAVG_WAYS)
+		{
+			slot = first + (s_nativeRt.frame % NATIVE_RT_TEXAVG_WAYS);
+		}
 		const u8 corners[8] = {(u8)u0, (u8)v0, (u8)u1, (u8)v0, (u8)u0, (u8)v1, (u8)u1, (u8)v1};
 		s_nativeRt.texAvgKeys[slot] = key;
 		s_nativeRt.texHoles[slot] = (u8)NativeRt_TextureHasHoles(tpageClut, corners, 4);

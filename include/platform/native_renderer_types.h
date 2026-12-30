@@ -29,8 +29,16 @@ typedef struct
 	u8 u, v, bright, dither;
 	u8 r, g, b, a;
 
-	s8 tcx, tcy, _p0, _p1;
+	s8 tcx, tcy, mode, _p1;
 } GrVertex;
+
+// The same for all corners of a triangle.
+enum GrVertexMode
+{
+	GRVERTEX_TEXTURED,
+	GRVERTEX_BLUE,  // NATIVE_TPAGE_FLAG_TINT_BLUE
+	GRVERTEX_PLAIN, // no texture: the corners' own colours. Can share a draw with textured ones
+};
 
 CTR_STATIC_ASSERT(sizeof(GrVertex) == 20);
 

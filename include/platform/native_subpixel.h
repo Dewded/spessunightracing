@@ -41,6 +41,8 @@ void NativeSubpixel_End(const void *cursor);
 // wanted, and then one of the two below says it: in eighths the way the GTE rounds it on
 // its way, or in pixels as it would be without.
 b32 NativeSubpixel_Wants(s32 x, s32 y, u32 depth);
+// Only for speed: this pixel is about to be asked for.
+void NativeSubpixel_Expect(s32 x, s32 y);
 void NativeSubpixel_Note(s32 eighthsX, s32 eighthsY);
 void NativeSubpixel_NoteExact(f32 x, f32 y);
 
@@ -53,5 +55,7 @@ const struct NativeSubpixelView *NativeSubpixel_FindView(const void *polygon);
 // How far the corner is from its pixel: eighths to the right, -8 to 7, and 16 times the
 // eighths down, -7 to 7.
 s8 NativeSubpixel_Corner(const struct NativeSubpixelView *view, const s16 *xy);
+// Only for speed: these corners are about to be asked for.
+void NativeSubpixel_ExpectCorners(const struct NativeSubpixelView *view, const s16 *const *xy, int corners);
 
 #endif

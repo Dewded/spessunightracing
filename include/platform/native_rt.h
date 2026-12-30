@@ -296,11 +296,17 @@ void NativeRt_TextureBright(u32 tpageClut, const u8 *uv, int corners, float *out
 
 // GTE side.
 extern int g_nativeRtCaptureActive;
+// Before the corners of one GTE command: whether they are to be logged at all.
+int NativeRt_BeginProjections(void);
 void NativeRt_RecordProjection(int vertex, u32 sxy, float x, float y, float z);
+// Only for speed: a corner with this screen position is about to be recorded.
+void NativeRt_ExpectProjection(u32 sxy);
 
 // GPU side.
 int NativeRt_IsCollecting(void);
-int NativeRt_LookupVertex(const void *xyAddr, float *outPos, u32 *outInfo);
+// The view-space positions behind a polygon's corners, given where it keeps their screen
+// positions. False if one is not known or they are of different views.
+int NativeRt_LookupCorners(const s16 *const *xy, int corners, float (*outPos)[3], u32 *outInfo);
 // Whether a polygon with this info belongs to a glowing owner (its blended
 // polygons are light themselves: drawn over the lit picture, never shaded).
 int NativeRt_InfoIsEmissive(u32 info);
