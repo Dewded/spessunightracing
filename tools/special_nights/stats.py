@@ -24,7 +24,7 @@ SCHEMA_PATH = Path(__file__).resolve().with_name("schema.sql")
 
 
 def open_database(db_path: Path) -> sqlite3.Connection:
-    """Opens a stats database and applies the schema, as the game does on every open.
+    """Opens a stats database and applies the schema, as the game does.
 
     The schema only creates what is missing, fills in results that were lost and
     rebuilds the views, so this keeps reports current after a schema update.

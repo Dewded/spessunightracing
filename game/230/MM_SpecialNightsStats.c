@@ -1,4 +1,5 @@
 #include <common.h>
+#include <platform/native_jobs.h>
 
 // Special Nights: the "SPESSU STATS" main menu screen (native builds only).
 //
@@ -476,6 +477,7 @@ internal void SpecialNights_LoadStatsPages(void)
 	// Opened through the writer so the schema (and its views) are current, but
 	// never created just by looking.
 	{
+		Platform_FinishBeside();
 		FILE *existing = fopen(SPECIAL_NIGHTS_DB_FILE, "rb");
 
 		if (existing != NULL)

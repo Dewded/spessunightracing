@@ -104,7 +104,7 @@ class SpecialNightsStatsTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_schema_can_be_rerun(self):
-        # The game runs the schema on every open.
+        # The game runs the schema again and again.
         self.game.db.executescript(stats.SCHEMA_PATH.read_text(encoding="utf-8"))
         self.assertEqual(self.game.db.execute("PRAGMA user_version").fetchone()[0], 5)
 

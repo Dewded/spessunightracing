@@ -1,4 +1,5 @@
 #include "platform/native_jobs.h"
+#include "platform/native_beat.h"
 
 #include <SDL3/SDL.h>
 
@@ -40,5 +41,47 @@ void Platform_RunJobs(void (*job)(void *context, s32 index), void *context, s32 
 	for (s32 i = 0; i < helpers; i++)
 	{
 		SDL_WaitThread(thread[i], NULL);
+	}
+}
+
+struct NativeBeside
+{
+	SDL_Thread *thread;
+	void (*job)(void *context);
+	void *context;
+};
+
+global_variable struct NativeBeside s_nativeBeside;
+
+internal int SDLCALL NativeBeside_Work(void *data)
+{
+	const struct NativeBeside *beside = (const struct NativeBeside *)data;
+	beside->job(beside->context);
+	return 0;
+}
+
+void Platform_FinishBeside(void)
+{
+	if (s_nativeBeside.thread != NULL)
+	{
+		NativeBeat_Open();
+		SDL_WaitThread(s_nativeBeside.thread, NULL);
+		NativeBeat_Close();
+		s_nativeBeside.thread = NULL;
+	}
+}
+
+void Platform_RunBeside(void (*job)(void *context), void *context)
+{
+	Platform_FinishBeside();
+	s_nativeBeside.job = job;
+	s_nativeBeside.context = context;
+	s_nativeBeside.thread = SDL_CreateThread(NativeBeside_Work, "beside", &s_nativeBeside);
+	if (s_nativeBeside.thread == NULL)
+	{
+		// Then the game has to wait after all.
+		NativeBeat_Open();
+		job(context);
+		NativeBeat_Close();
 	}
 }

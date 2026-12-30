@@ -21,6 +21,7 @@
 #if defined(CTR_NATIVE)
 #include <math.h>
 #include <platform/native_display.h>
+#include <platform/native_hitch.h>
 #include <platform/native_input.h>
 #include <platform/native_rt.h>
 #include <platform/native_settings.h>
@@ -286,6 +287,8 @@ internal b32 SpecialNights_WriteLooks(void)
 {
 	FILE *file = fopen(SN_LIGHT_FILE_TEMP, "wb");
 	b32 ok;
+
+	NativeHitch_Note("the light of the tracks was saved");
 
 	if (file == NULL)
 	{

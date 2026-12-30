@@ -1,6 +1,7 @@
 #include "platform/native_settings.h"
 
 #include "platform/native_display.h"
+#include "platform/native_hitch.h"
 #include "platform/native_rt.h"
 
 #include <macros.h>
@@ -211,6 +212,7 @@ void NativeSettings_Started(void)
 b32 NativeSettings_Save(void)
 {
 	FILE *file = fopen(NATIVE_SETTINGS_FILE, "wb");
+	NativeHitch_Note("the settings were saved");
 	if (file == NULL)
 	{
 		return false;

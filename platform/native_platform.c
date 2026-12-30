@@ -10,6 +10,7 @@
 #include "platform/native_guest.h"
 #include "platform/native_hitch.h"
 #include "platform/native_input.h"
+#include "platform/native_jobs.h"
 #include "platform/native_log.h"
 #include "platform/native_pace.h"
 #include "platform/native_perf.h"
@@ -302,6 +303,7 @@ void Platform_Shutdown(void)
 	}
 
 	s_platformInitialized = 0;
+	Platform_FinishBeside();
 	NativeDraw_Shutdown();
 	NativeBeat_Shutdown();
 #if defined(CTR_INTERNAL)
@@ -586,16 +588,25 @@ void Platform_PollHostEvents(void)
 	{
 		switch (event.type)
 		{
+		case SDL_EVENT_WINDOW_FOCUS_LOST:
+			NativeHitch_Note("another window came to the front");
+			break;
+		case SDL_EVENT_WINDOW_FOCUS_GAINED:
+			NativeHitch_Note("the game's window came to the front");
+			break;
 		case SDL_EVENT_GAMEPAD_ADDED:
+			NativeHitch_Note("a controller was plugged in");
 			Platform_InputControllerAdded(event.gdevice.which);
 			break;
 		case SDL_EVENT_GAMEPAD_REMOVED:
+			NativeHitch_Note("a controller went away");
 			Platform_InputControllerRemoved(event.gdevice.which);
 			break;
 		case SDL_EVENT_QUIT:
 			exit(0);
 			break;
 		case SDL_EVENT_WINDOW_RESIZED:
+			NativeHitch_Note("the window changed its size");
 			Platform_HandleWindowResize(event.window.data1, event.window.data2);
 			break;
 		case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
@@ -614,6 +625,11 @@ void Platform_PollHostEvents(void)
 			char down = (event.type == SDL_EVENT_KEY_UP) ? 0 : 1;
 
 			Platform_UpdateHostAltKeyState(key, down);
+
+			if ((down != 0) && (event.key.repeat == 0))
+			{
+				NativeHitch_Note("a key was pressed");
+			}
 
 			if (key == SDL_SCANCODE_F11)
 			{

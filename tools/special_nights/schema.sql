@@ -1,8 +1,9 @@
 -- Special Nights stats database (special_nights.db, in the game's base folder).
 --
--- The game runs this whole script every time it opens the database, so every
+-- The game runs this whole script, as one transaction, when it first opens the
+-- database and again whenever that has changed or a result is missing, so every
 -- statement must be safe to repeat. CMake embeds it into the game as a C string.
--- Views are dropped and recreated on every open, so changing one here updates
+-- Views are dropped and recreated each time, so changing one here updates
 -- existing databases too. Bump user_version (and migrate in
 -- game/SpecialNightsStats.c) when tables change.
 

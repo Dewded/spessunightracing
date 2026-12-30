@@ -24,6 +24,9 @@ struct NativeHitchLine
 	s32 part[NATIVE_HITCH_PARTS];
 	float took[NATIVE_HITCH_PARTS];
 	float usual[NATIVE_HITCH_PARTS];
+	const char *note;
+	s32 other; // the part without a name of its own that took the most, and how long
+	float otherTook;
 };
 
 struct NativeHitch
@@ -48,6 +51,12 @@ struct NativeHitch
 };
 
 global_variable struct NativeHitch s_nativeHitch;
+global_variable const char *s_nativeHitchNote[2]; // of this frame and the one before
+
+void NativeHitch_Note(const char *what)
+{
+	s_nativeHitchNote[0] = what;
+}
 
 // Those without a name hold others, or only wait.
 internal const char *NativeHitch_Name(s32 bucket)
@@ -153,8 +162,20 @@ void NativeHitch_Write(void)
 			NativeHitch_Add(text, sizeof(text), "%s%s %.1f (usually %.1f)", (k > 0) ? ", " : "", NativeHitch_Name(l->part[k]), (double)l->took[k],
 			                (double)l->usual[k]);
 		}
+		if (text[0] == '\0')
+		{
+			NativeHitch_Add(text, sizeof(text), "nothing the game knows of");
+			if (l->other >= 0)
+			{
+				NativeHitch_Add(text, sizeof(text), ", within %s %.1f", NativePerf_BucketName((enum NativePerfBucket)l->other), (double)l->otherTook);
+			}
+		}
+		if (l->note != NULL)
+		{
+			NativeHitch_Add(text, sizeof(text), " (just then %s)", l->note);
+		}
 		Platform_Log("[Frames] %d:%02d late: %.0f ms, work %.1f: %s\n", (int)(l->frame / 1800), (int)(l->frame / 30 % 60), (double)l->whole, (double)l->work,
-		             (text[0] != '\0') ? text : "nothing the game knows of");
+		             text);
 	}
 	if (h->late > NATIVE_HITCH_LINES)
 	{
@@ -191,11 +212,26 @@ internal void NativeHitch_Blame(struct NativeHitchLine *l, const f64 *bucketMs)
 			l->usual[k] = h->usual[best];
 		}
 	}
+	l->other = -1;
+	for (s32 i = 0; i < NATIVE_PERF_BUCKET_COUNT; i++)
+	{
+		// The whole frame is no news. Parts within others come after them and say more.
+		const b32 own = (NativeHitch_Name(i) == NULL) && (i != NATIVE_PERF_BUCKET_VSYNC_WAIT) && (bucketMs[i] < (double)l->work * 0.98);
+		if (own && (bucketMs[i] - (double)h->usual[i] > NATIVE_HITCH_MORE_MS) && ((l->other < 0) || (bucketMs[i] > (double)l->otherTook * 0.8)))
+		{
+			l->other = i;
+			l->otherTook = (float)bucketMs[i];
+		}
+	}
 }
 
 void NativeHitch_Frame(const struct NativePerfFrameInfo *info, const f64 *bucketMs, u64 now)
 {
 	struct NativeHitch *h = &s_nativeHitch;
+	// Windows tells some things only once they are over.
+	const char *note = (s_nativeHitchNote[0] != NULL) ? s_nativeHitchNote[0] : s_nativeHitchNote[1];
+	s_nativeHitchNote[1] = s_nativeHitchNote[0];
+	s_nativeHitchNote[0] = NULL;
 	const b32 racing = (info->loadingStage == LOAD_IDLE) && (info->numPlyrCurrGame > 0) && ((info->gameMode1 & (MAIN_MENU | LOADING)) == 0);
 
 	if (!racing || (info->levelID != h->level) || (info->numPlyrCurrGame != h->players))
@@ -232,6 +268,7 @@ void NativeHitch_Frame(const struct NativePerfFrameInfo *info, const f64 *bucket
 			l->frame = h->frames;
 			l->whole = (float)whole;
 			l->work = (float)work;
+			l->note = note;
 			NativeHitch_Blame(l, bucketMs);
 		}
 		h->late++;

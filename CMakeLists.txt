@@ -86,7 +86,8 @@ add_subdirectory(externals/SDL)
 add_library(ctr_sqlite STATIC externals/sqlite/sqlite3.c)
 target_include_directories(ctr_sqlite PUBLIC ${CMAKE_SOURCE_DIR}/externals/sqlite)
 target_compile_definitions(ctr_sqlite PRIVATE
-    SQLITE_THREADSAFE=0
+    # Of a connection only one thread at a time makes use, but not always the same one.
+    SQLITE_THREADSAFE=2
     SQLITE_OMIT_LOAD_EXTENSION
     SQLITE_OMIT_DEPRECATED
     SQLITE_DEFAULT_MEMSTATUS=0

@@ -9,6 +9,8 @@
 // tools/special_nights/stats.py prints reports from it.
 
 #if defined(CTR_NATIVE)
+#include <platform/native_hitch.h>
+#include <platform/native_jobs.h>
 #include <platform/native_log.h>
 #include <sqlite3.h>
 #include <special_nights_schema.h>
@@ -399,30 +401,6 @@ internal b32 SpecialNights_DbExec(sqlite3 *db, const char *sql, const char *what
 	return true;
 }
 
-// Opens (creating if needed) the stats database. Kept closed between writes so
-// other programs can read it while the game runs.
-internal sqlite3 *SpecialNights_DbOpen(void)
-{
-	const char *file = s_snBotNight ? SPECIAL_NIGHTS_BOTS_DB_FILE : SPECIAL_NIGHTS_DB_FILE;
-	sqlite3 *db = NULL;
-
-	if (sqlite3_open_v2(file, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL) != SQLITE_OK)
-	{
-		SpecialNights_DbLogError(db, s_snBotNight ? "open " SPECIAL_NIGHTS_BOTS_DB_FILE : "open " SPECIAL_NIGHTS_DB_FILE);
-		sqlite3_close(db);
-		return NULL;
-	}
-
-	sqlite3_busy_timeout(db, 2000);
-	if (!SpecialNights_DbExec(db, SPECIAL_NIGHTS_SCHEMA_SQL, "schema"))
-	{
-		sqlite3_close(db);
-		return NULL;
-	}
-
-	return db;
-}
-
 internal sqlite3_stmt *SpecialNights_DbPrepare(sqlite3 *db, const char *sql)
 {
 	sqlite3_stmt *stmt = NULL;
@@ -434,6 +412,77 @@ internal sqlite3_stmt *SpecialNights_DbPrepare(sqlite3 *db, const char *sql)
 	}
 
 	return stmt;
+}
+
+internal s32 SpecialNights_DbNumber(sqlite3 *db, const char *sql)
+{
+	s32 number = 0;
+	sqlite3_stmt *stmt = SpecialNights_DbPrepare(db, sql);
+
+	if ((stmt != NULL) && (sqlite3_step(stmt) == SQLITE_ROW))
+	{
+		number = sqlite3_column_int(stmt, 0);
+	}
+	sqlite3_finalize(stmt);
+	return number;
+}
+
+// Tables, views and lost results (schema.sql). The disk is waited for once for all of it:
+// statement by statement that took a fifth of a second. And only if there is a need.
+internal b32 SpecialNights_DbSchema(sqlite3 *db)
+{
+	// SQLite counts the changes to the tables and views of each file, whoever makes
+	// them. These are the counts that this run of the game left behind.
+	local_persist s32 s_done[2];
+	s32 *done = &s_done[s_snBotNight ? 1 : 0];
+
+	// Can't be set from within a transaction, and every connection starts without.
+	if (!SpecialNights_DbExec(db, "PRAGMA foreign_keys = ON", "foreign keys"))
+	{
+		return false;
+	}
+	if ((*done != 0) && (SpecialNights_DbNumber(db, "PRAGMA schema_version") == *done) &&
+	    (SpecialNights_DbNumber(db, "SELECT COUNT(*) FROM cup_runs c WHERE completed = 0 AND ((SELECT COUNT(*) FROM races r WHERE r.cup_run = c.cup_run) = 4 "
+	                                "OR EXISTS (SELECT 1 FROM cup_results cr WHERE cr.cup_run = c.cup_run))") == 0))
+	{
+		return true;
+	}
+
+	*done = 0;
+	if (!SpecialNights_DbExec(db, "BEGIN IMMEDIATE", "begin schema") || !SpecialNights_DbExec(db, SPECIAL_NIGHTS_SCHEMA_SQL, "schema") ||
+	    !SpecialNights_DbExec(db, "COMMIT", "commit schema"))
+	{
+		return false;
+	}
+	*done = SpecialNights_DbNumber(db, "PRAGMA schema_version");
+	return true;
+}
+
+// Opens (creating if needed) the stats database. Kept closed between writes so
+// other programs can read it while the game runs.
+internal sqlite3 *SpecialNights_DbOpen(void)
+{
+	const char *file = s_snBotNight ? SPECIAL_NIGHTS_BOTS_DB_FILE : SPECIAL_NIGHTS_DB_FILE;
+	sqlite3 *db = NULL;
+
+	NativeHitch_Note("the stats were opened");
+	// What was saved last may still be on its way to the disk.
+	Platform_FinishBeside();
+	if (sqlite3_open_v2(file, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL) != SQLITE_OK)
+	{
+		SpecialNights_DbLogError(db, s_snBotNight ? "open " SPECIAL_NIGHTS_BOTS_DB_FILE : "open " SPECIAL_NIGHTS_DB_FILE);
+		sqlite3_close(db);
+		return NULL;
+	}
+
+	sqlite3_busy_timeout(db, 2000);
+	if (!SpecialNights_DbSchema(db))
+	{
+		sqlite3_close(db);
+		return NULL;
+	}
+
+	return db;
 }
 
 // Runs a prepared statement to completion and resets it for the next bind.
@@ -532,20 +581,50 @@ internal b32 SpecialNights_DbInsertCupRun(sqlite3 *db, struct GameTracker *gGT, 
 	return ok && SpecialNights_DbInsertNightCup(db);
 }
 
-// Commits on success, rolls back otherwise, and closes the database.
-internal void SpecialNights_DbFinish(sqlite3 *db, b32 ok, const char *what)
+// All that the last step of a save needs, for a thread that must not look at the game.
+struct SpecialNightsCommit
 {
-	if (ok && SpecialNights_DbExec(db, "COMMIT", "commit"))
+	sqlite3 *db;
+	const char *what;
+	const char *file;
+	b32 ok;
+	char cupRun[sizeof(s_specialNightsCupRun)];
+};
+
+internal void SpecialNights_DbCommit(void *context)
+{
+	struct SpecialNightsCommit *c = (struct SpecialNightsCommit *)context;
+
+	if (c->ok && (sqlite3_exec(c->db, "COMMIT", NULL, NULL, NULL) != SQLITE_OK))
 	{
-		Platform_Log("[Special Nights] %s saved to %s (cup %s)\n", what, s_snBotNight ? SPECIAL_NIGHTS_BOTS_DB_FILE : SPECIAL_NIGHTS_DB_FILE,
-		             s_specialNightsCupRun);
+		SpecialNights_DbLogError(c->db, "commit");
+		c->ok = false;
+	}
+	if (c->ok)
+	{
+		Platform_Log("[Special Nights] %s saved to %s (cup %s)\n", c->what, c->file, c->cupRun);
 	}
 	else
 	{
-		SpecialNights_DbExec(db, "ROLLBACK", "rollback");
-		Platform_LogWarn("[Special Nights] %s was NOT saved (cup %s)\n", what, s_specialNightsCupRun);
+		sqlite3_exec(c->db, "ROLLBACK", NULL, NULL, NULL);
+		Platform_LogWarn("[Special Nights] %s was NOT saved (cup %s)\n", c->what, c->cupRun);
 	}
-	sqlite3_close(db);
+	sqlite3_close(c->db);
+}
+
+// Commits on success, rolls back otherwise, and closes the database. This is where the
+// disk is waited for, and for others who read the file: the game doesn't.
+internal void SpecialNights_DbFinish(sqlite3 *db, b32 ok, const char *what)
+{
+	local_persist struct SpecialNightsCommit s_commit;
+
+	Platform_FinishBeside();
+	s_commit.db = db;
+	s_commit.what = what;
+	s_commit.file = s_snBotNight ? SPECIAL_NIGHTS_BOTS_DB_FILE : SPECIAL_NIGHTS_DB_FILE;
+	s_commit.ok = ok;
+	memcpy(s_commit.cupRun, s_specialNightsCupRun, sizeof(s_commit.cupRun));
+	Platform_RunBeside(SpecialNights_DbCommit, &s_commit);
 }
 
 // ---------------------------------------------------------------------------
