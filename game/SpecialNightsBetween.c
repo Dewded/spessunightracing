@@ -78,7 +78,11 @@ global_variable struct
 	s32 players;
 	s32 things;
 	s32 particles;
-	struct Instance thing[SN_BETWEEN_THINGS];
+	union
+	{
+		struct Instance inst;
+		u8 room[sizeof(struct Instance) + sizeof(struct InstDrawPerPlayer)]; // MSVC has no arrays of what ends in an open list
+	} thing[SN_BETWEEN_THINGS];
 	struct Particle particle[SN_BETWEEN_PARTICLES];
 	struct SpecialNightsBetweenKart kart[SN_BETWEEN_KARTS];
 	struct SpecialNightsBetweenView view[SN_BETWEEN_VIEWS];
@@ -178,7 +182,7 @@ internal void SpecialNights_BetweenRecord(const struct GameTracker *gGT)
 	s_snBetween.particles = (gGT->JitPools.particle.maxItems < SN_BETWEEN_PARTICLES) ? gGT->JitPools.particle.maxItems : SN_BETWEEN_PARTICLES;
 	for (s32 i = 0; i < s_snBetween.things; i++)
 	{
-		memcpy(&s_snBetween.thing[i], SpecialNights_BetweenThing(gGT, i), sizeof(struct Instance));
+		memcpy(&s_snBetween.thing[i].inst, SpecialNights_BetweenThing(gGT, i), sizeof(struct Instance));
 	}
 	for (s32 i = 0; i < s_snBetween.particles; i++)
 	{
@@ -370,7 +374,7 @@ internal void SpecialNights_BetweenMove(struct GameTracker *gGT, float f)
 {
 	for (s32 i = 0; i < s_snBetween.things; i++)
 	{
-		SpecialNights_BetweenOneThing(SpecialNights_BetweenThing(gGT, i), &s_snBetween.thing[i], f);
+		SpecialNights_BetweenOneThing(SpecialNights_BetweenThing(gGT, i), &s_snBetween.thing[i].inst, f);
 	}
 	for (s32 i = 0; i < s_snBetween.particles; i++)
 	{
