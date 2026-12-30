@@ -562,7 +562,8 @@ internal void Slop_BuildCheckpoints(void)
 				}
 			}
 			s32 k = i;
-			while ((k > 0) && ((main->row[k * 2].along > back) || main->row[k * 2 + 1].upright))
+			// Not on the other side of the hole before that one, though.
+			while ((k > 0) && ((main->row[k * 2].along > back) || main->row[k * 2 + 1].upright) && ((k < 3) || (main->row[k * 2 - 5].pit == NULL)))
 			{
 				k--;
 			}

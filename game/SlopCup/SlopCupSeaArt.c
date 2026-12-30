@@ -178,6 +178,17 @@ internal void Slop_PaintCopper(void)
 	}
 }
 
+// The face of a gauge, in the red. (r: 1 at its rim.)
+internal struct SlopRgb Slop_GaugeColor(float u, float v, float gx, float gy, float r, float hand)
+{
+	const float a = atan2f(gy, gx), off = fabsf(sinf(a - hand)) * r;
+	struct SlopRgb c = (r > 0.80f) ? Slop_BrassColor(u, v, 0.66f - 0.018f * (gx + gy), 4241) : Slop_Rgb(0.96f, 0.93f, 0.80f);
+	c = ((r > 0.94f) || ((r > 0.76f) && (r < 0.81f))) ? Slop_Rgb(0.16f, 0.09f, 0.08f) : c;
+	c = ((r < 0.74f) && (r > 0.52f) && (a > -0.9f) && (a < 0.5f)) ? Slop_Rgb(0.90f, 0.20f, 0.12f) : c;
+	c = ((r < 0.72f) && (r > 0.54f) && (fabsf(sinf(a * 5.0f)) < 0.24f)) ? Slop_Rgb(0.10f, 0.08f, 0.10f) : c;
+	return (((r < 0.66f) && (off < 0.07f) && (cosf(a - hand) > -0.2f)) || (r < 0.13f)) ? Slop_Rgb(0.08f, 0.05f, 0.08f) : c;
+}
+
 // Her work: pipes all over the wall, elbows, gauges, a rag round a leak.
 internal void Slop_PaintPlumbing(void)
 {
@@ -210,12 +221,7 @@ internal void Slop_PaintPlumbing(void)
 			const float gx = x - ((k == 0) ? 112.0f : 222.0f), gy = y - ((k == 0) ? 40.0f : 66.0f), gr = sqrtf(gx * gx + gy * gy) / ((k == 0) ? 21.0f : 16.0f);
 			if (gr < 1.0f)
 			{
-				const float a = atan2f(gy, gx), hand = (k == 0) ? -0.35f : -0.10f, off = fabsf(sinf(a - hand)) * gr;
-				c = (gr > 0.80f) ? Slop_BrassColor(u, v, 0.66f - 0.018f * (gx + gy), 4241) : Slop_Rgb(0.96f, 0.93f, 0.80f);
-				c = ((gr > 0.94f) || ((gr > 0.76f) && (gr < 0.81f))) ? Slop_Rgb(0.16f, 0.09f, 0.08f) : c;
-				c = ((gr < 0.74f) && (gr > 0.52f) && (a > -0.9f) && (a < 0.5f)) ? Slop_Rgb(0.90f, 0.20f, 0.12f) : c;
-				c = ((gr < 0.72f) && (gr > 0.54f) && (fabsf(sinf(a * 5.0f)) < 0.24f)) ? Slop_Rgb(0.10f, 0.08f, 0.10f) : c;
-				c = ((gr < 0.66f) && (off < 0.07f) && (cosf(a - hand) > -0.2f)) || (gr < 0.13f) ? Slop_Rgb(0.08f, 0.05f, 0.08f) : c;
+				c = Slop_GaugeColor(u, v, gx, gy, gr, (k == 0) ? -0.35f : -0.10f);
 			}
 		}
 		Slop_Put(ix, iy, c);
@@ -722,6 +728,17 @@ internal void Slop_PaintSea(enum SlopTexture texture)
 		break;
 	case SLOP_TEX_GLASS:
 		Slop_PaintGlass();
+		break;
+	case SLOP_TEX_GAUGE:
+		SLOP_PAINT(64, 64)
+		{
+			SLOP_UV;
+			const float gx = x - 32.0f, gy = y - 32.0f, r = sqrtf(gx * gx + gy * gy) / 31.0f;
+			if (r < 1.0f)
+			{
+				Slop_Put(ix, iy, Slop_GaugeColor(u, v, gx * 0.7f, gy * 0.7f, r, -0.55f));
+			}
+		}
 		break;
 	case SLOP_TEX_KELP:
 	case SLOP_TEX_SEA_FAN:

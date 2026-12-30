@@ -199,6 +199,7 @@ enum SlopTexture
 	SLOP_TEX_KELP,
 	SLOP_TEX_SEA_FAN,
 	SLOP_TEX_ANEMONE,
+	SLOP_TEX_GAUGE,
 	SLOP_TEX_SIGN_OLGA, // and signs from here on
 	SLOP_TEX_SIGN_ARMS,
 	SLOP_TEX_SIGN_LEAKS,
@@ -251,14 +252,14 @@ enum SlopSide
 	SLOP_SIDE_NECK, // of a guitar
 	SLOP_SIDE_BODY, // and the rest of it
 	SLOP_SIDE_PIER,
-	SLOP_SIDE_GROTTO, // a cave under the sea, high enough to jump in
-	SLOP_SIDE_BOILER, // a hot one
-	SLOP_SIDE_ENGINE, // one full of machines
-	SLOP_SIDE_DOME,   // glass
-	SLOP_SIDE_TUBE,   // the same, just wide enough
-	SLOP_SIDE_PIPE,   // karts can drive up its sides
-	SLOP_SIDE_SUMP,   // a gangway through a flooded hall
-	SLOP_SIDE_DRAIN,
+	SLOP_SIDE_GROTTO,  // a cave under the sea, high enough to jump in
+	SLOP_SIDE_BOILER,  // a hot one
+	SLOP_SIDE_DOME,    // glass
+	SLOP_SIDE_TUBE,    // the same, just wide enough
+	SLOP_SIDE_PIPE,    // karts can drive up its sides
+	SLOP_SIDE_ISLE,    // the edge of an island: no rail, and a long way down
+	SLOP_SIDE_RIDGE,   // the same with rocks along it
+	SLOP_SIDE_CONDUIT, // the road is the top of a pipe
 	SLOP_SIDE_COUNT,
 };
 
@@ -278,6 +279,7 @@ enum SlopRoad
 	SLOP_ROAD_FRETS,
 	SLOP_ROAD_SOUNDBOARD,
 	SLOP_ROAD_SAND,
+	SLOP_ROAD_CLAY,
 	SLOP_ROAD_TILES,
 	SLOP_ROAD_GRATE,
 	SLOP_ROAD_TROUGH, // the same, curled up

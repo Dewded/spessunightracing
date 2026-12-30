@@ -33,11 +33,11 @@ global_variable const struct SlopActor s_slopSeaCast[] = {
     {.role = SLOP_ROLE_OLGA, .node = 13.5f, .landmark = true},
     {.role = SLOP_ROLE_ARM, .node = SLOP_POOL_NODE + SLOP_ARM_A_NODE, .side = -1.0f, .phase = 0.0f},
     {.role = SLOP_ROLE_ARM, .node = SLOP_POOL_NODE + SLOP_ARM_B_NODE, .side = 1.0f, .phase = 0.5f},
-    SLOP_SAWS(SAW){.role = SLOP_ROLE_CRAB, .node = 34.10f, .phase = 0.0f},
-    {.role = SLOP_ROLE_CRAB, .node = 35.40f, .phase = 0.5f},
-    {.role = SLOP_ROLE_PUMP, .node = 20.82f, .side = 1.0f, .phase = 0.0f},
-    {.role = SLOP_ROLE_PUMP, .node = 23.46f, .side = 1.0f, .phase = 0.35f},
-    {.role = SLOP_ROLE_PUMP, .node = 27.86f, .side = -1.0f, .phase = 0.7f},
+    SLOP_SAWS(SAW){.role = SLOP_ROLE_CRAB, .node = 33.70f, .phase = 0.0f},
+    {.role = SLOP_ROLE_CRAB, .node = 36.55f, .phase = 0.5f},
+    {.role = SLOP_ROLE_PUMP, .node = 20.60f, .side = 1.0f, .phase = 0.0f},
+    {.role = SLOP_ROLE_PUMP, .node = 23.60f, .side = -1.0f, .phase = 0.35f},
+    {.role = SLOP_ROLE_PUMP, .node = 35.55f, .side = 1.0f, .phase = 0.7f},
 };
 
 #undef SAW

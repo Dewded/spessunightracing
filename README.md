@@ -335,8 +335,8 @@ test: `--track "Kiiltava muna"` or `--track shinyegg`.
 ### The Slop Cup, track 4: Olga's Plumbing
 
 A lap along the bottom of the sea, through the works of a plumber who is also an octopus. A glass dome with a pool in its
-floor, a glass tunnel, a hall of pipes and pumps, a cave full of machines, and a long half pipe that winds up around
-itself and comes down through the reef. Made by code like the other three, and found next to them in the track list. Quick
+floor, a glass tunnel, a huge cavern to cross from island to island, and a long half pipe that winds up around itself and
+comes down through the reef. Made by code like the other three, and found next to them in the track list. Quick
 test: `--track "Olga's Plumbing"` or `--track olga`.
 
 - **Olga** sits behind the dome and watches whoever leads. Two of her arms come up through the pool and slam down on the
@@ -344,9 +344,11 @@ test: `--track "Olga's Plumbing"` or `--track olga`.
 - **The pool** is a real hole. Go round it, or hit the ramp in front of it on the boost pads and fly over.
 - **Saw blades** turn in red rings: two in the glass tunnel, five in the pipe. There is always a gap between two spokes.
 - **Blue boost pads** give blue fire. The pipe is full of them.
-- **The gap in the hall** has a ramp too. The pads before it carry you over.
-- **Crabs** with torches cross the road in the cave.
-- **The drain** (left, in the cave) is the short way, with a piece of its floor missing.
+- **The islands** are narrow, have no rails, and end in ramps with boost pads. Below them there is only slop.
+- **The last bend** can be cut. Hop off the blue pads before it and point the kart to the right, past the hanging boiler:
+  you land where the bend ends. Too slow, or without a hop, you fall.
+- **The broken pipe** (left, in the wide bend after that) is the short way across. A piece of it is missing.
+- **Crabs** with torches cross the road on the last islands.
 
 ### Ray-traced lighting and the LIGHTING editor
 
