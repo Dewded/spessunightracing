@@ -1223,6 +1223,11 @@ struct Particle *Particle_Init(u32 unused, struct IconGroup *ig, struct Particle
 		goto done;
 	flagsAxis = 0;
 	GAME_TRACKER->numParticles++;
+#if defined(CTR_NATIVE)
+	// Whoever makes it says whose it is. Otherwise it would still belong to the owner of the
+	// one that had this place before: a rocket's haze to a kart.
+	p->owner.driverInst = NULL;
+#endif
 	p->ptrIconGroup = ig;
 	if (ig && ig->numIcons != 0 && ig->numIcons > 0)
 		p->ptrIconArray = ((struct Icon **)ICONGROUP_GETICONS(ig))[0];

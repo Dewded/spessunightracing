@@ -273,11 +273,18 @@ internal b32 SpecialNights_BetweenBehind(const struct Driver *d, const struct Sp
 	return true;
 }
 
+// The flames of a turbo have another model in every step.
+internal b32 SpecialNights_IsFlame(const struct Model *model)
+{
+	return ((model->id >= STATIC_TURBO_EFFECT) && (model->id <= STATIC_TURBO_EFFECT7)) || (SpecialNights_BlueFlameNumber(model) >= 0);
+}
+
 internal void SpecialNights_BetweenOneThing(struct Instance *inst, const struct Instance *was, float f)
 {
-	// Another one in the same place, or one that was put somewhere else. The flames of a
-	// turbo have another model in every step: they are the same as long as their owner is.
-	if ((inst->model == NULL) || (was->model == NULL) || (inst->thread != was->thread) || ((inst->model != was->model) && (inst->thread == NULL)) ||
+	// Another one in the same place, or one that was put somewhere else. (A rocket gets the
+	// place and the thread of whatever was there last.)
+	if ((inst->model == NULL) || (was->model == NULL) || (inst->thread != was->thread) ||
+	    ((inst->model != was->model) && (!SpecialNights_IsFlame(inst->model) || !SpecialNights_IsFlame(was->model))) ||
 	    !SpecialNights_Near(was->matrix.t, inst->matrix.t, SN_STAGE_JUMP))
 	{
 		return;
