@@ -6,6 +6,18 @@ void PushBuffer_Init(struct PushBuffer *pb, int id, int total)
 #define SIZEY_TOP 0x6a
 #define SIZEY_1P  0xD8
 #define STARTY_2P 0x6e
+#if defined(CTR_NATIVE)
+// Special Nights: the bars between the views of 3 or 4 players are half as wide.
+#define SIZEX_4P  0xfe
+#define STARTX_4P 0x102
+#define SIZEY_4P  0x6b
+#define STARTY_4P 0x6d
+#else
+#define SIZEX_4P  0xfd
+#define STARTX_4P 0x103
+#define SIZEY_4P  SIZEY_TOP
+#define STARTY_4P STARTY_2P
+#endif
 
 	*(u8 *)&pb->cameraID = (u8)id;
 
@@ -80,8 +92,8 @@ void PushBuffer_Init(struct PushBuffer *pb, int id, int total)
 		switch (id)
 		{
 		case 0:
-			pb->rect.w = 0xfd;
-			pb->rect.h = SIZEY_TOP;
+			pb->rect.w = SIZEX_4P;
+			pb->rect.h = SIZEY_4P;
 
 			pb->distanceToScreen_PREV = 0x80;
 			pb->distanceToScreen_CURR = 0x80;
@@ -93,9 +105,9 @@ void PushBuffer_Init(struct PushBuffer *pb, int id, int total)
 			return;
 
 		case 1:
-			pb->rect.x = 0x103;
-			pb->rect.w = 0xfd;
-			pb->rect.h = SIZEY_TOP;
+			pb->rect.x = STARTX_4P;
+			pb->rect.w = SIZEX_4P;
+			pb->rect.h = SIZEY_4P;
 
 			pb->distanceToScreen_PREV = 0x80;
 			pb->distanceToScreen_CURR = 0x80;
@@ -106,9 +118,9 @@ void PushBuffer_Init(struct PushBuffer *pb, int id, int total)
 			return;
 
 		case 2:
-			pb->rect.y = STARTY_2P;
-			pb->rect.w = 0xfd;
-			pb->rect.h = SIZEY_TOP;
+			pb->rect.y = STARTY_4P;
+			pb->rect.w = SIZEX_4P;
+			pb->rect.h = SIZEY_4P;
 
 			pb->distanceToScreen_PREV = 0x80;
 			pb->distanceToScreen_CURR = 0x80;
@@ -119,10 +131,10 @@ void PushBuffer_Init(struct PushBuffer *pb, int id, int total)
 			return;
 
 		case 3:
-			pb->rect.x = 0x103;
-			pb->rect.y = STARTY_2P;
-			pb->rect.w = 0xfd;
-			pb->rect.h = SIZEY_TOP;
+			pb->rect.x = STARTX_4P;
+			pb->rect.y = STARTY_4P;
+			pb->rect.w = SIZEX_4P;
+			pb->rect.h = SIZEY_4P;
 
 			pb->distanceToScreen_PREV = 0x80;
 			pb->distanceToScreen_CURR = 0x80;

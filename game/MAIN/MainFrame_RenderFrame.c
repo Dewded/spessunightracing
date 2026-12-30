@@ -1910,6 +1910,16 @@ void WindowDivsionLines(struct GameTracker *gGT)
 		p->y2 = 0x6e;
 		p->x3 = 0x200;
 		p->y3 = 0x6e;
+#if defined(CTR_NATIVE)
+		// Special Nights: exactly what the views leave free, as far as a widescreen picture goes.
+		const RECT *above = &gGT->pushBuffer[0].rect;
+		const RECT *below = &gGT->pushBuffer[(numPlyrCurrGame > 2) ? 2 : 1].rect;
+		const s16 side = (s16)NativeDisplay_GetSideExtension(SCREEN_WIDTH);
+		p->x0 = p->x2 = (s16)-side;
+		p->x1 = p->x3 = (s16)(SCREEN_WIDTH + side);
+		p->y0 = p->y1 = (s16)(above->y + above->h);
+		p->y2 = p->y3 = below->y;
+#endif
 
 		// Draw a bar from left to right,
 		// dividing the screen in half on top and bottom
@@ -1947,6 +1957,10 @@ void WindowDivsionLines(struct GameTracker *gGT)
 		p->y2 = 0xd8;
 		p->x3 = 0x103;
 		p->y3 = 0xd8;
+#if defined(CTR_NATIVE)
+		p->x0 = p->x2 = (s16)(gGT->pushBuffer[0].rect.x + gGT->pushBuffer[0].rect.w);
+		p->x1 = p->x3 = gGT->pushBuffer[1].rect.x;
+#endif
 
 		// Draw a bar from left to right,
 		// dividing the screen in half on top and bottom
@@ -1981,6 +1995,9 @@ void WindowDivsionLines(struct GameTracker *gGT)
 		p->y2 = 0xd8;
 		p->x3 = 0x200;
 		p->y3 = 0xd8;
+#if defined(CTR_NATIVE)
+		p->x1 = p->x3 = (s16)(SCREEN_WIDTH + NativeDisplay_GetSideExtension(SCREEN_WIDTH));
+#endif
 
 		// Draw a bar from left to right,
 		// dividing the screen in half on top and bottom
