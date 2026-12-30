@@ -18,6 +18,12 @@
 #define NATIVE_PACE_PULL   0.01  // of what is missing to the goal, with every VBlank
 #define NATIVE_PACE_MOST   0.004 // of a VBlank: more could be heard or seen
 #define NATIVE_PACE_SAME   0.01  // how far the screen's speed may be from the PS1's
+// Windows doesn't look at the screen all the time when the game fills it: what it tells of
+// the last refresh can be a second old. The screen goes on at the same speed meanwhile.
+#define NATIVE_PACE_OLD    4.0    // seconds that can be bridged
+#define NATIVE_PACE_ODD    0.003  // how far the measured speed may be from the one Windows tells
+#define NATIVE_PACE_LONG   1000.0 // refreshes that make a good measurement
+#define NATIVE_PACE_SAY    10     // lines in the log, at most
 
 // The last refresh there was, and the time from one to the next.
 typedef b32 (*NativePaceAsk)(f64 *refresh, f64 *period);
@@ -37,6 +43,9 @@ struct NativePace
 	f64 count;     // refreshes since the start, up to the one above
 	f64 shown;     // the one before which the last picture was ready
 	s32 refreshes;
+	f64 age;  // of the last refresh there is news of, in seconds
+	b32 said; // that it is in step
+	s32 lines;
 };
 
 global_variable struct NativePace s_nativePace;
@@ -138,10 +147,15 @@ s32 NativePace_Refreshes(void)
 	return s_nativePace.refreshes;
 }
 
+float NativePace_Age(void)
+{
+	return (float)s_nativePace.age;
+}
+
 internal void NativePace_Lose(void)
 {
-	s_nativePace.inStep = false;
 	s_nativePace.known = false;
+	s_nativePace.age = 0.0;
 	s_nativePace.refreshes = 0;
 	s_nativePace.period = 0.0;
 	s_nativePace.refresh = 0.0;
@@ -158,22 +172,40 @@ void NativePace_Presented(u64 done)
 	{
 		NativePace_FindScreen();
 	}
-	if ((p->ask == NULL) || !p->ask(&refresh, &period) || (period < second / 1000.0) || (period > second / 20.0) ||
-	    (fabs((f64)done - refresh) > second * 0.25) || !NativePace_SameScreen(period, second))
+	const b32 before = p->period > 0.0;
+	if ((p->ask != NULL) && p->ask(&refresh, &period) && (period >= second / 1000.0) && (period <= second / 20.0))
+	{
+		if (!NativePace_SameScreen(period, second))
+		{
+			NativePace_Lose();
+			return;
+		}
+		if (!before || (fabs(p->period / period - 1.0) > NATIVE_PACE_ODD))
+		{
+			p->period = period;
+		}
+		const f64 turns = before ? floor((refresh - p->refresh) / p->period + 0.5) : 0.0;
+		if (turns > 0.0)
+		{
+			// Windows rounds the speed now and then, and that adds up over a second.
+			const f64 measured = (refresh - p->refresh) / turns;
+			if (fabs(measured / period - 1.0) < NATIVE_PACE_ODD)
+			{
+				p->period += (measured - p->period) * SDL_min(turns / NATIVE_PACE_LONG, 0.25);
+			}
+		}
+		p->count += turns;
+		p->refresh = refresh;
+	}
+
+	p->age = ((f64)done - p->refresh) / second;
+	if ((p->period <= 0.0) || (p->age > NATIVE_PACE_OLD) || (p->age < -0.25))
 	{
 		NativePace_Lose();
 		return;
 	}
 
-	const b32 before = p->period > 0.0;
-	if (before)
-	{
-		p->count += floor((refresh - p->refresh) / period + 0.5);
-	}
-	p->refresh = refresh;
-	p->period = period;
-
-	const f64 after = ((f64)done - refresh) / period;
+	const f64 after = ((f64)done - p->refresh) / p->period;
 	const f64 shown = p->count + floor(after);
 	p->refreshes = before ? (s32)SDL_clamp(shown - p->shown, 0.0, 1000.0) : 0;
 	p->shown = shown;
@@ -186,7 +218,6 @@ void NativePace_Presented(u64 done)
 u64 NativePace_Step(u64 retail)
 {
 	struct NativePace *p = &s_nativePace;
-	const b32 was = p->inStep;
 
 	p->inStep = false;
 	if (!p->released && p->known)
@@ -194,8 +225,10 @@ u64 NativePace_Step(u64 retail)
 		p->perVblank = (s32)((f64)retail / p->period + 0.5);
 		p->inStep = (p->perVblank > 0) && (fabs((f64)p->perVblank * p->period / (f64)retail - 1.0) < NATIVE_PACE_SAME);
 	}
-	if (p->inStep != was)
+	if ((p->inStep != p->said) && (p->lines < NATIVE_PACE_SAY))
 	{
+		p->said = p->inStep;
+		p->lines++;
 		Platform_Log(p->inStep ? "[Pace] In step with the screen: %.2f refreshes a second\n" : "[Pace] On its own (screen: %.2f refreshes a second)\n",
 		             (double)NativePace_ScreenHz());
 	}

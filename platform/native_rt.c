@@ -881,8 +881,10 @@ internal void NativeRt_UpdateGpuTimes(const float *milliseconds)
 		t->direct = t->bounce = t->filter = 0.0f;
 	}
 	t->gpu = 0.0f;
+	t->gpuLast = 0.0f;
 	for (int i = 0; i < NATIVE_RT_GPU_PARTS; i++)
 	{
+		t->gpuLast += milliseconds[i];
 		NativeRt_Average(parts[i], milliseconds[i]);
 		t->gpu += *parts[i];
 	}

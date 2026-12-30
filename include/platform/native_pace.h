@@ -23,5 +23,7 @@ s32 NativePace_Refreshes(void);
 // In step right now, and how many refreshes a second the screen has (0: unknown).
 b32 NativePace_InStep(void);
 float NativePace_ScreenHz(void);
+// How long ago the last refresh was that Windows told of, in seconds.
+float NativePace_Age(void);
 
 #endif

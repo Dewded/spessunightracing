@@ -27,6 +27,7 @@ global_variable struct
 	b32 busy;
 	b32 giveBack; // the card, no picture
 	b32 quit;
+	u64 sent; // when the picture was handed over
 	void (*picture)(void);
 	void (*after)(void);
 
@@ -92,6 +93,7 @@ internal int SDLCALL NativeDraw_Thread(void *data)
 		}
 		else
 		{
+			NativePerf_AddDrawTime(NATIVE_PERF_BUCKET_DRAW_START, SDL_GetPerformanceCounter() - s_nativeDraw.sent);
 			s_nativeDraw.picture();
 		}
 		SDL_SignalSemaphore(s_nativeDraw.done);
@@ -145,6 +147,7 @@ void NativeDraw_Run(void (*picture)(void), void (*after)(void))
 	if ((s_nativeDraw.mode == NATIVE_DRAW_BESIDE) && NativeDraw_Ready())
 	{
 		s_nativeDraw.busy = true;
+		s_nativeDraw.sent = SDL_GetPerformanceCounter();
 		SDL_SignalSemaphore(s_nativeDraw.go);
 		return;
 	}

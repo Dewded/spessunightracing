@@ -42,6 +42,8 @@ struct NativeHitch
 	u32 beats; // of the music, that the game was too late for, before the race
 	s32 steps; // how often ray tracing changed its quality
 	s32 step;
+	float mostGpu;
+	float mostAge; // of what Windows told of the screen, in seconds
 	double work;
 	float mostWork;
 	float longest;
@@ -103,6 +105,8 @@ internal const char *NativeHitch_Name(s32 bucket)
 		return "changing the ray tracing's quality";
 	case NATIVE_PERF_BUCKET_DRAW_WAIT:
 		return "waiting for the picture before";
+	case NATIVE_PERF_BUCKET_DRAW_START:
+		return "waking up the drawing thread";
 	default:
 		return NULL;
 	}
@@ -130,8 +134,8 @@ void NativeHitch_Write(void)
 	             (int)h->players, (int)h->counted, (int)h->late, (double)h->longest, h->work / h->counted, (double)h->mostWork);
 	if (NativePace_ScreenHz() > 0.0f)
 	{
-		Platform_Log("[Frames] screen %.2f Hz, in step with it for %d %% of them, %d stayed on it too long\n", (double)NativePace_ScreenHz(),
-		             (int)(h->inStep * 100 / h->counted), (int)h->slips);
+		Platform_Log("[Frames] screen %.2f Hz, in step with it for %d %% of them, %d stayed on it too long. Windows told of it at least every %.2f s\n",
+		             (double)NativePace_ScreenHz(), (int)(h->inStep * 100 / h->counted), (int)h->slips, (double)h->mostAge);
 	}
 	if (NativeBeat_Saved() != h->beats)
 	{
@@ -141,8 +145,8 @@ void NativeHitch_Write(void)
 	{
 		struct NativeRtTimings t;
 		NativeRt_GetTimings(&t);
-		Platform_Log("[Frames] ray tracing: %.1f ms on the graphics card, quality step %d of %d, changed %d times\n", (double)t.gpu, (int)t.step, (int)t.steps,
-		             (int)h->steps);
+		Platform_Log("[Frames] ray tracing: %.1f ms on the graphics card (most %.1f), quality step %d of %d, changed %d times\n", (double)t.gpu,
+		             (double)h->mostGpu, (int)t.step, (int)t.steps, (int)h->steps);
 	}
 	for (s32 i = 0; i < NATIVE_PERF_BUCKET_COUNT; i++)
 	{
@@ -168,6 +172,18 @@ void NativeHitch_Write(void)
 			if (l->other >= 0)
 			{
 				NativeHitch_Add(text, sizeof(text), ", within %s %.1f", NativePerf_BucketName((enum NativePerfBucket)l->other), (double)l->otherTook);
+			}
+		}
+		else if ((l->part[0] == NATIVE_PERF_BUCKET_DRAW_WAIT) && (l->part[1] < 0))
+		{
+			// The drawing was late, by a part of it that has no name.
+			if (l->other >= 0)
+			{
+				NativeHitch_Add(text, sizeof(text), ", that was within %s %.1f", NativePerf_BucketName((enum NativePerfBucket)l->other), (double)l->otherTook);
+			}
+			else
+			{
+				NativeHitch_Add(text, sizeof(text), ", which knows of nothing");
 			}
 		}
 		if (l->note != NULL)
@@ -215,12 +231,14 @@ internal void NativeHitch_Blame(struct NativeHitchLine *l, const f64 *bucketMs)
 	l->other = -1;
 	for (s32 i = 0; i < NATIVE_PERF_BUCKET_COUNT; i++)
 	{
-		// The whole frame is no news. Parts within others come after them and say more.
-		const b32 own = (NativeHitch_Name(i) == NULL) && (i != NATIVE_PERF_BUCKET_VSYNC_WAIT) && (bucketMs[i] < (double)l->work * 0.98);
-		if (own && (bucketMs[i] - (double)h->usual[i] > NATIVE_HITCH_MORE_MS) && ((l->other < 0) || (bucketMs[i] > (double)l->otherTook * 0.8)))
+		// When the game waited, only the drawing is of interest. Else the whole frame is no news.
+		// Parts within others come after them and say more.
+		const f64 took = waited ? beside[i] : bucketMs[i];
+		const b32 own = (NativeHitch_Name(i) == NULL) && (i != NATIVE_PERF_BUCKET_VSYNC_WAIT) && (waited || (took < (double)l->work * 0.98));
+		if (own && (took - (double)h->usual[i] > NATIVE_HITCH_MORE_MS) && ((l->other < 0) || (took > (double)l->otherTook * 0.8)))
 		{
 			l->other = i;
-			l->otherTook = (float)bucketMs[i];
+			l->otherTook = (float)took;
 		}
 	}
 }
@@ -279,6 +297,7 @@ void NativeHitch_Frame(const struct NativePerfFrameInfo *info, const f64 *bucket
 	h->longest = SDL_max(h->longest, (float)whole);
 	h->inStep += NativePace_InStep() ? 1 : 0;
 	// Two VBlanks of the game are this many refreshes of the screen, and one more.
+	h->mostAge = SDL_max(h->mostAge, NativePace_Age());
 	h->slips += ((float)NativePace_Refreshes() > NativePace_ScreenHz() * 2.0f / 59.817f + 0.9f) ? 1 : 0;
 	for (s32 i = 0; i < NATIVE_PERF_BUCKET_COUNT; i++)
 	{
@@ -294,5 +313,6 @@ void NativeHitch_Frame(const struct NativePerfFrameInfo *info, const f64 *bucket
 		NativeRt_GetTimings(&t);
 		h->steps += ((h->step != 0) && (h->step != t.step)) ? 1 : 0;
 		h->step = t.step;
+		h->mostGpu = SDL_max(h->mostGpu, t.gpuLast);
 	}
 }

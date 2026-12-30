@@ -165,6 +165,7 @@ struct NativeRtTimings
 	float bounce;
 	float filter;
 	float composite;
+	float gpuLast; // of one picture, the others are averages
 	float gpu;   // all of the above
 	float work;  // the game's side of a frame, without the wait for its turn
 	float frame; // from frame to frame

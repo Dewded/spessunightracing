@@ -91,6 +91,7 @@ global_variable const struct NativePerfBucketInfo s_bucketInfo[NATIVE_PERF_BUCKE
     {"lighting_ms", 1},
     {"lighting_size_ms", 1},
     {"draw_wait_ms", 1},
+    {"draw_start_ms", 1},
 };
 
 global_variable FILE *s_csvFile;
@@ -657,6 +658,11 @@ void NativePerf_TakeDrawTimes(void)
 		s_besideBucketMs[bucket] += s_drawBucketMs[bucket];
 		s_drawBucketMs[bucket] = 0.0;
 	}
+}
+
+void NativePerf_AddDrawTime(enum NativePerfBucket bucket, u64 ticks)
+{
+	s_drawBucketMs[bucket] += NativePerf_CounterToMs(ticks);
 }
 
 const f64 *NativePerf_BesideMs(void)
