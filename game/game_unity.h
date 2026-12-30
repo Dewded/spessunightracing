@@ -275,6 +275,7 @@
 #include "SpecialNightsLighting.c"
 #include "SpecialNightsScreenshot.c"
 #include "SpecialNightsDiscTrack.c"
+#include "SpecialNightsDiscPictures.c"
 #include "SpecialNightsSettings.c"
 #include "SpecialNightsReplayTape.c"
 #include "SpecialNightsReplayStage.c"
@@ -323,6 +324,7 @@
 #include "SlopCup/SlopCupEggPreview.c"
 #include "SlopCup/SlopCupCourses.c"
 #include "SlopCup/SlopCupMenu.c"
+#include "SlopCup/SlopCupSheets.c"
 
 #include "230.c"
 

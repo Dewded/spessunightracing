@@ -29,6 +29,7 @@ global_variable const struct NativeQuickStartName s_quickStartCharacters[] = {
 
 global_variable b32 s_quickStartEnabled = false;
 global_variable b32 s_quickStartPending = false;
+global_variable b32 s_quickStartSheets = false;
 global_variable s16 s_quickStartLevel = 0;
 global_variable s16 s_quickStartCharacter = 0;
 
@@ -117,6 +118,16 @@ int NativeQuickStart_ConfigureFromArgs(int argc, char **argv)
 	const int trackCount = (int)(sizeof(s_quickStartTracks) / sizeof(s_quickStartTracks[0]));
 	const int characterCount = (int)(sizeof(s_quickStartCharacters) / sizeof(s_quickStartCharacters[0]));
 
+	for (int i = 1; i < argc; i++)
+	{
+		if (strcmp(argv[i], "--texture-sheets") == 0)
+		{
+			// Straight to the disc, without the splash.
+			s_quickStartSheets = true;
+			s_quickStartEnabled = true;
+			return 0;
+		}
+	}
 	if (trackArg == NULL)
 	{
 		return 0;
@@ -145,6 +156,11 @@ int NativeQuickStart_ConfigureFromArgs(int argc, char **argv)
 b32 NativeQuickStart_IsEnabled(void)
 {
 	return s_quickStartEnabled;
+}
+
+b32 NativeQuickStart_WantsSheets(void)
+{
+	return s_quickStartSheets;
 }
 
 b32 NativeQuickStart_TakePending(s16 *levelID, s16 *characterID)

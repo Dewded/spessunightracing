@@ -707,6 +707,11 @@ void StateZero()
 	// This includes traffic lights, font, and more
 	LOAD_VramFile(sdata->ptrBigfile1, 0x102, NULL, &vramSize, -1);
 
+#if defined(CTR_NATIVE)
+	// --texture-sheets ends here.
+	SlopCup_TextureSheets();
+#endif
+
 	sdata->mainGameState = 3;
 
 	// start loading

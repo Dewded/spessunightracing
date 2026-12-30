@@ -626,6 +626,7 @@ void SlopCup_StageScenery(float open, float weather, float ms);
 b32 SlopCup_ShowIsOpen(void);
 s32 SlopCup_ShowsDiscTrack(void);
 b32 SpecialNights_IsDiscTrack(s32 levelID);
+void SlopCup_TextureSheets(void);
 b32 SlopCup_ShowOpen(struct GameTracker *gGT, s32 levelID, struct Model *kart, b32 wheels);
 void SlopCup_ShowClose(struct GameTracker *gGT);
 void SlopCup_ShowBegin(struct GameTracker *gGT, s32 middle, float ms);

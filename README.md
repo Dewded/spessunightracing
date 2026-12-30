@@ -526,6 +526,9 @@ installation.
 the start-line fly-in. `--character <name|number>` picks the racer (default Crash). Names ignore case and punctuation and may be
 shortened, e.g. `--track "Crash Cove"`, `--track blizzard`, `--character pura`.
 
+`--texture-sheets` is for building tracks: it writes numbered pictures of what is on the ground and walls of Roo's Tubes, Sewer Speedway
+and N. Gin Labs to `screenshots/` (with a list next to each), and quits. They come from your disc: never commit them.
+
 Set `CTR_GPU_TRACE=1` to log every write into PS1 VRAM (uploads, copies, fills, GPU packs) to the console and log file.
 
 ## Bug Replays
