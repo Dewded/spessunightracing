@@ -47,7 +47,8 @@ struct SlopArtRoom
 
 #define SLOP_ART_ROOMS            384
 #define SLOP_ART_MAX_ANIM_WINDOWS 48
-#define SLOP_ART_MAX_GUESTS       20
+#define SLOP_ART_MAX_GUESTS       40
+#define SLOP_ART_BLUE_FRAMES      160
 #define SLOP_ART_GUEST_BYTES      (SLOP_ART_MAX_GUESTS * (12 + 4 * 32))
 
 global_variable struct
@@ -68,6 +69,8 @@ global_variable struct
 	const struct AnimTex *guests[SLOP_ART_MAX_GUESTS];
 	struct AnimTex *guestPtrs[SLOP_ART_MAX_GUESTS];
 	s32 guestCount;
+	struct IconGroup4 blue[SLOP_ART_BLUE_FRAMES]; // the same in another colour
+	s32 blueCount;
 
 	// Free rectangles of the bank, in texels of their page.
 	struct SlopArtRoom room[SLOP_ART_ROOMS];
@@ -860,6 +863,22 @@ internal void Slop_PaintEgg(enum SlopTexture texture);
 internal void Slop_PaintSea(enum SlopTexture texture);
 
 // A conveyor belt's rubber, with chevrons that point up the picture.
+// Boost pad: hot chevrons, or cold ones for a super turbo pad.
+internal void Slop_PaintPad(s32 step, b32 blue)
+{
+	SLOP_PAINT(128, 128)
+	{
+		SLOP_UV;
+		(void)u;
+		(void)v;
+		const float run = fmodf(y + fabsf(x - 64.0f) + 32.0f * (float)step, 64.0f), d = fabsf(run - 16.0f) / 16.0f, edge = SLOP_MIN(x, 128.0f - x);
+		struct SlopRgb c = Slop_Rgb(0.42f, 0.08f, 0.10f);
+		c = (d < 1.0f) ? Slop_Mix(Slop_Rgb(1.0f, 0.96f, 0.56f), Slop_Rgb(1.0f, 0.42f, 0.06f), d) : c;
+		c = blue ? Slop_Rgb(c.b, 0.15f + 0.85f * c.g, c.r) : c;
+		Slop_Put(ix, iy, (edge < 7.0f) ? Slop_Rgb(0.55f, 0.46f, 0.36f) : c);
+	}
+}
+
 internal void Slop_PaintBelt(s32 height, float moved, float steep)
 {
 	SLOP_PAINT(128, height)
@@ -1516,17 +1535,7 @@ internal void Slop_PaintPicture(enum SlopTexture texture)
 		break;
 	case SLOP_TEX_PAD_0:
 	case SLOP_TEX_PAD_1:
-		// Boost pad: hot chevrons.
-		SLOP_PAINT(128, 128)
-		{
-			SLOP_UV;
-			const float run = fmodf(y + fabsf(x - 64.0f) + ((texture == SLOP_TEX_PAD_1) ? 32.0f : 0.0f), 64.0f);
-			const float d = fabsf(run - 16.0f) / 16.0f;
-			struct SlopRgb c = Slop_Rgb(0.42f, 0.08f, 0.10f);
-			c = (d < 1.0f) ? Slop_Mix(Slop_Rgb(1.0f, 0.96f, 0.56f), Slop_Rgb(1.0f, 0.42f, 0.06f), d) : c;
-			const float edge = SLOP_MIN(x, 128.0f - x);
-			Slop_Put(ix, iy, (edge < 7.0f) ? Slop_Rgb(0.55f, 0.46f, 0.36f) : c);
-		}
+		Slop_PaintPad(texture - SLOP_TEX_PAD_0, false);
 		break;
 	case SLOP_TEX_EYE:
 		SLOP_PAINT(64, 64)
@@ -2073,7 +2082,7 @@ void *SlopCup_AnimatedTexture(enum SlopAnimation animation, s32 nu, s32 nv, s32 
 		u8 first, frames, skip;
 	} kinds[SLOP_ANIM_COUNT] = {
 	    {SLOP_TEX_SLOP_0, 8, 2}, {SLOP_TEX_SHORE_0, 8, 2}, {SLOP_TEX_BELT_0, 4, 0}, {SLOP_TEX_PAD_0, 2, 2},
-	    {SLOP_TEX_LINE_0, 8, 1}, {SLOP_TEX_WATER_0, 8, 3}, {SLOP_TEX_POOL_0, 8, 3},
+	    {SLOP_TEX_LINE_0, 8, 1}, {SLOP_TEX_WATER_0, 8, 3}, {SLOP_TEX_POOL_0, 8, 3}, {SLOP_TEX_BLUE_PAD_0, 2, 2},
 	};
 	const u32 key = Slop_WindowKey((s32)animation, nu, nv, tu, tv);
 	for (s32 i = 0; i < s_slopArt.animCount; i++)
@@ -2120,6 +2129,7 @@ void SlopCup_ForgetGuestAnimations(void)
 {
 	s_slopArt.guestBytes = 0;
 	s_slopArt.guestCount = 0;
+	s_slopArt.blueCount = 0;
 	Slop_CloseAnimationList();
 }
 
@@ -2152,6 +2162,40 @@ void *SlopCup_GuestAnimation(const void *tex)
 	s_slopArt.guests[s_slopArt.guestCount] = from;
 	s_slopArt.guestPtrs[s_slopArt.guestCount++] = to;
 	Slop_CloseAnimationList();
+	return (void *)((u32)to | 1u);
+}
+
+// The same moving texture, but blue. NULL when there is no room.
+void *SlopCup_BlueGuest(const void *tex)
+{
+	struct AnimTex *from = (struct AnimTex *)((u32)tex & ~1u);
+	if (((u32)tex & 1u) == 0)
+	{
+		return NULL;
+	}
+	const s32 known = s_slopArt.guestCount;
+	struct AnimTex *to = (struct AnimTex *)((u32)SlopCup_GuestAnimation(tex) & ~1u);
+	if ((to == NULL) || (s_slopArt.guestCount == known))
+	{
+		return (to != NULL) ? (void *)((u32)to | 1u) : NULL;
+	}
+	struct IconGroup4 **frames = ANIMTEX_GETARRAY(to), **was = ANIMTEX_GETARRAY(from);
+	for (s32 i = 0; i < to->numFrames; i++)
+	{
+		if (s_slopArt.blueCount >= SLOP_ART_BLUE_FRAMES)
+		{
+			frames[i] = frames[0];
+			continue;
+		}
+		struct IconGroup4 *blue = &s_slopArt.blue[s_slopArt.blueCount++];
+		*blue = *was[i];
+		for (s32 k = 0; k < (s32)(sizeof(*blue) / sizeof(struct TextureLayout)); k++)
+		{
+			((struct TextureLayout *)blue)[k].tpage |= NATIVE_TPAGE_FLAG_TINT_BLUE;
+		}
+		frames[i] = blue;
+	}
+	to->ptrActiveTex = (int *)frames[0];
 	return (void *)((u32)to | 1u);
 }
 

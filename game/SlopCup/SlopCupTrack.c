@@ -306,6 +306,10 @@ internal float Slop_RoadDish(enum SlopRoad road, float half)
 	{
 		return SLOP_PIPE_DISH * half;
 	}
+	if (road == SLOP_ROAD_TROUGH)
+	{
+		return 0.40f * half;
+	}
 	return (road == SLOP_ROAD_CANAL) ? 74.0f : ((road == SLOP_ROAD_TONGUE) ? 26.0f : 0.0f);
 }
 
@@ -888,6 +892,7 @@ internal u8 Slop_RoadTerrain(enum SlopRoad road)
 	case SLOP_ROAD_FLOOR:
 	case SLOP_ROAD_DECK:
 	case SLOP_ROAD_GRATE:
+	case SLOP_ROAD_TROUGH:
 	case SLOP_ROAD_PIPE:
 		return TERRAIN_ASPHALT;
 	case SLOP_ROAD_CAVE:
@@ -984,6 +989,7 @@ internal void Slop_RoadSurface(enum SlopRoad road, const struct SlopRow *row, s3
 		texture = (pick < 0.5f) ? SLOP_TEX_TILES_A : SLOP_TEX_TILES_B;
 		break;
 	case SLOP_ROAD_GRATE:
+	case SLOP_ROAD_TROUGH:
 		texture = (pick < 0.5f) ? SLOP_TEX_GRATE_A : SLOP_TEX_GRATE_B;
 		break;
 	case SLOP_ROAD_PIPE:

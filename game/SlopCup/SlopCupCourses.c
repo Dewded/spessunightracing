@@ -153,7 +153,6 @@ global_variable const struct SlopCourse s_slopCourses[SLOP_COURSES] = {
         .actors = len(s_slopSeaCast),
         .sitter = s_slopSeaSitters,
         .sitters = len(s_slopSeaSitters),
-        .shine = {.light = {1.30f, 2.20f, 1.70f}, .reach = 2.2f, .role = SLOP_ROLE_EELS},
         .dress = Slop_SeaDress,
         .play = Slop_SeaPlay,
         .tick = Slop_SeaTick,

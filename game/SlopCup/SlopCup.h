@@ -189,7 +189,8 @@ enum SlopTexture
 	SLOP_TEX_OLGA,
 	SLOP_TEX_TENTACLE, // the same with suckers
 	SLOP_TEX_OLGA_EYE,
-	SLOP_TEX_EEL_TANK,
+	SLOP_TEX_BLUE_PAD_0,
+	SLOP_TEX_BLUE_PAD_1,
 	SLOP_TEX_STRIPES,
 	SLOP_TEX_NEON,
 	SLOP_TEX_LANTERN,
@@ -198,14 +199,11 @@ enum SlopTexture
 	SLOP_TEX_KELP,
 	SLOP_TEX_SEA_FAN,
 	SLOP_TEX_ANEMONE,
-	SLOP_TEX_FISH,
-	SLOP_TEX_SPARK,
-	SLOP_TEX_BUBBLES,
 	SLOP_TEX_SIGN_OLGA, // and signs from here on
 	SLOP_TEX_SIGN_ARMS,
 	SLOP_TEX_SIGN_LEAKS,
-	SLOP_TEX_SIGN_PUFF,
-	SLOP_TEX_SIGN_SHOCK,
+	SLOP_TEX_SIGN_FAN,
+	SLOP_TEX_SIGN_GAP,
 	SLOP_TEX_SIGN_KNOCK,
 	SLOP_TEX_SIGN_TIPS,
 	SLOP_TEX_SIGN_VALVE,
@@ -223,6 +221,7 @@ enum SlopAnimation
 	SLOP_ANIM_LINE, // a slower belt, as fast as what lies on it
 	SLOP_ANIM_WATER,
 	SLOP_ANIM_POOL,
+	SLOP_ANIM_BLUE_PAD,
 	SLOP_ANIM_COUNT,
 };
 
@@ -281,7 +280,8 @@ enum SlopRoad
 	SLOP_ROAD_SAND,
 	SLOP_ROAD_TILES,
 	SLOP_ROAD_GRATE,
-	SLOP_ROAD_PIPE, // round
+	SLOP_ROAD_TROUGH, // the same, curled up
+	SLOP_ROAD_PIPE,   // round
 };
 
 struct SlopRowLook
@@ -624,6 +624,7 @@ struct SlopPad
 {
 	float node, side;
 	s32 firstBlock;
+	b32 blue; // a super turbo pad
 };
 
 #define SLOP_BANNER_NODE 1.02f
@@ -747,6 +748,7 @@ void *SlopCup_AnimatedTexture(enum SlopAnimation animation, s32 nu, s32 nv, s32 
 struct AnimTex *SlopCup_AnimationList(void);
 // Runs a moving texture of the loaded level along with ours; NULL when there is no room.
 void *SlopCup_GuestAnimation(const void *tex);
+void *SlopCup_BlueGuest(const void *tex);
 void SlopCup_ForgetGuestAnimations(void);
 
 // The menu's pictures (SlopCupPreview.c), and what the race draws of the map.

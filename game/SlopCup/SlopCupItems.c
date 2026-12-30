@@ -605,6 +605,16 @@ internal void Slop_LayPads(struct SlopGuestPad *guest)
 		}
 		guest->pane[k].texLow = (guest->pane[k].texLow != NULL) ? guest->pane[k].texLow : guest->pane[k].tex[0];
 	}
+	// Super turbo pads are the same in blue.
+	void *blue[SLOP_PAD_PANES][4] = {{NULL}};
+	for (s32 k = 0; borrowed && (k < guest->panes); k++)
+	{
+		for (s32 f = 0; f < 4; f++)
+		{
+			blue[k][f] = SlopCup_BlueGuest(guest->pane[k].tex[f]);
+			blue[k][f] = (blue[k][f] != NULL) ? blue[k][f] : guest->pane[k].tex[f];
+		}
+	}
 	if (!borrowed)
 	{
 		SlopCup_ForgetGuestAnimations();
@@ -632,9 +642,9 @@ internal void Slop_LayPads(struct SlopGuestPad *guest)
 			}
 			for (s32 f = 0; f < 4; f++)
 			{
-				q->ptr_texture_mid[f] = (borrowed && used) ? guest->pane[k].tex[f] : b->tex[f];
+				q->ptr_texture_mid[f] = (borrowed && used) ? (pad->blue ? blue[k][f] : guest->pane[k].tex[f]) : b->tex[f];
 			}
-			q->ptr_texture_low = (borrowed && used) ? guest->pane[k].texLow : b->texLow;
+			q->ptr_texture_low = (borrowed && used) ? (pad->blue ? blue[k][0] : guest->pane[k].texLow) : b->texLow;
 			q->draw_order_low = (q->draw_order_low & 0xffu) | ((borrowed && used) ? guest->pane[k].faces : 0u);
 			Slop_WriteBox(q);
 		}

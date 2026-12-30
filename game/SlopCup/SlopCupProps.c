@@ -335,10 +335,12 @@ struct SlopV3 SlopCup_PadPoint(const struct SlopPad *pad, s32 corner)
 }
 
 // Boost pad: hot chevrons on the road, and the trigger above them. (Karts only
-// ever look at ground and at what they can bump into, triggers included.)
+// ever look at ground and at what they can bump into, triggers included.) kind: 1, or 2
+// for a super turbo pad, which is blue like the fire it gives.
 internal void Slop_BoostPad(float node, float side, u8 kind)
 {
 	struct SlopTrack *t = SlopCup_Track();
+	const b32 blue = kind == 2;
 	void *tex[4];
 	if (t->padCount >= SLOP_MAX_PADS)
 	{
@@ -346,11 +348,12 @@ internal void Slop_BoostPad(float node, float side, u8 kind)
 	}
 	for (s32 f = 0; f < 4; f++)
 	{
-		tex[f] = SlopCup_AnimatedTexture(SLOP_ANIM_PAD, 2, 2, f & 1, f >> 1);
+		tex[f] = SlopCup_AnimatedTexture(blue ? SLOP_ANIM_BLUE_PAD : SLOP_ANIM_PAD, 2, 2, f & 1, f >> 1);
 	}
 	node = Slop_PieceMiddle(node);
 	t->pad[t->padCount].node = node;
 	t->pad[t->padCount].side = side;
+	t->pad[t->padCount].blue = blue;
 	t->pad[t->padCount++].firstBlock = t->blockCount;
 	for (s32 k = 0; k < SLOP_PAD_PANES; k++)
 	{
@@ -359,7 +362,8 @@ internal void Slop_BoostPad(float node, float side, u8 kind)
 	// Wide enough to leave no gap to a second one next to it.
 	Slop_Decal(node, side, SLOP_PAD_HALF_WIDTH + SLOP_PAD_APART, SLOP_PAD_HALF_LENGTH, 11.0f, tex,
 	           QUADBLOCK_FLAG_SKIP_WATER_LIST | QUADBLOCK_FLAG_TRIGGER | QUADBLOCK_FLAG_COLLISION_SURFACE, kind, SLOP_BLOCK_HIDDEN | SLOP_BLOCK_NO_SHADOW);
-	SlopCup_AddLamp(Slop_Add(SlopCup_SpotAt(node, side).pos, Slop_V3(0.0f, 60.0f, 0.0f)), Slop_Rgb(1.0f, 0.45f, 0.14f), 520.0f);
+	SlopCup_AddLamp(Slop_Add(SlopCup_SpotAt(node, side).pos, Slop_V3(0.0f, 60.0f, 0.0f)), blue ? Slop_Rgb(0.30f, 0.80f, 1.50f) : Slop_Rgb(1.0f, 0.45f, 0.14f),
+	                520.0f);
 }
 
 // Two next to each other, before a hole.

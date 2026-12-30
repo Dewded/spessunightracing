@@ -513,7 +513,7 @@ internal void Slop_PaintGrowth(enum SlopTexture texture)
 			}
 		}
 	}
-	else if (texture == SLOP_TEX_ANEMONE)
+	else // SLOP_TEX_ANEMONE
 	{
 		SLOP_PAINT(64, 64)
 		{
@@ -538,89 +538,6 @@ internal void Slop_PaintGrowth(enum SlopTexture texture)
 			if (on)
 			{
 				Slop_Put(ix, iy, c);
-			}
-		}
-	}
-	else // SLOP_TEX_FISH: a few of them, all the same way
-	{
-		SLOP_PAINT(128, 64)
-		{
-			SLOP_UV;
-			local_persist const float place[7][3] = {{20.0f, 14.0f, 7.0f}, {50.0f, 24.0f, 9.0f},  {86.0f, 12.0f, 7.5f}, {110.0f, 30.0f, 8.0f},
-			                                         {28.0f, 44.0f, 8.5f}, {68.0f, 48.0f, 10.0f}, {102.0f, 54.0f, 6.5f}};
-			for (s32 k = 0; k < 7; k++)
-			{
-				const float dx = (x - place[k][0]) / place[k][2], dy = (y - place[k][1]) / place[k][2] * 1.7f;
-				const b32 body = dx * dx + dy * dy < 1.0f, tail = (dx < -0.72f) && (dx > -1.55f) && (fabsf(dy) < (-dx - 0.62f) * 1.05f);
-				if (body || tail)
-				{
-					struct SlopRgb c = Slop_Mix(Slop_Rgb(1.0f, 0.80f, 0.30f), Slop_Rgb(0.98f, 0.40f, 0.26f), 0.5f + 0.5f * dy);
-					c = (body && (fabsf(dx + 0.05f) < 0.15f)) ? Slop_Rgb(0.98f, 0.96f, 0.90f) : c;
-					c = (hypotf(dx - 0.55f, dy + 0.18f) < 0.17f) ? Slop_Rgb(0.05f, 0.04f, 0.08f) : c;
-					Slop_Put(ix, iy, c);
-				}
-			}
-		}
-	}
-}
-
-// One of her light bulbs: an eel in a tank, as seen all the way round it.
-internal void Slop_PaintEelTank(void)
-{
-	SLOP_PAINT(128, 128)
-	{
-		SLOP_UV;
-		const float glow = 0.5f + 0.5f * sinf(6.2832f * v * 2.0f + 5.0f * (Slop_Cloud(u, v, 4, 4, 2, 4421) - 0.5f));
-		struct SlopRgb c = Slop_Mix(Slop_Rgb(0.28f, 0.72f, 0.22f), Slop_Rgb(0.90f, 1.0f, 0.46f), 0.35f + 0.5f * glow * Slop_Cloud(u, v, 5, 7, 3, 4423));
-		// The eel goes round and round.
-		const float path = fmodf(v * 2.0f + u + 4.0f, 1.0f) - 0.5f + 0.06f * sinf(6.2832f * 3.0f * u), body = fabsf(path) * 64.0f;
-		if (body < 9.0f)
-		{
-			c = Slop_Mix(Slop_Rgb(1.0f, 1.0f, 0.86f), Slop_Rgb(0.10f, 0.26f, 0.22f), Slop_Step(2.0f, 8.5f, body + 4.0f * Slop_Cloud(u, v, 20, 20, 1, 4425)));
-			c = (body > 7.6f) ? Slop_Rgb(0.04f, 0.12f, 0.12f) : c;
-		}
-		const float bubble = Slop_Cloud(u, v, 16, 16, 1, 4427);
-		c = Slop_Mix(c, Slop_Rgb(1.0f, 1.0f, 0.92f), 0.7f * Slop_Step(0.82f, 0.90f, bubble));
-		Slop_Put(ix, iy, c);
-	}
-}
-
-// Sparks across a gap: cut out.
-internal void Slop_PaintSpark(void)
-{
-	SLOP_PAINT(128, 64)
-	{
-		SLOP_UV;
-		float near = 99.0f;
-		for (s32 k = 0; k < 3; k++)
-		{
-			// Corners every eight texels, the ends where the wires are.
-			const float at = x / 16.0f, f = at - floorf(at);
-			const s32 i = (s32)floorf(at);
-			const float a = (Slop_Hash(i, k, 4431) - 0.5f) * 38.0f * sinf(3.1416f * (float)i / 8.0f),
-			            b = (Slop_Hash(i + 1, k, 4431) - 0.5f) * 38.0f * sinf(3.1416f * (float)(i + 1) / 8.0f);
-			near = SLOP_MIN(near, fabsf(y - 32.0f - Slop_Lerp(a, b, f)) * (0.8f + 0.5f * (float)k));
-		}
-		if (near < 3.0f)
-		{
-			Slop_Put(ix, iy, (near < 1.3f) ? Slop_Rgb(1.0f, 1.0f, 0.90f) : Slop_Rgb(0.62f, 1.0f, 0.36f));
-		}
-	}
-}
-
-internal void Slop_PaintBubbles(void)
-{
-	SLOP_PAINT(64, 128)
-	{
-		SLOP_UV;
-		for (s32 k = 0; k < 12; k++)
-		{
-			const float r = 2.4f + 5.5f * Slop_Hash(k, 3, 4441) * Slop_Hash(k, 4, 4441), cx = 9.0f + 46.0f * Slop_Hash(k, 1, 4441),
-			            cy = 7.0f + 10.0f * (float)k;
-			const float dx = x - cx, dy = y - cy, d = hypotf(dx, dy) / r;
-			if (((d < 1.0f) && (d > 0.70f)) || (hypotf(dx + r * 0.35f, dy + r * 0.35f) < r * 0.24f))
-			{
-				Slop_Put(ix, iy, Slop_Mix(Slop_Rgb(0.86f, 1.0f, 1.0f), Slop_Rgb(0.30f, 0.66f, 0.76f), Slop_Clamp(0.5f + (dx + dy) / (2.2f * r), 0.0f, 1.0f)));
 			}
 		}
 	}
@@ -678,39 +595,27 @@ internal void Slop_PaintSeaSign(enum SlopTexture texture)
 		}
 		Slop_Letters("0", 86.0f, 29.0f, 26.0f, 26.0f, red, wine, white);
 		break;
-	case SLOP_TEX_SIGN_PUFF:
+	case SLOP_TEX_SIGN_FAN:
 		Slop_PaintSignBoard(sun, ink);
-		Slop_Letters("DO NOT", 10.0f, 9.0f, 66.0f, 20.0f, ink, ink, sun);
-		Slop_Letters("ANNOY HIM", 8.0f, 36.0f, 74.0f, 18.0f, red, wine, sun);
+		Slop_Letters("JOIN OUR", 10.0f, 9.0f, 66.0f, 20.0f, ink, ink, sun);
+		Slop_Letters("FAN CLUB", 8.0f, 36.0f, 74.0f, 18.0f, red, wine, sun);
 		SLOP_EVERYWHERE
 		{
 			SLOP_UV;
 			(void)u;
 			(void)v;
-			// Round, with spikes, and not amused.
-			const float dx = x - 100.0f, dy = y - 32.0f, r = hypotf(dx, dy), a = atan2f(dy, dx);
-			if (r < 13.0f + 6.0f * SLOP_MAX(0.0f, 1.0f - fabsf(fmodf(a + 6.2832f, 0.5236f) - 0.2618f) * 7.0f))
+			// Three of them.
+			const float dx = x - 102.0f, dy = y - 32.0f, r = hypotf(dx, dy), a = fmodf(atan2f(dy, dx) + 0.055f * r + 6.2832f, 2.0944f);
+			if ((r < 4.5f) || ((r < 21.0f) && (a < 1.05f)))
 			{
 				Slop_Over(ix, iy, ink, 0.95f);
 			}
-			for (s32 side = -1; side <= 1; side += 2)
-			{
-				const float ex = dx - (float)side * 5.0f, ey = dy + 2.0f;
-				if ((hypotf(ex, ey) < 3.4f) && (ey > -1.4f + 0.5f * ex * (float)side * -1.0f))
-				{
-					Slop_Over(ix, iy, white, 1.0f);
-				}
-			}
-			if ((fabsf(dy - 7.0f) < 1.0f) && (fabsf(dx) < 5.0f))
-			{
-				Slop_Over(ix, iy, white, 1.0f);
-			}
 		}
 		break;
-	case SLOP_TEX_SIGN_SHOCK:
+	case SLOP_TEX_SIGN_GAP:
 		Slop_PaintSignBoard(ink, sun);
-		Slop_Letters("LIVE EELS", 9.0f, 8.0f, 110.0f, 21.0f, sun, Slop_Rgb(0.86f, 1.0f, 0.36f), Slop_Rgb(0.10f, 0.30f, 0.20f));
-		Slop_Letters("AND VERY MUCH SO", 8.0f, 38.0f, 112.0f, 13.0f, white, white, ink);
+		Slop_Letters("MIND THE GAP", 9.0f, 8.0f, 110.0f, 19.0f, sun, Slop_Rgb(1.0f, 0.62f, 0.16f), Slop_Rgb(0.30f, 0.16f, 0.06f));
+		Slop_Letters("AND THE NEXT ONE", 8.0f, 37.0f, 112.0f, 13.0f, white, white, ink);
 		break;
 	case SLOP_TEX_SIGN_KNOCK:
 		Slop_PaintSignBoard(red, white);
@@ -794,8 +699,9 @@ internal void Slop_PaintSea(enum SlopTexture texture)
 			Slop_Put(ix, iy, c);
 		}
 		break;
-	case SLOP_TEX_EEL_TANK:
-		Slop_PaintEelTank();
+	case SLOP_TEX_BLUE_PAD_0:
+	case SLOP_TEX_BLUE_PAD_1:
+		Slop_PaintPad(texture - SLOP_TEX_BLUE_PAD_0, true);
 		break;
 	case SLOP_TEX_STRIPES:
 		Slop_PaintHazard(64, 64, 16.0f);
@@ -820,14 +726,7 @@ internal void Slop_PaintSea(enum SlopTexture texture)
 	case SLOP_TEX_KELP:
 	case SLOP_TEX_SEA_FAN:
 	case SLOP_TEX_ANEMONE:
-	case SLOP_TEX_FISH:
 		Slop_PaintGrowth(texture);
-		break;
-	case SLOP_TEX_SPARK:
-		Slop_PaintSpark();
-		break;
-	case SLOP_TEX_BUBBLES:
-		Slop_PaintBubbles();
 		break;
 	default:
 		if ((texture >= SLOP_TEX_POOL_0) && (texture < SLOP_TEX_POOL_0 + 8))
