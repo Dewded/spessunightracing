@@ -25,6 +25,7 @@ global_variable struct
 	s32 open;            // how deep
 	b32 given;           // the game has let go of it
 	b32 held;            // not even then
+	b32 told;            // that something was left open
 
 	// Only for the one who has the mutex.
 	void (*play)(void);
@@ -51,10 +52,9 @@ void NativeBeat_SetOff(b32 off)
 	s_nativeBeat.off = off;
 }
 
-// Plays what the game is late with. Returns how long there is nothing to do, in ticks.
-internal u64 NativeBeat_PlayLate(u64 second)
+// Plays what the game is that late with. Returns how long there is nothing to do, in ticks.
+internal u64 NativeBeat_PlayLate(u64 second, u64 late)
 {
-	const u64 late = second * NATIVE_BEAT_LATE_US / 1000000u;
 	// The game is in the middle of something: the PS1 kept its interrupt waiting then, too.
 	if ((s_nativeBeat.play == NULL) || (s_nativeBeat.step == 0) || (sdata->criticalSectionCount != 0))
 	{
@@ -76,20 +76,21 @@ internal u64 NativeBeat_PlayLate(u64 second)
 		}
 		s_nativeBeat.play();
 		s_nativeBeat.ahead++;
-		s_nativeBeat.saved++;
+		s_nativeBeat.saved += (late > 0) ? 1 : 0;
 	}
 }
 
 internal int SDLCALL NativeBeat_Thread(void *data)
 {
 	const u64 second = SDL_GetPerformanceFrequency();
+	const u64 late = second * NATIVE_BEAT_LATE_US / 1000000u;
 	(void)data;
 	SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_HIGH);
 	for (;;)
 	{
 		SDL_LockMutex(s_nativeBeat.sound);
 		const b32 quit = s_nativeBeat.quit;
-		const u64 wait = quit ? 0 : NativeBeat_PlayLate(second);
+		const u64 wait = quit ? 0 : NativeBeat_PlayLate(second, late);
 		SDL_UnlockMutex(s_nativeBeat.sound);
 		if (quit)
 		{
@@ -167,6 +168,29 @@ void NativeBeat_Close(void)
 void NativeBeat_Hold(b32 on)
 {
 	s_nativeBeat.held = on;
+}
+
+void NativeBeat_CloseAll(void)
+{
+	if (!NativeBeat_IsGame() || (s_nativeBeat.open == 0))
+	{
+		return;
+	}
+	if (!s_nativeBeat.told)
+	{
+		s_nativeBeat.told = true;
+		Platform_LogWarn("[Beat] The sound was left open (%d deep)\n", (int)s_nativeBeat.open);
+	}
+	s_nativeBeat.open = 1;
+	NativeBeat_Close();
+}
+
+void NativeBeat_PlayDue(void)
+{
+	if (NativeBeat_IsGame() && (s_nativeBeat.open == 0) && NativeBeat_Allowed())
+	{
+		NativeBeat_PlayLate(SDL_GetPerformanceFrequency(), 0);
+	}
 }
 
 void NativeBeat_Play(void (*play)(void))

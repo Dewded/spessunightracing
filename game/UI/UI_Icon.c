@@ -34,6 +34,15 @@ void UI_WeaponBG_AnimateShine(void)
 	u32 orangeGreen;
 	u32 gray;
 
+#if defined(CTR_NATIVE)
+	// Each shine that is drawn moves the glow on, so with several players it flashed several
+	// times too fast: faster the more fruit and weapons shine. It goes by the time instead,
+	// as fast as with one player.
+	if (GAME_TRACKER->numPlyrCurrGame > 1)
+	{
+		sdata->wumpaShineTheta = (GAME_TRACKER->timer * UI_WEAPON_BG_SHINE_THETA_STEP) & 0xffff;
+	}
+#endif
 	sine = MATH_Sin((int)sdata->wumpaShineTheta);
 	sine = (sine < 0) ? -sine : sine;
 

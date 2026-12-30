@@ -48,7 +48,7 @@ struct NativeRtLamp
 	float radius;
 	float score; // how sure it is one, 0-1
 	float seen;  // fades in while it lights something in the picture
-	s32 unseen;  // frames since it last did
+	float unseen; // steps of the game since it last did
 };
 
 // A piece while the level is looked through.
@@ -1111,7 +1111,7 @@ internal void NativeRt_PlaceLamps(void)
 			lamp->pos[i] = from[i] + dir[i] * off;
 		}
 		lamp->seen = 0.0f;
-		lamp->unseen = 1000;
+		lamp->unseen = 1000.0f;
 	}
 }
 
@@ -1142,12 +1142,12 @@ internal void NativeRt_LookFromLamp(struct NativeRtLamp *lamp)
 		rays++;
 		if (NativeRt_LevelRay(lamp->pos, dir, distance) >= distance - slack)
 		{
-			lamp->unseen = 0;
+			lamp->unseen = 0.0f;
 			break;
 		}
 	}
-	lamp->seen = SDL_clamp(lamp->seen + ((lamp->unseen < 30) ? 0.12f : -0.05f) * s_nativeRtDraw.now.share, 0.0f, 1.0f);
-	lamp->unseen++;
+	lamp->seen = SDL_clamp(lamp->seen + ((lamp->unseen < 30.0f) ? 0.12f : -0.05f) * s_nativeRtDraw.now.share, 0.0f, 1.0f);
+	lamp->unseen += s_nativeRtDraw.now.share;
 }
 
 // The level mesh passes on what its glowing pieces shine: they change with the

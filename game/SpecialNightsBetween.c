@@ -257,10 +257,27 @@ internal void SpecialNights_BetweenTurn(MATRIX *to, const MATRIX *from, float f)
 	}
 }
 
+// How far kart `d` still has to go, and at `pos` of the way: what came out of it just now
+// has to stay with it. false: it doesn't move, or jumps.
+internal b32 SpecialNights_BetweenBehind(const struct Driver *d, const struct SpecialNightsBetweenKart *was, float f, s32 *back)
+{
+	const s32 now[3] = {d->posCurr.x, d->posCurr.y, d->posCurr.z};
+	if (!was->there || (was->body != d->instSelf) || !SpecialNights_Near(was->pos, now, SN_STAGE_JUMP << 8))
+	{
+		return false;
+	}
+	for (s32 i = 0; i < 3; i++)
+	{
+		back[i] = SpecialNights_MixWhole(was->pos[i], now[i], f) - now[i];
+	}
+	return true;
+}
+
 internal void SpecialNights_BetweenOneThing(struct Instance *inst, const struct Instance *was, float f)
 {
-	// Another one in the same place, or one that was put somewhere else.
-	if ((inst->model == NULL) || (inst->model != was->model) || (inst->thread != was->thread) ||
+	// Another one in the same place, or one that was put somewhere else. The flames of a
+	// turbo have another model in every step: they are the same as long as their owner is.
+	if ((inst->model == NULL) || (was->model == NULL) || (inst->thread != was->thread) || ((inst->model != was->model) && (inst->thread == NULL)) ||
 	    !SpecialNights_Near(was->matrix.t, inst->matrix.t, SN_STAGE_JUMP))
 	{
 		return;
@@ -280,13 +297,38 @@ internal void SpecialNights_BetweenOneThing(struct Instance *inst, const struct 
 	}
 }
 
-internal void SpecialNights_BetweenOneParticle(struct Particle *p, const struct Particle *was, float f)
+// A puff that wasn't there in the last step. It comes out of its kart, which isn't there yet.
+internal void SpecialNights_BetweenNewParticle(const struct GameTracker *gGT, struct Particle *p, float f)
+{
+	if ((p->owner.driverInst == NULL) || ((p->flagsSetColor & PARTICLE_SET_COLOR_FLAG_DRIVER_LOCAL) != 0))
+	{
+		return;
+	}
+	for (s32 i = 0; i < SN_BETWEEN_KARTS; i++)
+	{
+		const struct Driver *d = gGT->drivers[i];
+		s32 back[3];
+		if ((d != NULL) && (d->instSelf == p->owner.driverInst))
+		{
+			if (SpecialNights_BetweenBehind(d, &s_snBetween.kart[i], f, back))
+			{
+				p->axis[0].startVal += back[0];
+				p->axis[1].startVal += back[1];
+				p->axis[2].startVal += back[2];
+			}
+			return;
+		}
+	}
+}
+
+internal void SpecialNights_BetweenOneParticle(const struct GameTracker *gGT, struct Particle *p, const struct Particle *was, float f)
 {
 	const s32 here[3] = {p->axis[0].startVal, p->axis[1].startVal, p->axis[2].startVal};
 	const s32 there[3] = {was->axis[0].startVal, was->axis[1].startVal, was->axis[2].startVal};
 	if ((p->ptrIconGroup != was->ptrIconGroup) || (p->flagsSetColor != was->flagsSetColor) || (p->flagsAxis != was->flagsAxis) ||
 	    (p->owner.driverInst != was->owner.driverInst) || (p->framesLeftInLife > was->framesLeftInLife) || !SpecialNights_Near(there, here, SN_STAGE_PUFF))
 	{
+		SpecialNights_BetweenNewParticle(gGT, p, f);
 		return;
 	}
 	const b32 line = (p->flagsSetColor & PARTICLE_SET_COLOR_FLAG_SPECIAL_LINE) != 0;
@@ -378,7 +420,7 @@ internal void SpecialNights_BetweenMove(struct GameTracker *gGT, float f)
 	}
 	for (s32 i = 0; i < s_snBetween.particles; i++)
 	{
-		SpecialNights_BetweenOneParticle(SpecialNights_BetweenParticle(gGT, i), &s_snBetween.particle[i], f);
+		SpecialNights_BetweenOneParticle(gGT, SpecialNights_BetweenParticle(gGT, i), &s_snBetween.particle[i], f);
 	}
 	for (s32 i = 0; i < SN_BETWEEN_KARTS; i++)
 	{
@@ -555,6 +597,7 @@ internal void SpecialNights_BetweenDraw(struct GameTracker *gGT)
 internal u32 *SpecialNights_BetweenBuild(struct GameTracker *gGT, s32 set, float f)
 {
 	// The music mustn't go on now: that would be put back, too.
+	NativeBeat_CloseAll();
 	NativeBeat_Hold(true);
 	if (!NativeKeep_Take())
 	{
@@ -652,6 +695,8 @@ void SpecialNights_BetweenFrame(struct GameTracker *gGT)
 			// Not one that would be late itself, or make the game's own picture late.
 			if ((ready > when + apart / 4) || (next + s_snBetween.build + step / 16 > flip))
 			{
+				// The slow one may have been an exception: before long it is tried again.
+				s_snBetween.build -= s_snBetween.build / 32;
 				continue;
 			}
 			NativePerf_BeginScope(NATIVE_PERF_BUCKET_BETWEEN);
@@ -664,6 +709,7 @@ void SpecialNights_BetweenFrame(struct GameTracker *gGT)
 			const u64 built = SDL_GetPerformanceCounter() - start;
 			s_snBetween.build = (s_snBetween.build == 0) ? built : (s_snBetween.build * 7 + built) / 8;
 			Platform_WaitUntil(when);
+			NativeBeat_PlayDue();
 			shown++;
 			NativeRenderer_SetPictures(pictures);
 			NativePace_SetPictures(pictures);

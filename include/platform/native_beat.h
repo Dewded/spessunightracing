@@ -22,6 +22,11 @@ void NativeBeat_Open(void);
 void NativeBeat_Close(void);
 // Meanwhile Open does nothing. For the game's thread, while nothing is open.
 void NativeBeat_Hold(b32 on);
+// Once in a while, where nothing may be open. What was left open is closed, and the log tells.
+void NativeBeat_CloseAll(void);
+
+// Plays what is due right now, for a game that has something else to do before its VBlank.
+void NativeBeat_PlayDue(void);
 
 // The game's VBlank: plays its beat, unless that is done.
 void NativeBeat_Play(void (*play)(void));

@@ -804,6 +804,10 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 		}
 		MAINFRAME_PERF_END(NATIVE_PERF_BUCKET_MAINFRAME_POST_LEVEL);
 	}
+	else
+	{
+		MAINFRAME_BEAT_CLOSE();
+	}
 
 	// If in main menu, or in adventure arena,
 	// or in End-Of-Race menu
