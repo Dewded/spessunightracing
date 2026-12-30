@@ -34,19 +34,27 @@ internal void Slop_SitterJob(void *context, s32 index)
 {
 	// Each twice: the second time for seeing it from afar.
 	const struct SlopSitter *who = &SlopCup_Course()->sitter[index / 2];
-	Slop_DraftModel(&((struct SlopDraft *)context)[index], who->shape, who->frames, who->stands, (index & 1) != 0);
+	Slop_DraftModel(&((struct SlopDraft *)context)[(index / 2) * SLOP_VIEWS + (index & 1)], who->shape, who->frames, who->stands, (index & 1) != 0);
+}
+
+// And from further away, made from those.
+internal void Slop_SimpleJob(void *context, s32 index)
+{
+	struct SlopDraft *draft = &((struct SlopDraft *)context)[(index / 2) * SLOP_VIEWS];
+	Slop_SimpleDraft(&draft[2 + (index & 1)], &draft[1], ((index & 1) != 0) ? 140 : 320);
 }
 
 internal void Slop_BuildCast(void)
 {
 	const struct SlopCourse *course = SlopCup_Course();
-	struct SlopDraft draft[SLOP_MAX_ROLES * 2];
+	struct SlopDraft draft[SLOP_MAX_ROLES * SLOP_VIEWS];
 	memset(draft, 0, sizeof(draft));
 	memset(s_slopStage.model, 0, sizeof(s_slopStage.model));
 	Platform_RunJobs(Slop_SitterJob, draft, course->sitters * 2);
+	Platform_RunJobs(Slop_SimpleJob, draft, course->sitters * 2);
 	for (s32 i = 0; i < course->sitters; i++)
 	{
-		s_slopStage.model[course->sitter[i].role] = Slop_WriteModel(course->sitter[i].name, &draft[i * 2], &draft[i * 2 + 1], course->sitter[i].light);
+		s_slopStage.model[course->sitter[i].role] = Slop_WriteModel(course->sitter[i].name, &draft[i * SLOP_VIEWS], course->sitter[i].light);
 	}
 	for (s32 i = 0; i < course->sitters; i++)
 	{

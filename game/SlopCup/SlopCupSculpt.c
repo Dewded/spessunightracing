@@ -817,6 +817,9 @@ internal void Slop_PaintShade(struct SlopSculpt *s, b32 stands)
 #define SLOP_MODEL_COLORS 127 // what a command can point at
 #define SLOP_MODEL_FACES  500 // and how many different cuts of pictures
 
+// How a model is seen: close by, from afar, from further away and as a few pixels.
+#define SLOP_VIEWS        4
+
 // A finished sculpture, with its corners in every frame.
 struct SlopDraft
 {
@@ -855,6 +858,196 @@ internal void Slop_DraftModel(struct SlopDraft *d, SlopShape shape, s32 frames, 
 		}
 	}
 	Slop_PaintShade(d->s, stands);
+}
+
+// ------------------------------------------------------------------ for seeing it from further away still
+
+struct SlopMeet
+{
+	s32 corner;
+	s32 to;    // the corner that stands for it
+	float out; // how far from the middle
+};
+
+internal int Slop_ByOut(const void *a, const void *b)
+{
+	const struct SlopMeet *x = a, *y = b;
+	return (x->out != y->out) ? ((x->out < y->out) ? 1 : -1) : ((x->corner < y->corner) ? -1 : (x->corner > y->corner));
+}
+
+// Corners that stay within reach of each other in every frame become one: the first of them.
+internal void Slop_WeldCorners(const struct SlopDraft *d, struct SlopMeet *weld, s32 count, float reach, s32 *kept)
+{
+	s32 keeps = 0;
+	for (s32 i = 0; i < count; i++)
+	{
+		const struct SlopV3 *at = &d->pos[weld[i].corner];
+		float best = reach * reach;
+		weld[i].to = weld[i].corner;
+		for (s32 k = 0; k < keeps; k++)
+		{
+			const struct SlopV3 *other = &d->pos[kept[k]];
+			struct SlopV3 off = Slop_Sub(at[0], other[0]);
+			const float near0 = Slop_Dot(off, off);
+			b32 stays = near0 < best;
+			for (s32 f = 1; stays && (f < d->frames); f++)
+			{
+				off = Slop_Sub(at[f * SLOP_MAX_FACETS * 3], other[f * SLOP_MAX_FACETS * 3]);
+				stays = Slop_Dot(off, off) < reach * reach;
+			}
+			if (stays)
+			{
+				best = near0;
+				weld[i].to = kept[k];
+			}
+		}
+		if (weld[i].to == weld[i].corner)
+		{
+			kept[keeps++] = weld[i].corner;
+		}
+	}
+}
+
+internal float Slop_Wide(const struct SlopV3 *a, const struct SlopV3 *b, const struct SlopV3 *c)
+{
+	return Slop_Length(Slop_Cross(Slop_Sub(*b, *a), Slop_Sub(*c, *a)));
+}
+
+// Which facets are left when their corners have moved together. Of two in the same place
+// the bigger one stays. Returns more than most as soon as there are.
+internal s32 Slop_FacetsLeft(const struct SlopDraft *d, const s32 *to, s32 most, s32 *left)
+{
+	s32 count = 0;
+	for (s32 i = 0; (i < d->s->count) && (count <= most); i++)
+	{
+		const s32 a = to[i * 3], b = to[i * 3 + 1], c = to[i * 3 + 2];
+		b32 twin = false;
+		if ((a == b) || (b == c) || (c == a))
+		{
+			continue;
+		}
+		for (s32 k = 0; (k < count) && !twin; k++)
+		{
+			const s32 *o = &to[left[k] * 3];
+			twin = ((o[0] == a) && (o[1] == b) && (o[2] == c)) || ((o[1] == a) && (o[2] == b) && (o[0] == c)) || ((o[2] == a) && (o[0] == b) && (o[1] == c));
+			if (twin && (Slop_Wide(&d->pos[i * 3], &d->pos[i * 3 + 1], &d->pos[i * 3 + 2]) >
+			             Slop_Wide(&d->pos[left[k] * 3], &d->pos[left[k] * 3 + 1], &d->pos[left[k] * 3 + 2])))
+			{
+				left[k] = i;
+			}
+		}
+		if (!twin)
+		{
+			left[count++] = i;
+		}
+	}
+	return count;
+}
+
+// The same with no more than so many facets, for where it is a few pixels tall. Empty if
+// it hasn't many more anyway.
+internal void Slop_SimpleDraft(struct SlopDraft *d, const struct SlopDraft *from, s32 most)
+{
+	const s32 corners = (from->s != NULL) ? from->s->count * 3 : 0;
+	memset(d, 0, sizeof(*d));
+	if (corners < most * 4)
+	{
+		return;
+	}
+	struct SlopMeet *weld = malloc((size_t)corners * sizeof(*weld));
+	s32 *to = malloc((size_t)corners * sizeof(*to));
+	s32 *moved = malloc((size_t)corners * sizeof(*moved));
+	s32 *kept = malloc((size_t)corners * sizeof(*kept));
+	s32 *left = malloc((size_t)corners * sizeof(*left));
+	s32 *best = malloc((size_t)corners * sizeof(*best));
+	s32 facets = 0;
+	if ((weld != NULL) && (to != NULL) && (moved != NULL) && (kept != NULL) && (left != NULL) && (best != NULL))
+	{
+		// What is one corner already.
+		struct SlopV3 middle = {0.0f, 0.0f, 0.0f};
+		for (s32 i = 0; i < corners; i++)
+		{
+			weld[i].corner = i;
+			middle = Slop_Add(middle, Slop_Mul(from->pos[i], 1.0f / (float)corners));
+		}
+		Slop_WeldCorners(from, weld, corners, 0.01f, kept);
+		s32 each = 0;
+		float far = 0.0f;
+		for (s32 i = 0; i < corners; i++)
+		{
+			to[i] = weld[i].to;
+			if (weld[i].to == i)
+			{
+				// The outline comes first: it is what is seen from afar.
+				weld[each].corner = i;
+				weld[each].out = Slop_Length(Slop_Sub(from->pos[i], middle));
+				far = SLOP_MAX(far, weld[each].out);
+				each++;
+			}
+		}
+		qsort(weld, (size_t)each, sizeof(*weld), Slop_ByOut);
+
+		// As little as it takes.
+		float low = 0.0f, high = far;
+		for (s32 pass = 0; pass < 9; pass++)
+		{
+			const float reach = (low + high) * 0.5f;
+			Slop_WeldCorners(from, weld, each, reach, kept);
+			for (s32 i = 0; i < each; i++)
+			{
+				moved[weld[i].corner] = weld[i].to;
+			}
+			for (s32 i = 0; i < corners; i++)
+			{
+				kept[i] = moved[to[i]];
+			}
+			const s32 count = Slop_FacetsLeft(from, kept, most, left);
+			if (count > most)
+			{
+				low = reach;
+				continue;
+			}
+			high = reach;
+			facets = count;
+			for (s32 i = 0; i < count * 3; i++)
+			{
+				best[i] = kept[left[i / 3] * 3 + i % 3];
+			}
+			// And which facets they are.
+			memcpy(&best[count * 3], left, (size_t)count * sizeof(*left));
+		}
+		d->s = (facets > 0) ? calloc(1, sizeof(*d->s)) : NULL;
+		d->pos = (facets > 0) ? calloc((size_t)from->frames * SLOP_MAX_FACETS * 3, sizeof(*d->pos)) : NULL;
+	}
+	if ((d->s != NULL) && (d->pos != NULL))
+	{
+		d->frames = from->frames;
+		d->s->count = facets;
+		for (s32 i = 0; i < facets; i++)
+		{
+			// Corners are listed from the last facet to the first.
+			d->s->facet[facets - 1 - i] = from->s->facet[from->s->count - 1 - best[facets * 3 + i]];
+		}
+		for (s32 f = 0; f < d->frames; f++)
+		{
+			for (s32 i = 0; i < facets * 3; i++)
+			{
+				d->pos[f * SLOP_MAX_FACETS * 3 + i] = from->pos[f * SLOP_MAX_FACETS * 3 + best[i]];
+			}
+		}
+	}
+	else
+	{
+		free(d->s);
+		free(d->pos);
+		memset(d, 0, sizeof(*d));
+	}
+	free(weld);
+	free(to);
+	free(moved);
+	free(kept);
+	free(left);
+	free(best);
 }
 
 internal float Slop_ColorDistance(struct SlopRgb a, struct SlopRgb b)
@@ -1097,27 +1290,38 @@ internal b32 Slop_WriteHeader(struct ModelHeader *mh, const char *name, struct S
 	return true;
 }
 
-// near is what is seen from close by, far from where it takes up little of the picture.
-internal struct Model *Slop_WriteModel(const char *name, struct SlopDraft *near, struct SlopDraft *far, struct SlopRgb light)
+// The drafts go from what is seen close by to what is a few pixels tall. All but the first
+// may be missing.
+internal struct Model *Slop_WriteModel(const char *name, struct SlopDraft *draft, struct SlopRgb light)
 {
 	struct Model *model = NULL;
-	if (near->s != NULL)
+	if (draft[0].s != NULL)
 	{
-		struct ModelHeader *mh = SlopCup_Alloc(2 * sizeof(*mh));
-		if (Slop_WriteHeader(&mh[0], name, near, light))
+		struct ModelHeader *mh = SlopCup_Alloc(SLOP_VIEWS * sizeof(*mh) + SLOP_VIEWS);
+		u8 *view = (u8 *)(mh + SLOP_VIEWS); // which each is, for Slop_SetModelReach
+		s32 count = 0, facets = SLOP_MAX_FACETS + 1;
+		for (s32 i = 0; i < SLOP_VIEWS; i++)
 		{
-			const b32 both = (far->s != NULL) && (far->s->count < near->s->count) && Slop_WriteHeader(&mh[1], name, far, light);
+			if ((draft[i].s != NULL) && (draft[i].s->count < facets) && Slop_WriteHeader(&mh[count], name, &draft[i], light))
+			{
+				facets = draft[i].s->count;
+				view[count++] = (u8)i;
+			}
+		}
+		if (count > 0)
+		{
 			model = SlopCup_Alloc(sizeof(*model));
 			strncpy(model->name, name, sizeof(model->name) - 1);
 			model->id = 0;
-			model->numHeaders = both ? 2 : 1;
+			model->numHeaders = (s16)count;
 			model->headers = mh;
 		}
 	}
-	free(near->pos);
-	free(near->s);
-	free(far->pos);
-	free(far->s);
+	for (s32 i = 0; i < SLOP_VIEWS; i++)
+	{
+		free(draft[i].pos);
+		free(draft[i].s);
+	}
 	return model;
 }
 
@@ -1125,12 +1329,15 @@ internal struct Model *Slop_WriteModel(const char *name, struct SlopDraft *near,
 // screen shows less than a whole one.
 internal void Slop_SetModelReach(struct Model *model, s32 players)
 {
-	if ((model != NULL) && (model->numHeaders == 2))
+	// At the second it is a seventh of a quarter's width, at the third a 16th, at the last a 50th.
+	local_persist const float s_from[SLOP_VIEWS] = {0.0f, 7.0f, 16.0f, 50.0f};
+	for (s32 i = 1; (model != NULL) && (i < model->numHeaders); i++)
 	{
 		const struct ModelHeader *mh = model->headers;
 		// The scale is that of a 254th of its size.
 		const float wide = (float)SLOP_MAX(mh->scale.x, SLOP_MAX(mh->scale.y, mh->scale.z)) / 4096.0f * 127.0f;
-		model->headers[0].maxDistanceLOD = (s16)Slop_Clamp(wide * ((players > 2) ? 7.0f : ((players == 2) ? 10.0f : 14.0f)), 1.0f, 32000.0f);
+		const float from = s_from[((const u8 *)(mh + SLOP_VIEWS))[i]] * ((players > 2) ? 1.0f : ((players == 2) ? (10.0f / 7.0f) : 2.0f));
+		model->headers[i - 1].maxDistanceLOD = (s16)Slop_Clamp(wide * from, 1.0f, 32000.0f + (float)i);
 	}
 }
 
