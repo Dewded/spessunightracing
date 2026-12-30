@@ -189,7 +189,6 @@ internal void Slop_SideShape(enum SlopSide side, float half, struct SlopSidePoin
 	    [SLOP_SIDE_BODY] = {{14, 46, 50, 42, 24, -160}, {26, 26, -210, -450, -540, -560}, {0, 0, 0, 0, 0, 0}},
 	    [SLOP_SIDE_PIER] = {{10, 30, 34, 26, 10, -40}, {40, 40, -30, -90, -130, -150}, {0, 0, 0, 0, 0, 0}},
 	    [SLOP_SIDE_GROTTO] = {{80, 180, 270, 0, 0, 0}, {30, 130, 600, 1080, 1430, 1540}, {8, 34, 90, 110, 90, 60}},
-	    [SLOP_SIDE_BOILER] = {{70, 150, 210, 0, 0, 0}, {30, 120, 480, 860, 1080, 1140}, {8, 30, 70, 80, 60, 40}},
 	    // Out over the edge, down, and back in under the road.
 	    [SLOP_SIDE_ISLE] = {{26, 66, 96, 0, 0, 0}, {-12, -74, -210, -350, -440, -470}, {0, 10, 26, 34, 30, 20}},
 	    [SLOP_SIDE_CONDUIT] = {{44, 104, 108, 10, 0, 0}, {-16, -104, -250, -390, -450, -470}, {0, 0, 0, 0, 0, 0}},
@@ -197,7 +196,7 @@ internal void Slop_SideShape(enum SlopSide side, float half, struct SlopSidePoin
 	};
 
 	*s = open[side];
-	if ((side == SLOP_SIDE_GROTTO) || (side == SLOP_SIDE_BOILER))
+	if (side == SLOP_SIDE_GROTTO)
 	{
 		s->out[3] = 0.04f * half;
 		s->out[4] = -0.45f * half;
@@ -1201,9 +1200,6 @@ internal void Slop_SideSurface(enum SlopSide side, s32 band, s32 segment, b32 ri
 		case SLOP_SIDE_GROTTO:
 			texture = SLOP_TEX_SEA_ROCK;
 			break;
-		case SLOP_SIDE_BOILER:
-			texture = (band == 2) ? SLOP_TEX_EMBER_ROOF : SLOP_TEX_EMBER_ROCK;
-			break;
 		case SLOP_SIDE_ISLE:
 		case SLOP_SIDE_RIDGE:
 			texture = SLOP_TEX_EMBER_ROCK;
@@ -1232,7 +1228,7 @@ internal void Slop_SideSurface(enum SlopSide side, s32 band, s32 segment, b32 ri
 	if ((band == 0) && !pit)
 	{
 		const b32 grass = (side == SLOP_SIDE_CANYON) || (side == SLOP_SIDE_BANK) || (side == SLOP_SIDE_VERGE) || (side == SLOP_SIDE_NEST);
-		const b32 stone = (side == SLOP_SIDE_CAVE) || (side == SLOP_SIDE_BASALT) || (side == SLOP_SIDE_GROTTO) || (side == SLOP_SIDE_BOILER);
+		const b32 stone = (side == SLOP_SIDE_CAVE) || (side == SLOP_SIDE_BASALT) || (side == SLOP_SIDE_GROTTO);
 		if (grass || stone || (side == SLOP_SIDE_GULLET) || (side == SLOP_SIDE_PIPE) || (side == SLOP_SIDE_STOMACH))
 		{
 			*quadFlags = QUADBLOCK_FLAG_GROUND | QUADBLOCK_FLAG_COLLISION_SURFACE | QUADBLOCK_FLAG_NO_CAMERA_RESPAWN_PROBE;
@@ -1373,7 +1369,6 @@ internal u8 Slop_SeaSide(const struct SlopRibbon *r, s32 piece, enum SlopSide si
 	case SLOP_SIDE_PIPE:
 		return (band > 0) ? (SLOP_BLOCK_DOUBLE_SIDED | SLOP_BLOCK_NO_SHADOW) : SLOP_BLOCK_DOUBLE_SIDED;
 	case SLOP_SIDE_GROTTO:
-	case SLOP_SIDE_BOILER:
 		return SLOP_BLOCK_DOUBLE_SIDED;
 	default:
 		return 0;
@@ -1628,7 +1623,6 @@ internal u8 Slop_BreakFace(float t)
 		return SLOP_TEX_MAHOGANY;
 	case SLOP_SIDE_GROTTO:
 		return SLOP_TEX_SEA_ROCK;
-	case SLOP_SIDE_BOILER:
 	case SLOP_SIDE_ISLE:
 	case SLOP_SIDE_RIDGE:
 		return SLOP_TEX_EMBER_ROCK;

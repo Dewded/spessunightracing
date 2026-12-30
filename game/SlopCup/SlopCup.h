@@ -253,7 +253,6 @@ enum SlopSide
 	SLOP_SIDE_BODY, // and the rest of it
 	SLOP_SIDE_PIER,
 	SLOP_SIDE_GROTTO,  // a cave under the sea, high enough to jump in
-	SLOP_SIDE_BOILER,  // a hot one
 	SLOP_SIDE_DOME,    // glass
 	SLOP_SIDE_TUBE,    // the same, just wide enough
 	SLOP_SIDE_PIPE,    // karts can drive up its sides
@@ -297,7 +296,7 @@ struct SlopRowLook
 #define SLOP_MAX_TUFTS    96
 #define SLOP_MAX_ROWS     520
 #define SLOP_MAX_RIBBONS  4
-#define SLOP_MAX_LAMPS    224
+#define SLOP_MAX_LAMPS    288
 #define SLOP_MAX_CLUSTERS 200
 #define SLOP_SIDE_POINTS  6
 #define SLOP_ROW_CORNERS  (SLOP_SIDE_POINTS * 2 + 2 * 8 + 1)
@@ -613,7 +612,7 @@ struct SlopShutter
 };
 
 // A boost pad lying on the road: one pane of our own, and room for the disc's.
-#define SLOP_MAX_PADS        24
+#define SLOP_MAX_PADS        32
 #define SLOP_PAD_PANES       4
 #define SLOP_PAD_HALF_WIDTH  165.0f
 #define SLOP_PAD_HALF_LENGTH 145.0f

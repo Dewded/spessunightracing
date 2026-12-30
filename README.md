@@ -334,11 +334,13 @@ test: `--track "Kiiltava muna"` or `--track shinyegg`.
 
 ### The Slop Cup, track 4: Olga's Plumbing
 
-A lap along the bottom of the sea, through the works of a plumber who is also an octopus. A glass dome with a pool in its
-floor, a glass tunnel, a huge cavern to cross from island to island, and a long half pipe that winds up around itself and
-comes down through the reef. Made by code like the other three, and found next to them in the track list. Quick
+A lap along the bottom of the sea, through the works of a plumber who is also an octopus. A hot cavern round a glowing
+belly of rock, a glass dome with a pool in its floor, a glass tunnel, a huge cave to cross from island to island, and a long
+half pipe that winds up around itself and comes down through the reef. Made by code like the other three, and found next to them in the track list. Quick
 test: `--track "Olga's Plumbing"` or `--track olga`.
 
+- **The first jump** leads into the cavern. The road turns right and goes all the way round the belly. Straight on, between
+  its legs, there is a narrow bridge with a gap: hit the pad or hop. It saves more than a second.
 - **Olga** sits behind the dome and watches whoever leads. Two of her arms come up through the pool and slam down on the
   floor, first one, then the other. They draw back before they strike.
 - **The pool** is a real hole. Go round it, or hit the ramp in front of it on the boost pads and fly over.
