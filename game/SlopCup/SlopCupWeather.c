@@ -106,6 +106,16 @@ internal void Slop_WriteColors(s32 first, s32 end)
 		v->color_hi[3] = 0;
 		memcpy(v->color_lo, v->color_hi, sizeof(v->color_lo));
 	}
+	// Water goes on from these.
+	for (s32 i = 0; i < SlopCup_Track()->rippleCount; i++)
+	{
+		struct SCVert *r = &s_slopLevel.ripples[i];
+		const s32 vertex = (s32)(r->v - s_slopLevel.verts);
+		if ((vertex >= first) && (vertex < end))
+		{
+			memcpy(&r->offset_color_rgba, r->v->color_hi, sizeof(r->offset_color_rgba));
+		}
+	}
 }
 
 internal u32 Slop_ClearWord(struct SlopRgb c)
@@ -122,7 +132,7 @@ internal void Slop_WriteBands(struct Level *lev)
 	const struct SlopRgb white = {0.86f, 0.90f, 1.0f};
 	const u32 top = Slop_ClearWord(Slop_Mix(light->top, white, flash)), middle = Slop_ClearWord(Slop_Mix(light->middle, white, flash)),
 	          low = Slop_ClearWord(Slop_Mix(light->low, white, flash)), ground = Slop_ClearWord(light->ground);
-	lev->configFlags = 1;
+	lev->configFlags = (SlopCup_Track()->rippleCount > 0) ? 5 : 1; // 4: its water is of the kind that sways
 	lev->clearColorRGBA = top;
 	memset(lev->clearColor, 0, sizeof(lev->clearColor));
 	for (s32 i = 0; i < 2; i++)

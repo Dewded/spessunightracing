@@ -194,8 +194,10 @@ enum SlopTexture
 	SLOP_TEX_STRIPES,
 	SLOP_TEX_NEON,
 	SLOP_TEX_LANTERN,
-	SLOP_TEX_POOL_0,                      // and the next seven
-	SLOP_TEX_GLASS = SLOP_TEX_POOL_0 + 8, // cut out from here on
+	SLOP_TEX_POOL_0,                        // and the next seven
+	SLOP_TEX_FALL_0 = SLOP_TEX_POOL_0 + 8,  // water that comes down, eight as well
+	SLOP_TEX_SPRAY_0 = SLOP_TEX_FALL_0 + 8, // white in front of it, cut out
+	SLOP_TEX_GLASS = SLOP_TEX_SPRAY_0 + 8,  // cut out from here on
 	SLOP_TEX_KELP,
 	SLOP_TEX_SEA_FAN,
 	SLOP_TEX_ANEMONE,
@@ -223,6 +225,8 @@ enum SlopAnimation
 	SLOP_ANIM_WATER,
 	SLOP_ANIM_POOL,
 	SLOP_ANIM_BLUE_PAD,
+	SLOP_ANIM_FALL,
+	SLOP_ANIM_SPRAY,
 	SLOP_ANIM_COUNT,
 };
 
@@ -294,6 +298,7 @@ struct SlopRowLook
 #define SLOP_MAX_VERTS    62000
 #define SLOP_MAX_BLOCKS   9400
 #define SLOP_MAX_TUFTS    96
+#define SLOP_MAX_RIPPLES  1024
 #define SLOP_MAX_ROWS     520
 #define SLOP_MAX_RIBBONS  4
 #define SLOP_MAX_LAMPS    288
@@ -515,12 +520,6 @@ struct SlopCourse
 	s32 actors;
 	const struct SlopSitter *sitter;
 	s32 sitters;
-	struct
-	{
-		struct SlopRgb light;
-		float reach; // in distances from a kart to its camera; 0 for nobody
-		u8 role;
-	} shine;                                                      // one of them is light itself, with ray tracing
 	void (*dress)(struct SlopActor *a);                           // to its mark
 	void (*play)(struct SlopActor *a, float ms);                  // what it does
 	void (*tick)(float ms);                                       // everything that is not somebody's
@@ -633,6 +632,13 @@ struct SlopPad
 #define SLOP_DROWN_DEPTH 100.0f // how far under the slop karts get caught where it stands at height 0
 #define SLOP_WADE_DEPTH  26.0f  // and anywhere else
 
+// A corner of the track that moves the way the game's own water does.
+struct SlopRipple
+{
+	u16 vertex;
+	u16 flags; // as in struct SCVert: 0x8000 sways, 0x4000 goes light and dark, and how far on it is
+};
+
 struct SlopTrack
 {
 	struct SlopV3 pos[SLOP_MAX_VERTS];
@@ -655,6 +661,8 @@ struct SlopTrack
 	struct SlopShutter shutter;
 	struct SlopTuft tuft[SLOP_MAX_TUFTS];
 	s32 tuftCount;
+	struct SlopRipple ripple[SLOP_MAX_RIPPLES];
+	s32 rippleCount;
 	struct SlopPad pad[SLOP_MAX_PADS];
 	s32 padCount;
 	s32 bannerVertex, bannerVertices; // our own banner
@@ -690,6 +698,8 @@ void SlopCup_BakeLight(void);
 
 // Building blocks for scenery (SlopCupTrack.c).
 s32 SlopCup_AddVertex(struct SlopV3 pos, struct SlopRgb tint);
+// Makes it shimmer like water. turns: how far on it is in that, 1 a whole round (32 frames).
+void SlopCup_AddRipple(s32 vertex, float turns, b32 sways);
 struct SlopBlock *SlopCup_AddBlock(const u16 *index, void *const *tex, u16 quadFlags, u8 terrain, s32 segment, u8 flags);
 void SlopCup_AddCatcher(const u16 *surface, s32 segment);
 void SlopCup_AddLamp(struct SlopV3 pos, struct SlopRgb color, float radius);

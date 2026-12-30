@@ -1895,14 +1895,15 @@ internal void Slop_PaintJob(void *context, s32 index)
 		const b32 sign =
 		    ((texture >= SLOP_TEX_SIGN_SLOP) && (texture <= SLOP_TEX_SIGN_ARROW)) || ((texture >= SLOP_TEX_SECRET) && (texture <= SLOP_TEX_SIGN_WAY)) ||
 		    ((texture >= SLOP_TEX_SIGN_EGG) && (texture <= SLOP_TEX_SIGN_BITES)) || (texture == SLOP_TEX_HUT_DOOR) || (texture >= SLOP_TEX_SIGN_OLGA);
-		const b32 cutOut = (texture == SLOP_TEX_LEAF) || (texture == SLOP_TEX_EYE) || (texture == SLOP_TEX_FOOTPRINT) || (texture == SLOP_TEX_PEEK) ||
+		const b32 spray = (texture >= SLOP_TEX_SPRAY_0) && (texture < SLOP_TEX_SPRAY_0 + 8);
+		const b32 cutOut = spray || (texture == SLOP_TEX_LEAF) || (texture == SLOP_TEX_EYE) || (texture == SLOP_TEX_FOOTPRINT) || (texture == SLOP_TEX_PEEK) ||
 		                   (texture == SLOP_TEX_BANNER) || (texture == SLOP_TEX_SHADE) || (texture == SLOP_TEX_BLADES) || (texture == SLOP_TEX_SPILL) ||
 		                   ((texture >= SLOP_TEX_FENCE) && (texture < SLOP_TEX_SIGN_EGG)) || ((texture > SLOP_TEX_GLASS) && (texture < SLOP_TEX_SIGN_OLGA));
 		s_slopPicture = p;
 		p->index[1] = p->index[0] + texels;
 		p->index[2] = p->index[1] + texels / 4;
-		p->clampU = sign || (cutOut && (texture != SLOP_TEX_FENCE)) || ((texture >= SLOP_TEX_SHORE_0) && (texture < SLOP_TEX_SHORE_0 + 8));
-		p->clampV = sign || cutOut || (texture == SLOP_TEX_SHOULDER) || (texture == SLOP_TEX_GRASS_LIP) || (texture == SLOP_TEX_GIRDER) ||
+		p->clampU = sign || (cutOut && !spray && (texture != SLOP_TEX_FENCE)) || ((texture >= SLOP_TEX_SHORE_0) && (texture < SLOP_TEX_SHORE_0 + 8));
+		p->clampV = sign || (cutOut && !spray) || (texture == SLOP_TEX_SHOULDER) || (texture == SLOP_TEX_GRASS_LIP) || (texture == SLOP_TEX_GIRDER) ||
 		            (texture == SLOP_TEX_RAIL) || (texture == SLOP_TEX_FRET);
 		Slop_PaintPicture(texture);
 		Slop_FilterPicture();
@@ -2081,8 +2082,8 @@ void *SlopCup_AnimatedTexture(enum SlopAnimation animation, s32 nu, s32 nv, s32 
 	{
 		u8 first, frames, skip;
 	} kinds[SLOP_ANIM_COUNT] = {
-	    {SLOP_TEX_SLOP_0, 8, 2}, {SLOP_TEX_SHORE_0, 8, 2}, {SLOP_TEX_BELT_0, 4, 0}, {SLOP_TEX_PAD_0, 2, 2},
-	    {SLOP_TEX_LINE_0, 8, 1}, {SLOP_TEX_WATER_0, 8, 3}, {SLOP_TEX_POOL_0, 8, 3}, {SLOP_TEX_BLUE_PAD_0, 2, 2},
+	    {SLOP_TEX_SLOP_0, 8, 2},  {SLOP_TEX_SHORE_0, 8, 2}, {SLOP_TEX_BELT_0, 4, 0},     {SLOP_TEX_PAD_0, 2, 2},  {SLOP_TEX_LINE_0, 8, 1},
+	    {SLOP_TEX_WATER_0, 8, 3}, {SLOP_TEX_POOL_0, 8, 3},  {SLOP_TEX_BLUE_PAD_0, 2, 2}, {SLOP_TEX_FALL_0, 8, 0}, {SLOP_TEX_SPRAY_0, 8, 0},
 	};
 	const u32 key = Slop_WindowKey((s32)animation, nu, nv, tu, tv);
 	for (s32 i = 0; i < s_slopArt.animCount; i++)

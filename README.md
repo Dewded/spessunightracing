@@ -348,6 +348,8 @@ test: `--track "Olga's Plumbing"` or `--track olga`.
   arms and come down on the pier at the far end. Too slow, and you land in the water.
 - **The glass tunnel** has lost a piece of its floor behind the second saw. With some speed you hardly notice.
 - **Saw blades** turn in red rings: two in the glass tunnel, five in the pipe. There is always a gap between two spokes.
+- **Yellow and black stripes** on the road mean that a piece of it is missing right behind them: in the glass tunnel, near
+  the top of the pipe, and before the finish, where two pipes have burst and the water has taken the floor with it.
 - **Blue boost pads** give blue fire. The pipe is full of them.
 - **The islands** are narrow, have no rails, and end in ramps with boost pads. Below them there is only slop.
 - **The last bend** can be cut. Hop off the blue pads before it and point the kart to the right, past the hanging boiler:

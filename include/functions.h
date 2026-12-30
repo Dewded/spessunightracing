@@ -617,7 +617,6 @@ void SlopCup_DropHidden(s32 *leaves);
 void SlopCup_RaceStart(void);
 s32 SlopCup_CastModelNumber(const struct Model *model);
 struct Model *SlopCup_CastModel(s32 number);
-b32 SlopCup_CastGlow(const struct Model *model, float *color, float *reach);
 b32 SlopCup_CastBlocks(const float *eye, const float *seen);
 float SlopCup_ShutterAt(void);
 float SlopCup_WeatherAt(void);

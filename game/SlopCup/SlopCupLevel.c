@@ -17,6 +17,7 @@
 #define SLOP_AI_LANES        3
 #define SLOP_AI_STEP         125.0f
 #define SLOP_AI_MAX_FRAMES   1000
+#define SLOP_AI_CHANGE       4 // frames further on, in the next lane
 
 struct SlopCluster
 {
@@ -28,6 +29,8 @@ global_variable struct
 {
 	struct mesh_info mesh;
 	struct LevVertex *verts;
+	struct SCVert *ripples; // those of them that are water
+	int *ripplesSeen;
 	struct QuadBlock *quads;
 	struct BSP *bsp;
 	s32 nodeCount, leafCount;
@@ -313,6 +316,12 @@ internal void Slop_ClusterEyes(const struct SlopCluster *c, struct SlopV3 *eye)
 		const float side = (float)((i / 2) - 1) * 0.62f;
 		eye[i] = Slop_Add(row->center, Slop_Mul(row->right, side * row->half));
 		eye[i].y += (i & 1) ? 190.0f : 420.0f;
+		// Who falls out of a pipe sees what is below it.
+		const struct SlopRow *middle = &c->ribbon->row[SLOP_MIN(c->segment * 2 + 1, last)];
+		if (((i & 1) != 0) && (middle->pit != NULL) && (middle->pit->filled == SLOP_PIT_OPEN) && (middle->to.road == SLOP_ROAD_PIPE))
+		{
+			eye[i].y = middle->center.y - 420.0f;
+		}
 	}
 }
 
@@ -486,6 +495,22 @@ void SlopCup_DropHidden(s32 *leaves)
 	}
 }
 
+// Water moves with the game's own code (AnimateQuad): corners sway, and light runs over it.
+internal void Slop_BuildRipples(void)
+{
+	const struct SlopTrack *t = SlopCup_Track();
+	s_slopLevel.ripples = SlopCup_Alloc((u32)(t->rippleCount + 1) * sizeof(struct SCVert));
+	s_slopLevel.ripplesSeen = SlopCup_Alloc(SLOP_MAX_RIPPLES / 8 + 16);
+	memset(s_slopLevel.ripplesSeen, 0xff, SLOP_MAX_RIPPLES / 8 + 16);
+	for (s32 i = 0; i < t->rippleCount; i++)
+	{
+		struct SCVert *r = &s_slopLevel.ripples[i];
+		r->v = &s_slopLevel.verts[t->ripple[i].vertex];
+		r->offset_pos_xy = (s32)((u32)(u16)r->v->pos.x | ((u32)(u16)r->v->pos.y << 16));
+		r->offset_pos_zw = (s32)((u32)(u16)r->v->pos.z | ((u32)t->ripple[i].flags << 16));
+	}
+}
+
 internal void Slop_BuildVisibility(void)
 {
 	const s32 leafWords = (s_slopLevel.nodeCount + 31) / 32 + 1;
@@ -507,7 +532,7 @@ internal void Slop_BuildVisibility(void)
 		s_slopLevel.visMem.visLeafList[p] = SlopCup_Alloc((u32)leafWords * 4);
 		s_slopLevel.visMem.visFaceList[p] = SlopCup_Alloc((u32)faceWords * 4);
 		s_slopLevel.visMem.visOVertList[p] = SlopCup_Alloc(16);
-		s_slopLevel.visMem.visSCVertList[p] = SlopCup_Alloc(16);
+		s_slopLevel.visMem.visSCVertList[p] = SlopCup_Alloc(SLOP_MAX_RIPPLES / 8 + 16);
 		s_slopLevel.visMem.bspList[p] = (void *)list;
 		for (s32 n = 0; n < s_slopLevel.nodeCount; n++)
 		{
@@ -563,7 +588,8 @@ internal void Slop_BuildCheckpoints(void)
 			}
 			s32 k = i;
 			// Not on the other side of the hole before that one, though.
-			while ((k > 0) && ((main->row[k * 2].along > back) || main->row[k * 2 + 1].upright) && ((k < 3) || (main->row[k * 2 - 5].pit == NULL)))
+			while ((k > 0) && ((main->row[k * 2].along > back) || main->row[k * 2 + 1].upright) &&
+			       ((k < 3) || ((main->row[k * 2 - 5].pit == NULL) && (main->row[k * 2 - 3].pit == NULL))))
 			{
 				k--;
 			}
@@ -617,6 +643,9 @@ s32 SlopCup_RespawnNode(s32 node)
 #define SLOP_AI_SPEED   57.0f // units a frame
 #define SLOP_AI_GRAVITY 3.5f
 
+// How far along the lap each of a lane's frames is, in rows.
+global_variable float s_slopLaneRow[SLOP_AI_LANES][SLOP_AI_MAX_FRAMES + 1];
+
 internal void Slop_BuildLane(s32 lane)
 {
 	const struct SlopTrack *t = SlopCup_Track();
@@ -624,7 +653,7 @@ internal void Slop_BuildLane(s32 lane)
 	local_persist struct SlopV3 at[SLOP_MAX_ROWS], smooth[SLOP_MAX_ROWS];
 	local_persist b32 air[SLOP_MAX_ROWS];
 	local_persist struct SlopV3 out[SLOP_AI_MAX_FRAMES + 1];
-	local_persist float row[SLOP_AI_MAX_FRAMES + 1];
+	float *row = s_slopLaneRow[lane];
 	const s32 rows = r->rows;
 
 	for (s32 i = 0; i < rows; i++)
@@ -739,7 +768,8 @@ internal void Slop_BuildLane(s32 lane)
 	s_slopLevel.nav[lane] = header;
 }
 
-// Whether the way straight from one place to the other goes over the hole in the road.
+// Whether the way straight from one place to the other goes over the hole in the road, or
+// through the ramp in front of it.
 internal b32 Slop_OverHole(struct SlopV3 from, struct SlopV3 to)
 {
 	enum
@@ -751,7 +781,7 @@ internal b32 Slop_OverHole(struct SlopV3 from, struct SlopV3 to)
 	{
 		return false;
 	}
-	const s32 first = s_slopHole - SLOP_HOLE_ROWS, last = s_slopHole + SLOP_HOLE_ROWS;
+	const s32 first = s_slopHole - SLOP_HOLE_ROWS - ((SlopCup_Course()->hole->kick > 0) ? SLOP_KICK_ROWS : 0), last = s_slopHole + SLOP_HOLE_ROWS;
 	const float reach = r->row[last].along - r->row[first].along + Slop_Length(Slop_Sub(to, from));
 	if (Slop_Length(Slop_Sub(from, r->row[s_slopHole].center)) > reach)
 	{
@@ -771,7 +801,7 @@ internal b32 Slop_OverHole(struct SlopV3 from, struct SlopV3 to)
 				const struct SlopV3 edge = SlopCup_Track()->pos[Slop_RowVertex(r, k, SLOP_SIDE_POINTS + 6)];
 				nearest = far;
 				off = fabsf(Slop_Dot(away, row->right));
-				open = ((k > first) && (k < last)) ? (Slop_Dot(Slop_Sub(edge, row->center), row->right) + SLOP_KART_HALF_WIDTH) : 0.0f;
+				open = ((k >= first) && (k <= last)) ? (Slop_Dot(Slop_Sub(edge, row->center), row->right) + 2.0f * SLOP_KART_HALF_WIDTH) : 0.0f;
 			}
 		}
 		if (off < open)
@@ -782,22 +812,38 @@ internal b32 Slop_OverHole(struct SlopV3 from, struct SlopV3 to)
 	return false;
 }
 
-// Where a computer driver stuck behind another one may go over to the next lane.
+// Where a computer driver stuck behind another one may go over to the next lane, and where
+// in it that ends: a little further on, as nobody drives sideways. The lanes are not
+// equally long, so what counts is the place on the road.
 internal void Slop_BuildLaneChanges(void)
 {
+	const s32 none = SLOP_AI_LANES << 10; // no such lane: stay
 	for (s32 lane = 0; lane < SLOP_AI_LANES; lane++)
 	{
 		const s32 other = (lane + 1) % SLOP_AI_LANES;
 		struct NavFrame *frame = NAVHEADER_GETFRAME(s_slopLevel.nav[lane]);
 		const struct NavFrame *there = NAVHEADER_GETFRAME(s_slopLevel.nav[other]);
 		const s32 count = s_slopLevel.nav[lane]->numPoints, last = s_slopLevel.nav[other]->numPoints - 1;
+		s32 beside = 0;
 		for (s32 f = 0; f < count; f++)
 		{
-			// Same place on the road in the lane next to it.
-			const s32 to = SLOP_MIN(f, 1023);
-			const SVec3 *a = &frame[f].pos, *b = &there[SLOP_MIN(to, last)].pos;
-			const b32 over = Slop_OverHole(Slop_V3(a->x, a->y, a->z), Slop_V3(b->x, b->y, b->z));
-			frame[f].pathChangeOpcode = (s16)(((over ? SLOP_AI_LANES : other) << 10) | to); // no such lane: stay
+			while ((beside <= last) && (s_slopLaneRow[other][beside] < s_slopLaneRow[lane][f]))
+			{
+				beside++;
+			}
+			const s32 to = beside + SLOP_AI_CHANGE;
+			b32 free = to <= last;
+			for (s32 k = 0; free && (k <= SLOP_AI_CHANGE + 1); k++)
+			{
+				// Not before a jump, not in the air.
+				free = ((frame[SLOP_MIN(f + k, count - 1)].flags & 0x4000) == 0) && ((there[SLOP_MIN(beside + k, last)].flags & 0x4000) == 0);
+			}
+			if (free)
+			{
+				const SVec3 *a = &frame[f].pos, *b = &there[to].pos;
+				free = !Slop_OverHole(Slop_V3(a->x, a->y, a->z), Slop_V3(b->x, b->y, b->z));
+			}
+			frame[f].pathChangeOpcode = (s16)(free ? ((other << 10) | to) : none);
 		}
 	}
 }
@@ -1053,6 +1099,7 @@ b32 SlopCup_BuildLevelData(void)
 	}
 	Slop_BuildLaneChanges();
 	Slop_BuildSky();
+	Slop_BuildRipples();
 	SlopCup_SetWeather(0.0f);
 	return true;
 }
@@ -1066,8 +1113,9 @@ void SlopCup_WriteLevel(struct Level *lev)
 	lev->ptr_skybox = &s_slopLevel.sky;
 	lev->ptr_anim_tex = SlopCup_AnimationList();
 	lev->numWaterVertices = 0;
-	lev->numSCVert = 0;
-	lev->ptrSCVert = NULL;
+	lev->numSCVert = t->rippleCount;
+	lev->ptrSCVert = s_slopLevel.ripples;
+	lev->visSCVertSrc = s_slopLevel.ripplesSeen;
 	lev->visMem = &s_slopLevel.visMem;
 	lev->numSpawnType2 = 0;
 	lev->ptrSpawnType2 = NULL;

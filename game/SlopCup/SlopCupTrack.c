@@ -99,6 +99,20 @@ s32 SlopCup_AddVertex(struct SlopV3 pos, struct SlopRgb tint)
 	return t->vertCount++;
 }
 
+void SlopCup_AddRipple(s32 vertex, float turns, b32 sways)
+{
+	struct SlopTrack *t = &s_slopTrack;
+	if (t->rippleCount >= SLOP_MAX_RIPPLES)
+	{
+		return;
+	}
+	// The game adds the sway to x and y in one go: near 0 it would carry over into y.
+	const b32 room = fabsf(t->pos[vertex].x) > 40.0f;
+	struct SlopRipple *r = &t->ripple[t->rippleCount++];
+	r->vertex = (u16)vertex;
+	r->flags = (u16)(0x4000 | ((sways && room) ? 0x8000 : 0) | ((s32)floorf(turns * 4096.0f) & 0xfff));
+}
+
 struct SlopBlock *SlopCup_AddBlock(const u16 *index, void *const *tex, u16 quadFlags, u8 terrain, s32 segment, u8 flags)
 {
 	struct SlopTrack *t = &s_slopTrack;

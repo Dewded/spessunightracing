@@ -468,6 +468,44 @@ internal void Slop_PaintOlga(b32 arm)
 }
 
 // Cut-outs of what grows on the bottom.
+// Water on its way down, streaked; moment: 0 to 1, once round in eight pictures.
+internal void Slop_PaintFall(float moment)
+{
+	SLOP_PAINT(64, 64)
+	{
+		SLOP_UV;
+		const float turn = 6.2832f, at = v - moment, w = u + 0.014f * sinf(turn * at);
+		const float streak = 0.5f + 0.20f * sinf(turn * 5.0f * w + 1.4f * sinf(turn * at)) + 0.17f * sinf(turn * 11.0f * w - 1.7f * sinf(turn * at + 2.0f)) +
+		                     0.13f * sinf(turn * 19.0f * w + 2.2f * cosf(turn * at));
+		const struct SlopRgb c = Slop_Mix(Slop_Rgb(0.05f, 0.24f, 0.46f), Slop_Rgb(0.26f, 0.66f, 0.86f), Slop_Clamp(streak, 0.0f, 1.0f));
+		Slop_Put(ix, iy, Slop_Mix(c, Slop_Rgb(0.78f, 0.95f, 1.0f), 0.8f * Slop_Step(0.80f, 0.95f, streak)));
+	}
+}
+
+// The white of it, in long drops with nothing in between.
+internal void Slop_PaintSpray(float moment)
+{
+	enum
+	{
+		DROPS = 19
+	};
+	SLOP_PAINT(64, 64)
+	{
+		SLOP_UV;
+		for (s32 k = 0; k < DROPS; k++)
+		{
+			const float along = v - moment - Slop_Hash(k, 1, 981), fall = (along - floorf(along)) / (0.26f + 0.42f * Slop_Hash(k, 2, 981));
+			const float off = u - ((float)k + 0.7f * Slop_Hash(k, 3, 981)) / (float)DROPS, across = fabsf(off - floorf(off + 0.5f));
+			// Thin where it comes from, round in front.
+			const float half = (0.012f + 0.022f * Slop_Hash(k, 4, 981)) * ((fall < 0.85f) ? (0.25f + 0.88f * fall) : ((1.0f - fall) * 6.6f));
+			if ((fall < 1.0f) && (across < half))
+			{
+				Slop_Put(ix, iy, Slop_Mix(Slop_Rgb(0.98f, 1.0f, 1.0f), Slop_Rgb(0.62f, 0.88f, 0.98f), Slop_Step(0.35f, 1.0f, across / half)));
+			}
+		}
+	}
+}
+
 internal void Slop_PaintGrowth(enum SlopTexture texture)
 {
 	if (texture == SLOP_TEX_KELP)
@@ -755,6 +793,16 @@ internal void Slop_PaintSea(enum SlopTexture texture)
 				const struct SlopRgb c = Slop_SeaColor(u, v, (float)(texture - SLOP_TEX_POOL_0) * 0.125f);
 				Slop_Put(ix, iy, Slop_Rgb(0.06f + 0.42f * c.r * c.r, 0.10f + 0.74f * c.g * c.g, 0.18f + 0.80f * c.b * c.b));
 			}
+			break;
+		}
+		if ((texture >= SLOP_TEX_FALL_0) && (texture < SLOP_TEX_FALL_0 + 8))
+		{
+			Slop_PaintFall((float)(texture - SLOP_TEX_FALL_0) * 0.125f);
+			break;
+		}
+		if ((texture >= SLOP_TEX_SPRAY_0) && (texture < SLOP_TEX_SPRAY_0 + 8))
+		{
+			Slop_PaintSpray((float)(texture - SLOP_TEX_SPRAY_0) * 0.125f);
 			break;
 		}
 		Slop_PaintSeaSign(texture);
