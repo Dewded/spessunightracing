@@ -162,7 +162,10 @@ void SlopCup_LevelLoaded(struct GameTracker *gGT)
 	{
 		return;
 	}
-	if (!SlopCup_Build(s_slopCup.requested))
+	NativeBeat_Open();
+	const b32 built = SlopCup_Build(s_slopCup.requested);
+	NativeBeat_Close();
+	if (!built)
 	{
 		Platform_LogError("[Slop Cup] The track could not be built; racing on the stock track instead\n");
 		return;

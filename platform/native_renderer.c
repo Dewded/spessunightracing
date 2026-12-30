@@ -2642,7 +2642,9 @@ void NativeRenderer_SwapWindow(void)
 	NativeRtGl_EndFrame();
 	NativeScreenshot_BeforeSwap(s_presentViewport.x, s_presentViewport.y, s_presentViewport.w, s_presentViewport.h);
 	NativePerf_BeginScope(NATIVE_PERF_BUCKET_SWAP_WINDOW);
+	NativeBeat_Open();
 	SDL_GL_SwapWindow(g_window);
+	NativeBeat_Close();
 	NativePerf_EndScope(NATIVE_PERF_BUCKET_SWAP_WINDOW);
 }
 

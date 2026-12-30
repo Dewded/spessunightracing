@@ -5,6 +5,7 @@
  */
 
 #include <macros.h>
+#include <platform/native_beat.h>
 #include <psx/libetc.h>
 
 void (*vsync_callback)(void) = NULL;
@@ -15,6 +16,7 @@ int VSyncCallback(void (*func)(void))
 	int old = (int)vsync_callback;
 
 	vsync_callback = func;
+	NativeBeat_Stop();
 	return old;
 }
 
@@ -28,6 +30,7 @@ int ResetCallback(void)
 	int old = (int)vsync_callback;
 
 	vsync_callback = NULL;
+	NativeBeat_Stop();
 	return old;
 }
 

@@ -25,6 +25,15 @@
 #define MAINFRAME_PERF_END(bucket)   ((void)0)
 #endif
 
+// What is between these has no business with the sound: the music needn't wait for it.
+#if defined(CTR_NATIVE)
+#define MAINFRAME_BEAT_OPEN()  NativeBeat_Open()
+#define MAINFRAME_BEAT_CLOSE() NativeBeat_Close()
+#else
+#define MAINFRAME_BEAT_OPEN()  ((void)0)
+#define MAINFRAME_BEAT_CLOSE() ((void)0)
+#endif
+
 #ifdef CTR_INTERNAL
 volatile int gCtrDebugSkipLevelGeometry = 0;
 #endif
@@ -547,7 +556,9 @@ static void MainFrame_RtBeginCapture(struct GameTracker *gGT, int kind)
 		struct PushBuffer *pb = &gGT->pushBuffer[p];
 		NativeRt_SetViewport(p, &pb->matrix_CameraTranspose.m[0][0], &pb->pos.x, &pb->matrix_ViewProj);
 	}
+	NativeBeat_Open();
 	MainFrame_RtUploadLevel(gGT);
+	NativeBeat_Close();
 
 	struct PushBuffer *pb = &gGT->pushBuffer[0];
 	struct Driver *driver = gGT->drivers[0];
@@ -637,6 +648,7 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 	MAINFRAME_PERF_END(NATIVE_PERF_BUCKET_MAINFRAME_SETUP);
 
 	MAINFRAME_PERF_BEGIN(NATIVE_PERF_BUCKET_MAINFRAME_EFFECTS);
+	MAINFRAME_BEAT_OPEN();
 	RenderAllWeather(gGT);
 	RenderAllConfetti(gGT);
 	if (((gGT->renderFlags & RENDER_FLAG_STARS) != 0) && (gGT->stars.numStars != 0))
@@ -648,6 +660,7 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 	{
 		DecalMP_01(gGT);
 	}
+	MAINFRAME_BEAT_CLOSE();
 	MAINFRAME_PERF_END(NATIVE_PERF_BUCKET_MAINFRAME_EFFECTS);
 
 	MAINFRAME_PERF_BEGIN(NATIVE_PERF_BUCKET_MAINFRAME_HUD);
@@ -655,6 +668,7 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 	MAINFRAME_PERF_END(NATIVE_PERF_BUCKET_MAINFRAME_HUD);
 
 	MAINFRAME_PERF_BEGIN(NATIVE_PERF_BUCKET_MAINFRAME_EFFECTS);
+	MAINFRAME_BEAT_OPEN();
 	RenderAllBeakerRain(gGT);
 
 	RenderAllBoxSceneSplitLines(gGT);
@@ -712,6 +726,7 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 #endif
 			MAINFRAME_PERF_END(NATIVE_PERF_BUCKET_MAINFRAME_LEVEL_GEOMETRY);
 		}
+		MAINFRAME_BEAT_CLOSE();
 
 		MAINFRAME_PERF_BEGIN(NATIVE_PERF_BUCKET_MAINFRAME_POST_LEVEL);
 		RenderDispEnv_World(gGT); // == RenderDispEnv_World ==

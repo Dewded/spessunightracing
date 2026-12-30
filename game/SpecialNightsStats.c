@@ -385,7 +385,11 @@ internal b32 SpecialNights_DbExec(sqlite3 *db, const char *sql, const char *what
 {
 	char *error = NULL;
 
-	if (sqlite3_exec(db, sql, NULL, NULL, &error) != SQLITE_OK)
+	// The disk can take its time. The music doesn't wait for it.
+	NativeBeat_Open();
+	const int result = sqlite3_exec(db, sql, NULL, NULL, &error);
+	NativeBeat_Close();
+	if (result != SQLITE_OK)
 	{
 		Platform_LogWarn("[Special Nights] database: %s failed: %s\n", what, (error != NULL) ? error : "?");
 		sqlite3_free(error);
@@ -435,7 +439,9 @@ internal sqlite3_stmt *SpecialNights_DbPrepare(sqlite3 *db, const char *sql)
 // Runs a prepared statement to completion and resets it for the next bind.
 internal b32 SpecialNights_DbStep(sqlite3 *db, sqlite3_stmt *stmt, const char *what)
 {
+	NativeBeat_Open();
 	b32 ok = (sqlite3_step(stmt) == SQLITE_DONE);
+	NativeBeat_Close();
 
 	if (!ok)
 	{

@@ -303,6 +303,7 @@ void Platform_Shutdown(void)
 
 	s_platformInitialized = 0;
 	NativeDraw_Shutdown();
+	NativeBeat_Shutdown();
 #if defined(CTR_INTERNAL)
 	NativeRenderer_FinishGpuMeasurements();
 	NativeHitch_Write();
@@ -557,6 +558,15 @@ void Platform_PinVRAMDisplayRect(int x, int y, int w, int h, int frameCount)
 	s_pinnedVramDisplayCustomRect = 1;
 }
 
+// Windows keeps the game in there for as long as somebody moves its window.
+internal b32 Platform_NextEvent(SDL_Event *event)
+{
+	NativeBeat_Open();
+	const b32 any = SDL_PollEvent(event);
+	NativeBeat_Close();
+	return any;
+}
+
 void Platform_PollHostEvents(void)
 {
 	SDL_Event event;
@@ -572,7 +582,7 @@ void Platform_PollHostEvents(void)
 		s_fullscreenShown = wanted;
 	}
 
-	while (SDL_PollEvent(&event))
+	while (Platform_NextEvent(&event))
 	{
 		switch (event.type)
 		{
@@ -721,13 +731,15 @@ internal void Native_AdvanceVBlankTarget(void)
 	// running remainder. freq*897619 fits u64 for any realistic QPC frequency.
 	const u64 numer = freq * NATIVE_VBLANK_GPU_CYCLES;
 
-	s_nextVBlankCounter += NativePace_Step(numer / NATIVE_GPU_CLOCK_HZ);
+	const u64 step = NativePace_Step(numer / NATIVE_GPU_CLOCK_HZ);
+	s_nextVBlankCounter += step;
 	s_vblankRemainder += numer % NATIVE_GPU_CLOCK_HZ;
 	if (s_vblankRemainder >= NATIVE_GPU_CLOCK_HZ)
 	{
 		s_nextVBlankCounter++;
 		s_vblankRemainder -= NATIVE_GPU_CLOCK_HZ;
 	}
+	NativeBeat_Next(s_nextVBlankCounter, step);
 }
 
 internal void Native_EnsureVBlankTarget(void)
@@ -826,6 +838,7 @@ internal int Native_CatchUpDueVBlanks(void)
 			{
 				s_nextVBlankCounter = now;
 				s_vblankRemainder = 0;
+				NativeBeat_Forget();
 				Native_AdvanceVBlankTarget();
 				return 0;
 			}
@@ -845,6 +858,7 @@ internal int Native_CatchUpDueVBlanks(void)
 			// due count grew past the cap while we were replaying.
 			s_nextVBlankCounter = now;
 			s_vblankRemainder = 0;
+			NativeBeat_Forget();
 			Native_AdvanceVBlankTarget();
 			break;
 		}

@@ -1,6 +1,7 @@
 #include <common.h>
 
 #include <SDL3/SDL.h>
+#include <platform/native_beat.h>
 #include <platform/native_hitch.h>
 #include <platform/native_log.h>
 #include <platform/native_pace.h>
@@ -35,6 +36,7 @@ struct NativeHitch
 	s32 late;
 	s32 slips; // pictures shown for a refresh or more too many
 	s32 inStep;
+	u32 beats; // of the music, that the game was too late for, before the race
 	s32 steps; // how often ray tracing changed its quality
 	s32 step;
 	double work;
@@ -122,6 +124,10 @@ void NativeHitch_Write(void)
 		Platform_Log("[Frames] screen %.2f Hz, in step with it for %d %% of them, %d stayed on it too long\n", (double)NativePace_ScreenHz(),
 		             (int)(h->inStep * 100 / h->counted), (int)h->slips);
 	}
+	if (NativeBeat_Saved() != h->beats)
+	{
+		Platform_Log("[Frames] music: its own clock played %u beats that the game was late with\n", NativeBeat_Saved() - h->beats);
+	}
 	if (NativeRt_IsEnabled())
 	{
 		struct NativeRtTimings t;
@@ -201,6 +207,7 @@ void NativeHitch_Frame(const struct NativePerfFrameInfo *info, const f64 *bucket
 		memset(h, 0, sizeof(*h));
 		h->level = info->levelID;
 		h->players = info->numPlyrCurrGame;
+		h->beats = NativeBeat_Saved();
 		if (!racing)
 		{
 			return;

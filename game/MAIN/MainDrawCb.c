@@ -53,11 +53,14 @@ void MainDrawCb_Vsync()
 #ifdef CTR_NATIVE
 	// NOTE(aalhendi): Retail calls HOWL unconditionally. Native skips only while
 	// channel lists are mid-edit.
+	// When the game is late, the music's own clock may have played this one already.
 	if (sdata->criticalSectionCount == 0)
-#endif
 	{
-		howl_PlayAudio_Update();
+		NativeBeat_Play(howl_PlayAudio_Update);
 	}
+#else
+	howl_PlayAudio_Update();
+#endif
 
 #ifdef CTR_NATIVE
 	// NOTE(aalhendi): Native owns host input and writes PSX-shaped pad

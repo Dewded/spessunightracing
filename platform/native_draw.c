@@ -1,6 +1,7 @@
 #include <platform/native_draw.h>
 
 #include <platform.h>
+#include <platform/native_beat.h>
 #include <platform/native_log.h>
 #include <platform/native_perf.h>
 
@@ -178,7 +179,9 @@ void NativeDraw_Wait(void)
 	if (s_nativeDraw.cardAway)
 	{
 		NativePerf_BeginScope(NATIVE_PERF_BUCKET_DRAW_WAIT);
+		NativeBeat_Open();
 		SDL_WaitSemaphore(s_nativeDraw.done);
+		NativeBeat_Close();
 		NativePerf_EndScope(NATIVE_PERF_BUCKET_DRAW_WAIT);
 		s_nativeDraw.busy = false;
 		if (s_nativeDraw.refused)
@@ -193,7 +196,9 @@ void NativeDraw_Wait(void)
 	{
 		// What the picture itself waits for is done.
 		s_nativeDraw.busy = false;
+		NativeBeat_Open();
 		s_nativeDraw.picture();
+		NativeBeat_Close();
 	}
 	s_nativeDraw.after();
 }
