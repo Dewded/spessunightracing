@@ -115,7 +115,7 @@ global_variable const struct SlopBranchPlan s_slopEggBranches[] = {
      false},
 };
 
-global_variable const struct SlopHole s_slopSoundHole = {SLOP_HOLE_NODE, 3, 0.0f, 0};
+global_variable const struct SlopHole s_slopSoundHole = {SLOP_HOLE_NODE, 3, 0.0f, 0, 0};
 
 // Three lines, and around the hole.
 internal float Slop_EggLane(const struct SlopRow *row, s32 lane)

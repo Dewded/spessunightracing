@@ -185,7 +185,7 @@ struct SlopSlice
 	struct SlopRgb belly, spine;
 };
 
-#define SLOP_SKIN_ROWS  16
+#define SLOP_SKIN_ROWS  20
 #define SLOP_SKIN_SIDES 16
 
 struct SlopSkin

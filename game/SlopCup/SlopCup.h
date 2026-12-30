@@ -428,6 +428,7 @@ struct SlopHole
 	s32 rows;   // from there to where it ends: an odd number
 	float wide; // part of the road's half width, or 0 for as wide as it is long
 	s16 kick;   // a ramp in front of it, that high
+	s16 quay;   // half the width of a straight edge at its far end, or 0
 };
 
 struct SlopSculpt;

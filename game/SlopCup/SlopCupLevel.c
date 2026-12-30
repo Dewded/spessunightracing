@@ -736,12 +736,70 @@ internal void Slop_BuildLane(s32 lane)
 	}
 	// The frame past the end is read as "the next one" now and then.
 	frame[frames] = frame[0];
-	for (s32 f = 0; f < frames; f++)
-	{
-		// Same place on the road in the lane next to it.
-		frame[f].pathChangeOpcode = (s16)((((lane + 1) % SLOP_AI_LANES) << 10) | SLOP_MIN(f, 1023));
-	}
 	s_slopLevel.nav[lane] = header;
+}
+
+// Whether the way straight from one place to the other goes over the hole in the road.
+internal b32 Slop_OverHole(struct SlopV3 from, struct SlopV3 to)
+{
+	enum
+	{
+		STEPS = 16
+	};
+	const struct SlopRibbon *r = &SlopCup_Track()->ribbon[0];
+	if (s_slopHole < 0)
+	{
+		return false;
+	}
+	const s32 first = s_slopHole - SLOP_HOLE_ROWS, last = s_slopHole + SLOP_HOLE_ROWS;
+	const float reach = r->row[last].along - r->row[first].along + Slop_Length(Slop_Sub(to, from));
+	if (Slop_Length(Slop_Sub(from, r->row[s_slopHole].center)) > reach)
+	{
+		return false;
+	}
+	for (s32 i = 0; i <= STEPS; i++)
+	{
+		const struct SlopV3 at = Slop_LerpV3(from, to, (float)i / STEPS);
+		float nearest = 1e12f, off = 0.0f, open = 0.0f;
+		for (s32 k = first - 2; k <= last + 2; k++)
+		{
+			const struct SlopRow *row = &r->row[k];
+			const struct SlopV3 away = Slop_Sub(at, row->center);
+			const float far = away.x * away.x + away.z * away.z;
+			if (far < nearest)
+			{
+				const struct SlopV3 edge = SlopCup_Track()->pos[Slop_RowVertex(r, k, SLOP_SIDE_POINTS + 6)];
+				nearest = far;
+				off = fabsf(Slop_Dot(away, row->right));
+				open = ((k > first) && (k < last)) ? (Slop_Dot(Slop_Sub(edge, row->center), row->right) + SLOP_KART_HALF_WIDTH) : 0.0f;
+			}
+		}
+		if (off < open)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+// Where a computer driver stuck behind another one may go over to the next lane.
+internal void Slop_BuildLaneChanges(void)
+{
+	for (s32 lane = 0; lane < SLOP_AI_LANES; lane++)
+	{
+		const s32 other = (lane + 1) % SLOP_AI_LANES;
+		struct NavFrame *frame = NAVHEADER_GETFRAME(s_slopLevel.nav[lane]);
+		const struct NavFrame *there = NAVHEADER_GETFRAME(s_slopLevel.nav[other]);
+		const s32 count = s_slopLevel.nav[lane]->numPoints, last = s_slopLevel.nav[other]->numPoints - 1;
+		for (s32 f = 0; f < count; f++)
+		{
+			// Same place on the road in the lane next to it.
+			const s32 to = SLOP_MIN(f, 1023);
+			const SVec3 *a = &frame[f].pos, *b = &there[SLOP_MIN(to, last)].pos;
+			const b32 over = Slop_OverHole(Slop_V3(a->x, a->y, a->z), Slop_V3(b->x, b->y, b->z));
+			frame[f].pathChangeOpcode = (s16)(((over ? SLOP_AI_LANES : other) << 10) | to); // no such lane: stay
+		}
+	}
 }
 
 // ------------------------------------------------------------------ the sky
@@ -993,6 +1051,7 @@ b32 SlopCup_BuildLevelData(void)
 	{
 		Slop_BuildLane(lane);
 	}
+	Slop_BuildLaneChanges();
 	Slop_BuildSky();
 	SlopCup_SetWeather(0.0f);
 	return true;

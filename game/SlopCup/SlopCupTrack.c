@@ -1794,7 +1794,7 @@ internal void Slop_CutHole(const struct SlopRibbon *r)
 		const s32 beyond = SLOP_MAX(abs(i - middle) - SLOP_HOLE_ROWS, 0);
 		const float off = Slop_Clamp(row->along - home->along, -radius, radius), share = 1.0f - (float)beyond / 3.0f;
 		// Never quite a point: a corner needs some room.
-		const float least = ((hole->kick > 0) && (i < middle)) ? SLOP_KICK_HALF : 70.0f;
+		const float least = ((hole->kick > 0) && (i < middle)) ? SLOP_KICK_HALF : SLOP_MAX((float)hole->quay, 70.0f);
 		const float open = SLOP_MAX(sqrtf(SLOP_MAX(radius * radius - off * off, 0.0f)) * wide, least) / row->half;
 		const float at[9] = {-1.0f, -0.5f * (1.0f + open), -open, -0.5f * open, 0.0f, 0.5f * open, open, 0.5f * (1.0f + open), 1.0f};
 		struct SlopV3 was[9];

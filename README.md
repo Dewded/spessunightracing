@@ -341,9 +341,12 @@ test: `--track "Olga's Plumbing"` or `--track olga`.
 
 - **The first jump** leads into the cavern. The road turns right and goes all the way round the belly. Straight on, between
   its legs, there is a narrow bridge with a gap: hit the pad or hop. It saves more than a second.
-- **Olga** sits behind the dome and watches whoever leads. Two of her arms come up through the pool and slam down on the
-  floor, first one, then the other. They draw back before they strike.
-- **The pool** is a real hole. Go round it, or hit the ramp in front of it on the boost pads and fly over.
+- **Olga** sits behind the dome and watches whoever leads. Five of her arms thrash about in the pool in its floor. Two of
+  them slam down across the ways round it, left and right in turn. They draw back before they strike, and close to the pool
+  there is room to slip through under them.
+- **The pool** is a real hole. Go round it on one of two narrow ways, or hit the ramp on the blue pads, fly between the
+  arms and come down on the pier at the far end. Too slow, and you land in the water.
+- **The glass tunnel** has lost a piece of its floor behind the second saw. With some speed you hardly notice.
 - **Saw blades** turn in red rings: two in the glass tunnel, five in the pipe. There is always a gap between two spokes.
 - **Blue boost pads** give blue fire. The pipe is full of them.
 - **The islands** are narrow, have no rails, and end in ramps with boost pads. Below them there is only slop.

@@ -9,9 +9,7 @@
 
 #if defined(CTR_NATIVE)
 
-#define SLOP_OLGA_FRAMES 9  // eight while she breathes, and one with her eyes shut
-#define SLOP_ARM_SWAYS   8  // upright
-#define SLOP_GRAB_FRAMES 14 // then back, over, and flat on the floor
+#define SLOP_OLGA_FRAMES 9 // eight while she breathes, and one with her eyes shut
 #define SLOP_CRAB_FRAMES 8
 
 global_variable const struct SlopRgb s_slopInk = {0.16f, 0.12f, 0.16f}, s_slopOveralls = {0.22f, 0.52f, 1.10f}, s_slopSteelTool = {0.98f, 1.06f, 1.16f},
@@ -399,62 +397,121 @@ internal void Slop_ShapeOlga(struct SlopSculpt *s, s32 frame)
 
 // ------------------------------------------------------------------ an arm of hers, by itself
 
-#define SLOP_ARM_LONG 1010.0f // from its hole to the end of the wrench, once it is down
+// As thick at the foot as a kart is long, and as long as the dome is high. All of them
+// thrash about, round and round. Two can do more: rear back, come down across the road,
+// lie there, and lift off again.
+#define SLOP_ARM_FLAILS    36
+#define SLOP_ARM_REARS     7
+#define SLOP_ARM_FALLS     5
+#define SLOP_ARM_LIES      6
+#define SLOP_ARM_RISES     6
+#define SLOP_THRASH_FRAMES (SLOP_ARM_FLAILS + SLOP_ARM_REARS + SLOP_ARM_FALLS + SLOP_ARM_LIES + SLOP_ARM_RISES)
+#define SLOP_ARM_ROWS      18
+#define SLOP_ARM_FAT       212.0f
 
-internal struct SlopV3 Slop_ArmPoint(s32 frame, float t)
+// How far a part of it is from pointing straight up: forward, and to the side.
+struct SlopBow
 {
-	const float a = (float)frame / (float)SLOP_ARM_SWAYS * 6.2831853f;
-	const struct SlopV3 up = {46.0f * sinf(a + t * 3.2f) * t, 640.0f * t, 130.0f * sinf(t * 2.6f + 0.35f * sinf(a)) * t + 30.0f * cosf(a) * t},
-	                    back = {0.0f, 640.0f * sinf(t * 1.75f) / sinf(1.75f) * 0.86f, -230.0f * t * t}, over = {0.0f, 560.0f * sinf(t * 2.2f), 620.0f * t * t},
-	                    flat = {0.0f, Slop_Lerp(170.0f * sinf(SLOP_MIN(t * 5.0f, 3.1415927f)), 0.0f, Slop_Step(0.45f, 0.65f, t)) + 46.0f - 26.0f * t,
-	                            830.0f * t};
-	switch (frame)
+	float over, aside;
+};
+
+internal struct SlopBow Slop_MixBow(struct SlopBow a, struct SlopBow b, float part)
+{
+	const struct SlopBow r = {Slop_Lerp(a.over, b.over, part), Slop_Lerp(a.aside, b.aside, part)};
+	return r;
+}
+
+internal struct SlopBow Slop_ArmFlails(float s, float turn)
+{
+	const struct SlopBow r = {0.16f * sinf(turn) + 1.15f * s * sinf(turn - 2.4f * s) + s * s * (1.5f + 0.9f * sinf(turn + 0.9f)),
+	                          0.95f * s * sinf(turn - 2.0f * s + 1.7f) + 0.55f * s * s * sinf(2.0f * turn - 5.0f * s)};
+	return r;
+}
+
+// s is 0 at the foot and 1 at the tip, which follows a little later.
+internal struct SlopBow Slop_ArmBow(s32 frame, float s)
+{
+	// Over the edge of the pool and flat on the floor beside it, with the end curled up along the wall.
+	local_persist const float over[9][2] = {{0.0f, 3.0f},    {0.12f, 6.0f},   {0.24f, 30.0f}, {0.34f, 72.0f}, {0.44f, 116.0f},
+	                                        {0.54f, 150.0f}, {0.64f, 104.0f}, {0.74f, 96.0f}, {1.0f, 93.0f}};
+	const struct SlopBow up = Slop_ArmFlails(s, 0.0f), back = {-0.42f * Slop_Step(0.0f, 0.35f, s) - 0.5f * s + 2.9f * s * s * s, 0.25f * s};
+	struct SlopBow down = {0.0f, 1.45f * Slop_Step(0.62f, 0.95f, s)};
+	s32 k = 0;
+	while ((k < 7) && (s > over[k + 1][0]))
 	{
-	case 8:
-		return Slop_LerpV3(Slop_V3(0.0f, up.y, 120.0f * sinf(t * 2.6f) * t), back, 0.5f);
-	case 9:
-		return back;
-	case 10:
-		return Slop_LerpV3(back, over, 0.45f);
-	case 11:
-		return over;
-	case 12:
-		return flat;
-	case 13:
-		return Slop_LerpV3(flat, Slop_V3(0.0f, 600.0f * t, 300.0f * t), 0.55f);
-	default:
-		return up;
+		k++;
+	}
+	down.over = Slop_Lerp(over[k][1], over[k + 1][1], (s - over[k][0]) / (over[k + 1][0] - over[k][0])) * 0.0174533f;
+	if (frame < SLOP_ARM_FLAILS)
+	{
+		return Slop_ArmFlails(s, (float)frame / (float)SLOP_ARM_FLAILS * 6.2831853f);
+	}
+	frame -= SLOP_ARM_FLAILS;
+	if (frame < SLOP_ARM_REARS)
+	{
+		return Slop_MixBow(up, back, Slop_Step(0.0f, 1.0f, (float)(frame + 1) / (float)SLOP_ARM_REARS * 1.35f - 0.35f * s));
+	}
+	frame -= SLOP_ARM_REARS;
+	if (frame < SLOP_ARM_FALLS)
+	{
+		return Slop_MixBow(back, down, Slop_Step(0.0f, 1.0f, (float)(frame + 1) / (float)SLOP_ARM_FALLS * 1.6f - 0.6f * s));
+	}
+	frame -= SLOP_ARM_FALLS;
+	if (frame < SLOP_ARM_LIES)
+	{
+		const float turn = (float)frame / (float)SLOP_ARM_LIES * 6.2831853f, end = Slop_Step(0.62f, 0.85f, s);
+		down.over -= 0.07f * end * (1.0f + sinf(turn - 6.0f * s));
+		down.aside += 0.22f * end * sinf(turn - 5.0f * s);
+		return down;
+	}
+	frame -= SLOP_ARM_LIES;
+	return Slop_MixBow(down, up, Slop_Step(0.0f, 1.0f, (float)(frame + 1) / (float)(SLOP_ARM_RISES + 1) * 1.4f - 0.4f * s));
+}
+
+// Its middle line, from the water up, and how thick it is there. What is drawn and what
+// karts run into are both made from this.
+internal void Slop_ArmLine(s32 frame, struct SlopV3 *line, float *fat)
+{
+	float at[SLOP_ARM_ROWS];
+	at[0] = 0.0f;
+	for (s32 i = 0; i < SLOP_ARM_ROWS; i++)
+	{
+		fat[i] = (i == 0) ? SLOP_ARM_FAT : (fat[i - 1] * 0.892f);
+		at[i] = (i == 0) ? 0.0f : (at[i - 1] + 0.25f * SLOP_SUCKERS_APART * (fat[i - 1] + fat[i]));
+	}
+	line[0] = Slop_V3(0.0f, -20.0f, 0.0f);
+	for (s32 i = 1; i < SLOP_ARM_ROWS; i++)
+	{
+		const struct SlopBow bow = Slop_ArmBow(frame, 0.5f * (at[i - 1] + at[i]) / at[SLOP_ARM_ROWS - 1]);
+		const struct SlopV3 way = {sinf(bow.aside), cosf(bow.over) * cosf(bow.aside), sinf(bow.over) * cosf(bow.aside)};
+		line[i] = Slop_Add(line[i - 1], Slop_Mul(way, at[i] - at[i - 1]));
 	}
 }
 
 internal void Slop_ShapeArm(struct SlopSculpt *s, s32 frame)
 {
-	enum
+	struct SlopV3 line[SLOP_ARM_ROWS];
+	float fat[SLOP_ARM_ROWS];
+	Slop_ArmLine(frame, line, fat);
+	Slop_OlgaArm(s, line, fat, SLOP_ARM_ROWS, 10, Slop_V3(0.0f, 0.0f, 1.0f), 0.0f, NULL);
+	// Hooks, between the two rows of suckers.
+	const struct SlopRgb root = {0.86f, 0.62f, 0.44f}, bone = {1.60f, 1.52f, 1.30f};
+	struct SlopV3 under = {0.0f, 0.0f, 1.0f};
+	for (s32 r = 0; r + 2 < SLOP_ARM_ROWS; r++)
 	{
-		ROWS = 16,
-		HOLDS = 11
-	};
-	struct SlopV3 line[ROWS];
-	float fat[ROWS], sum = 0.0f, whole = 0.0f;
-	for (s32 i = 0; i < ROWS; i++)
-	{
-		fat[i] = 78.0f * powf(0.888f, (float)i);
-		whole += (i < HOLDS - 1) ? fat[i] : 0.0f;
+		const struct SlopV3 along = Slop_Unit(Slop_Sub(line[r + 1], line[SLOP_MAX(r - 1, 0)]));
+		under = Slop_Unit(Slop_Sub(under, Slop_Mul(along, Slop_Dot(under, along))));
+		if (r < 2)
+		{
+			continue;
+		}
+		const struct SlopV3 from = Slop_Add(line[r], Slop_Mul(under, fat[r] * 0.60f)), bend = Slop_Add(from, Slop_Mul(under, fat[r] * 0.62f)),
+		                    to = Slop_Add(bend, Slop_Add(Slop_Mul(under, fat[r] * 0.22f), Slop_Mul(along, fat[r] * -0.34f)));
+		const float w = fat[r] * 0.24f;
+		const struct SlopRib hook[3] = {{from.x, from.y, from.z, w, w}, {bend.x, bend.y, bend.z, w * 0.66f, w * 0.66f}, {to.x, to.y, to.z, 1.0f, 1.0f}};
+		Slop_Brush(s, SLOP_FLAT, 0.6f);
+		Slop_Limb(s, hook, 3, 4, along, root, bone, false, false);
 	}
-	for (s32 i = 0; i < HOLDS; i++)
-	{
-		line[i] = Slop_ArmPoint(frame, sum / whole);
-		line[i].y -= (i == 0) ? 30.0f : 0.0f;
-		sum += fat[i];
-	}
-	// The end of it is round the shaft.
-	const struct SlopV3 tip = line[HOLDS - 1], way = Slop_Unit(Slop_Sub(tip, line[HOLDS - 3])), sunk = {tip.x, tip.y - 8.0f, tip.z};
-	Slop_Wind(line, fat, HOLDS, ROWS, Slop_Add(sunk, Slop_Mul(way, 26.0f)), way, 12.0f, 1.30f);
-	Slop_OlgaArm(s, line, fat, ROWS, 8, Slop_V3(0.0f, 0.0f, 1.0f), 0.0f, NULL);
-	Slop_Wrench(
-	    s,
-	    Slop_Joint(s->pose, tip.x + way.x * 74.0f, tip.y + way.y * 74.0f + 6.0f, tip.z + way.z * 74.0f, 0.0f, atan2f(way.y, way.z) * 57.29578f - 90.0f, 0.0f),
-	    1.25f);
 }
 
 // ------------------------------------------------------------------ the saws in the pipes
