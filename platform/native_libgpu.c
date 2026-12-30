@@ -8,6 +8,7 @@
 #include <psx/libetc.h>
 #include <psx/libgpu.h>
 
+#include <platform/native_draw.h>
 #include <platform/native_renderer.h>
 #include <platform/native_gpu.h>
 #include <platform/native_perf.h>
@@ -35,13 +36,28 @@ int ClearImage2(RECT16 *rect, uint8_t r, uint8_t g, uint8_t b)
 	return ClearImage(rect, r, g, b);
 }
 
+internal void DrawSync_Nothing(void)
+{
+}
+
 int DrawSync(int mode)
 {
 	(void)mode;
 
-	NativeRenderer_UpdateVRAM();
+	NativeDraw_Wait();
+	if (NativeDraw_HaveCard())
+	{
+		NativeRenderer_UpdateVRAM();
+	}
+	else if (NativeRenderer_IsVRAMChanged())
+	{
+		// The game is about to wait for the screen: time to have the next picture's textures
+		// on the card before it is there itself.
+		NativeDraw_Run(NativeRenderer_UpdateVRAM, DrawSync_Nothing);
+	}
 	if (NativeGpu_HasPendingSplits())
 	{
+		NativeDraw_TakeCard();
 		DrawAllSplits();
 	}
 	// NOTE(penta3): Real PS1 DrawSync only waits for the GPU; it never copies the
@@ -89,6 +105,10 @@ int StoreImage2(RECT16 *rect, uint32_t *p)
 
 int ResetGraph(int mode)
 {
+	if ((mode == 0) || (mode == 1))
+	{
+		NativeDraw_TakeCard();
+	}
 	if (mode == 0)
 	{
 		g_GPUDisabledState = 0;
@@ -159,17 +179,20 @@ uint32_t *ClearOTagR(uint32_t *ot, int n)
 
 void SetDispMask(int mask)
 {
+	NativeDraw_Wait();
 	g_GPUDisabledState = (mask == 0);
 }
 
 DISPENV *GetDispEnv(DISPENV *env)
 {
+	NativeDraw_Wait();
 	memcpy(env, &activeDispEnv, sizeof(DISPENV));
 	return env;
 }
 
 DISPENV *PutDispEnv(DISPENV *env)
 {
+	NativeDraw_Wait();
 	memcpy(&activeDispEnv, env, sizeof(DISPENV));
 	return 0;
 }
@@ -196,6 +219,7 @@ DISPENV *SetDefDispEnv(DISPENV *env, int x, int y, int w, int h)
 
 DRAWENV *PutDrawEnv(DRAWENV *env)
 {
+	NativeDraw_Wait();
 	memcpy(&activeDrawEnv, env, sizeof(DRAWENV));
 	return 0;
 }
@@ -295,6 +319,7 @@ uint32_t DrawSyncCallback(void (*func)(void))
 
 void DrawOTag(void *p)
 {
+	NativeDraw_TakeCard();
 	NativePerf_BeginScope(NATIVE_PERF_BUCKET_DRAW_OTAG);
 	do
 	{
@@ -305,11 +330,13 @@ void DrawOTag(void *p)
 			return;
 		}
 
+		Platform_HandOver();
 		if (Platform_BeginScene())
 		{
 			ClearSplits();
 		}
 
+		NativeRt_BeginPicture();
 		ParsePrimitivesLinkedList((uint32_t *)p, 0);
 		DrawAllSplits();
 	} while (g_dbg_emulatorPaused);
@@ -318,12 +345,14 @@ void DrawOTag(void *p)
 
 void DrawPrim(void *p)
 {
+	NativeDraw_TakeCard();
 	if (g_GPUDisabledState)
 	{
 		ClearSplits();
 		return;
 	}
 
+	Platform_HandOver();
 	if (Platform_BeginScene())
 	{
 		ClearSplits();

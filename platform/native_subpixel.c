@@ -1,5 +1,6 @@
 #include "platform/native_subpixel.h"
 
+#include <platform/native_draw.h>
 #include <platform/native_prefetch.h>
 
 #define NATIVE_SUBPIXEL_BITS   15 // of a note's place among a view's notes
@@ -52,6 +53,7 @@ int g_nativeSubpixelActive;
 global_variable struct
 {
 	struct NativeSubpixelFrame frames[2];
+	struct NativeSubpixelFrame *drawn; // what the drawing looks in
 	s32 building;
 	u8 stamp;
 	enum NativeSubpixelMode mode;
@@ -73,6 +75,10 @@ void NativeSubpixel_NewFrame(const void *primStart, const void *primEnd, enum Na
 		s_subpixel.building = 1 - s_subpixel.building;
 	}
 	frame = &s_subpixel.frames[s_subpixel.building];
+	if (frame == s_subpixel.drawn)
+	{
+		NativeDraw_Wait();
+	}
 	if ((frame->views == NULL) && (mode != NATIVE_SUBPIXEL_WHOLE))
 	{
 		frame->views = (struct NativeSubpixelView *)calloc(NATIVE_SUBPIXEL_VIEWS, sizeof(*frame->views));
@@ -210,46 +216,48 @@ void NativeSubpixel_NoteExact(f32 x, f32 y)
 	note->part = (s8)(NativeSubpixel_Eighths(x - (f32)note->x, -8) + NativeSubpixel_Eighths(y - (f32)note->y, -7) * 16);
 }
 
+void NativeSubpixel_HandOver(void)
+{
+	s_subpixel.drawn = &s_subpixel.frames[s_subpixel.building];
+}
+
 const struct NativeSubpixelView *NativeSubpixel_FindView(const void *polygon)
 {
 	const u32 at = (u32)polygon;
+	struct NativeSubpixelFrame *frame = s_subpixel.drawn;
 
-	for (s32 i = 0; i < 2; i++)
+	if ((frame == NULL) || (at < frame->primStart) || (at >= frame->primEnd))
 	{
-		struct NativeSubpixelFrame *frame = &s_subpixel.frames[i];
-		s32 low = 0;
-		s32 high = frame->spanCount - 1;
+		return NULL;
+	}
 
-		if ((at < frame->primStart) || (at >= frame->primEnd))
+	s32 low = 0;
+	s32 high = frame->spanCount - 1;
+	if (frame->found <= high)
+	{
+		const struct NativeSubpixelSpan *span = &frame->spans[frame->found];
+		if ((at >= span->start) && (at < span->end))
 		{
-			continue;
+			return &frame->views[span->view];
 		}
-		if (frame->found <= high)
-		{
-			const struct NativeSubpixelSpan *span = &frame->spans[frame->found];
-			if ((at >= span->start) && (at < span->end))
-			{
-				return &frame->views[span->view];
-			}
-		}
-		while (low <= high)
-		{
-			const s32 middle = (low + high) / 2;
-			const struct NativeSubpixelSpan *span = &frame->spans[middle];
+	}
+	while (low <= high)
+	{
+		const s32 middle = (low + high) / 2;
+		const struct NativeSubpixelSpan *span = &frame->spans[middle];
 
-			if (at < span->start)
-			{
-				high = middle - 1;
-			}
-			else if (at >= span->end)
-			{
-				low = middle + 1;
-			}
-			else
-			{
-				frame->found = middle;
-				return &frame->views[span->view];
-			}
+		if (at < span->start)
+		{
+			high = middle - 1;
+		}
+		else if (at >= span->end)
+		{
+			low = middle + 1;
+		}
+		else
+		{
+			frame->found = middle;
+			return &frame->views[span->view];
 		}
 	}
 	return NULL;

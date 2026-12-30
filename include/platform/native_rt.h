@@ -155,7 +155,6 @@ struct NativeRtQualityStep
 	s32 maxBounces;
 	float cost; // relative
 };
-const struct NativeRtQualityStep *NativeRt_QualityStep(void);
 
 // Where the time goes, averaged over the last half second or so. Milliseconds.
 struct NativeRtTimings
@@ -193,7 +192,7 @@ void NativeRt_EndNightTint(const void *primCursor);
 // whether the primitive adds light.
 int NativeRt_NightTint(const void *prim, int additive, float *outScale);
 // The night sky colour scale (for the frame's background clear too).
-void NativeRt_NightSkyScale(float *outScale);
+int NativeRt_DrawnNight(float *outScale);
 
 // Game side. Capture brackets the track and instance draws of every player.
 // Each frame, before capturing: every player's camera. cameraMatrix is the
@@ -374,6 +373,8 @@ struct NativeRtScene
 	s32 bounceCount;      // surfaces per ray
 	float bounceStrength; // 1 = default
 	float night;
+	const struct NativeRtQualityStep *quality;
+	s32 view;
 
 	// Lights: (pos, radius), (colour, owner tag), (spot direction, cos), 12 floats each.
 	s32 lightCount;
@@ -402,7 +403,18 @@ struct NativeRtScene
 // The renderer reports whether it can run the ray tracer (GL 3.1+, float
 // render targets, buffer textures). Without it RT stays off.
 void NativeRt_SetRendererReady(int ready);
+void NativeRt_RendererFailed(void); // the same, while drawing
+int NativeRt_DrawsLit(void);
 int NativeRt_BuildScene(struct NativeRtScene *scene);
+
+// The game goes on while a frame is drawn (platform/native_draw.h), so the lighting has a
+// side for each. The game hands its frame over, as often as it likes; the drawing works
+// between BeginPicture (after each time) and EndPicture; then the game takes in what the
+// drawing has to say with PictureDrawn, and ends its frame.
+void NativeRt_HandOver(void);
+void NativeRt_BeginPicture(void);
+void NativeRt_EndPicture(void);
+void NativeRt_PictureDrawn(void);
 void NativeRt_EndFrame(void);
 void NativeRt_ReportStats(int pixelsLit);
 

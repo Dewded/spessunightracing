@@ -90,6 +90,8 @@ internal const char *NativeHitch_Name(s32 bucket)
 		return "ray tracing";
 	case NATIVE_PERF_BUCKET_LIGHTING_SIZE:
 		return "changing the ray tracing's quality";
+	case NATIVE_PERF_BUCKET_DRAW_WAIT:
+		return "waiting for the picture before";
 	default:
 		return NULL;
 	}
@@ -158,6 +160,9 @@ void NativeHitch_Write(void)
 internal void NativeHitch_Blame(struct NativeHitchLine *l, const f64 *bucketMs)
 {
 	const struct NativeHitch *h = &s_nativeHitch;
+	const f64 *beside = NativePerf_BesideMs();
+	// What is drawn beside the game holds it up only when the game has to wait for it.
+	const b32 waited = bucketMs[NATIVE_PERF_BUCKET_DRAW_WAIT] - (double)h->usual[NATIVE_PERF_BUCKET_DRAW_WAIT] > NATIVE_HITCH_MORE_MS;
 	b32 used[NATIVE_PERF_BUCKET_COUNT] = {0};
 	for (s32 k = 0; k < NATIVE_HITCH_PARTS; k++)
 	{
@@ -165,7 +170,7 @@ internal void NativeHitch_Blame(struct NativeHitchLine *l, const f64 *bucketMs)
 		double most = NATIVE_HITCH_MORE_MS;
 		for (s32 i = 0; i < NATIVE_PERF_BUCKET_COUNT; i++)
 		{
-			const double more = bucketMs[i] - (double)h->usual[i];
+			const double more = bucketMs[i] - (waited ? 0.0 : beside[i]) - (double)h->usual[i];
 			if (!used[i] && (more > most) && (NativeHitch_Name(i) != NULL))
 			{
 				best = i;

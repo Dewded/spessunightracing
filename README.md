@@ -181,6 +181,7 @@ saved settings, for that start only.
 |---|---|
 | `--fullscreen`, `--windowed` | Start in fullscreen or in a window (`F11` or `Alt+Enter` toggles at any time) |
 | `--4x3` | Original 4:3 picture |
+| `--no-draw-thread` | The game draws each picture itself before it goes on, instead of a second processor core drawing it meanwhile. Same pictures, only slower: for comparing, or if a graphics driver has trouble |
 | `--scale N` | Render at N× PS1 resolution (`1`–`8`); `0` (default) picks the smallest scale that fills the window height |
 | `--retail-karts` | Retail's per-player-count kart models in 2P-4P instead of high detail for all |
 | `--retail-tracks` | Retail's reduced multiplayer track versions in 2P-4P instead of the 1P track |

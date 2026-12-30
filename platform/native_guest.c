@@ -2,6 +2,8 @@
 #include <platform/native_guest.h>
 #include <platform/native_renderer.h>
 
+#include <string.h>
+
 // The game draws into two buffers in turn, each with polygons of its own.
 #define NATIVE_GUEST_FRAMES 2
 
@@ -14,6 +16,7 @@ struct NativeGuestRange
 global_variable struct
 {
 	struct NativeGuestRange range[NATIVE_GUEST_FRAMES];
+	struct NativeGuestRange drawn[NATIVE_GUEST_FRAMES]; // the same, for the drawing
 	u32 open;
 } s_guest;
 
@@ -58,12 +61,17 @@ void NativeGuest_EndDrawing(const void *primCursor)
 	range->end = (u32)primCursor;
 }
 
+void NativeGuest_HandOver(void)
+{
+	memcpy(s_guest.drawn, s_guest.range, sizeof(s_guest.drawn));
+}
+
 b32 NativeGuest_Drew(const void *prim)
 {
 	for (s32 i = 0; i < NATIVE_GUEST_FRAMES; i++)
 	{
 		// Nothing lies below 0.
-		if (((u32)prim < s_guest.range[i].end) && ((u32)prim >= s_guest.range[i].start))
+		if (((u32)prim < s_guest.drawn[i].end) && ((u32)prim >= s_guest.drawn[i].start))
 		{
 			return true;
 		}

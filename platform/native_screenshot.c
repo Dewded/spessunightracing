@@ -1,6 +1,7 @@
 #include <common.h>
 
 #include <SDL3/SDL.h>
+#include <platform/native_draw.h>
 #include <platform/native_folder.h>
 #include <platform/native_screenshot.h>
 
@@ -25,6 +26,11 @@ global_variable struct NativeScreenshot s_nativeScreenshot;
 void NativeScreenshot_Request(void)
 {
 	s_nativeScreenshot.wanted = true;
+}
+
+b32 NativeScreenshot_Wanted(void)
+{
+	return s_nativeScreenshot.wanted;
 }
 
 b32 NativeScreenshot_JustTaken(void)
@@ -89,7 +95,9 @@ void NativeScreenshot_BeforeSwap(int x, int y, int w, int h)
 	SDL_Surface *picture;
 	u8 *pixels;
 
-	if (!s_nativeScreenshot.wanted)
+	// Beside the game nobody knows what is in the picture any more. The game draws the next
+	// one itself.
+	if (NativeDraw_OnThread() || !s_nativeScreenshot.wanted)
 	{
 		return;
 	}

@@ -2052,6 +2052,17 @@ void RenderFMV()
 }
 #endif
 
+#if defined(CTR_NATIVE)
+// Whether the game may go on while its picture is drawn, as on the PS1. Only while people
+// drive: menus, loading and cutscenes have other business with the graphics card, and
+// nothing to gain.
+b32 MainFrame_DrawsBeside(const struct GameTracker *gGT)
+{
+	const u32 other = LOADING | MAIN_MENU | GAME_CUTSCENE | ADVENTURE_ARENA | PAUSE_ALL;
+	return (sdata->mainGameState == 3) && (sdata->Loading.stage == LOAD_IDLE) && (gGT->level1 != NULL) && ((gGT->gameMode1 & other) == 0);
+}
+#endif
+
 void RenderSubmit(struct GameTracker *gGT)
 {
 	// 1 VSYNC = 60fps
@@ -2098,7 +2109,16 @@ void RenderSubmit(struct GameTracker *gGT)
 
 	void *ot = &gGT->pushBuffer[0].ptrOT[0x3ff];
 
-	DrawOTag(ot);
+#if defined(CTR_NATIVE)
+	if (MainFrame_DrawsBeside(gGT))
+	{
+		Platform_SubmitPicture(ot);
+	}
+	else
+#endif
+	{
+		DrawOTag(ot);
+	}
 
 	gGT->frameTimer_notPaused = gGT->frameTimer_VsyncCallback;
 

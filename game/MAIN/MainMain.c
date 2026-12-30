@@ -89,6 +89,14 @@ u32 main(void)
 		}
 #endif
 
+#if defined(CTR_NATIVE)
+		if (!MainFrame_DrawsBeside(gGT))
+		{
+			// What comes now may tidy away what the last picture is made of.
+			NativeDraw_Wait();
+		}
+#endif
+
 		LOAD_NextQueuedFile();
 		CDSYS_XAPauseAtEnd();
 

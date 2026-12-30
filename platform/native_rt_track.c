@@ -116,7 +116,7 @@ internal float NativeRt_Ramp(float from, float to, float x)
 // How far a ray gets, at most reach.
 internal float NativeRt_LevelRay(const float *from, const float *dir, float reach)
 {
-	const struct NativeRtStatic *st = &s_nativeRt.levelMesh;
+	const struct NativeRtStatic *st = &s_nativeRtDraw.levelMesh;
 	s32 stack[64];
 	s32 depth = 0;
 	float inv[3];
@@ -187,7 +187,7 @@ float NativeRt_SkyOpen(const float *pos)
 	const float far = 1.0e5f;
 	float open = 0.0f;
 	float all = 0.0f;
-	if (!s_nativeRt.enabled || !s_nativeRt.levelMesh.loaded)
+	if (!s_nativeRt.enabled || !s_nativeRtDraw.levelMesh.loaded)
 	{
 		return -1.0f;
 	}
@@ -196,7 +196,7 @@ float NativeRt_SkyOpen(const float *pos)
 	{
 		const float tilt = (i == 0) ? 0.0f : ((i < 7) ? 0.5236f : 0.9599f);
 		const float turn = (float)i * (6.2831853f / 6.0f) + ((i < 7) ? 0.0f : 0.5236f);
-		const float dir[3] = {sinf(tilt) * cosf(turn), s_nativeRt.upSign * cosf(tilt), sinf(tilt) * sinf(turn)};
+		const float dir[3] = {sinf(tilt) * cosf(turn), s_nativeRt.next.upSign * cosf(tilt), sinf(tilt) * sinf(turn)};
 		const float weight = cosf(tilt);
 		open += (NativeRt_LevelRay(pos, dir, far) >= far) ? weight : 0.0f;
 		all += weight;
@@ -298,7 +298,7 @@ internal void NativeRt_IndexGlow(void)
 
 internal b32 NativeRt_LampIsOn(const struct NativeRtLamp *lamp)
 {
-	return lamp->score > 1.0f - s_nativeRt.lampFinder;
+	return lamp->score > 1.0f - s_nativeRtDraw.now.lampFinder;
 }
 
 internal b32 NativeRt_GlowContains(const struct NativeRtGlowFace *glow, const float *p)
@@ -381,7 +381,7 @@ internal const struct NativeRtGlowFace *NativeRt_FindGlow(const struct NativeRtT
 
 internal struct NativeRtPadLight *NativeRt_GlowPad(const struct NativeRtGlowFace *glow)
 {
-	return ((glow != NULL) && (glow->kind == NATIVE_RT_GLOW_PAD)) ? &s_nativeRt.padLights[glow->source] : NULL;
+	return ((glow != NULL) && (glow->kind == NATIVE_RT_GLOW_PAD)) ? &s_nativeRtDraw.padLights[glow->source] : NULL;
 }
 
 //--------------------------------------------------------------------------------------------
@@ -493,7 +493,7 @@ internal void NativeRt_StudyFaces(struct NativeRtFaceGrid *grid, struct NativeRt
 		}
 		if (face->ground)
 		{
-			up += (info->normal[1] * s_nativeRt.upSign > 0.0f) ? 1 : -1;
+			up += (info->normal[1] * s_nativeRt.next.upSign > 0.0f) ? 1 : -1;
 		}
 	}
 
@@ -564,9 +564,9 @@ internal b32 NativeRt_FaceOnPad(const struct NativeRtFace *face, const struct Na
 
 internal s32 NativeRt_PadLightOf(const struct NativeRtPad *pad)
 {
-	for (s32 l = 0; l < s_nativeRt.padLightCount; l++)
+	for (s32 l = 0; l < s_nativeRtDraw.padLightCount; l++)
 	{
-		const struct NativeRtPadLight *light = &s_nativeRt.padLights[l];
+		const struct NativeRtPadLight *light = &s_nativeRtDraw.padLights[l];
 		b32 inside = true;
 		for (int i = 0; i < 3; i++)
 		{
@@ -593,9 +593,9 @@ internal void NativeRt_FindPadFaces(struct NativeRtFaceGrid *grid, struct Native
 	}
 	memset(onPad, 0xff, sizeof(s32) * (size_t)grid->count);
 	b32 hasPicture[NATIVE_RT_PAD_LIGHTS] = {0};
-	for (s32 i = 0; i < s_nativeRt.padCount; i++)
+	for (s32 i = 0; i < s_nativeRtDraw.padCount; i++)
 	{
-		const struct NativeRtPad *pad = &s_nativeRt.pads[i];
+		const struct NativeRtPad *pad = &s_nativeRtDraw.pads[i];
 		const s32 light = NativeRt_PadLightOf(pad);
 		float middle[3];
 		for (int k = 0; k < 3; k++)
@@ -679,12 +679,12 @@ internal void NativeRt_FindPadFaces(struct NativeRtFaceGrid *grid, struct Native
 			NativeRt_BoundsGrow(bmin[light], bmax[light], grid->faces[f].pos[k], grid->faces[f].pos[k]);
 		}
 	}
-	for (s32 l = 0; l < s_nativeRt.padLightCount; l++)
+	for (s32 l = 0; l < s_nativeRtDraw.padLightCount; l++)
 	{
 		if (bmin[l][0] <= bmax[l][0])
 		{
-			memcpy(s_nativeRt.padLights[l].bmin, bmin[l], sizeof(bmin[l]));
-			memcpy(s_nativeRt.padLights[l].bmax, bmax[l], sizeof(bmax[l]));
+			memcpy(s_nativeRtDraw.padLights[l].bmin, bmin[l], sizeof(bmin[l]));
+			memcpy(s_nativeRtDraw.padLights[l].bmax, bmax[l], sizeof(bmax[l]));
 		}
 	}
 	free(onPad);
@@ -840,7 +840,7 @@ internal void NativeRt_FindLampFaces(struct NativeRtFaceGrid *grid, struct Nativ
 		const float k = 1.0f / (float)picture->judged;
 		const float all = NativeRt_LampScore(picture->bright * k, picture->contrast * k);
 		const float rare = 1.0f - NativeRt_Ramp((float)usual, (float)usual * 4.0f, (float)picture->count);
-		const float floor = (info->normal[1] * s_nativeRt.upSign > 0.8f) ? 0.6f : 1.0f;
+		const float floor = (info->normal[1] * s_nativeRt.next.upSign > 0.8f) ? 0.6f : 1.0f;
 		info->score = rare * floor * (0.5f * all + 0.5f * NativeRt_LampScore(info->bright, info->contrast));
 	}
 
@@ -1014,6 +1014,7 @@ internal void NativeRt_FindPools(struct NativeRtFaceGrid *grid)
 
 void NativeRt_SetFaces(const struct NativeRtFace *faces, s32 count)
 {
+	NativeDraw_Wait();
 	struct NativeRtTrack *track = &s_nativeRtTrack;
 	const u64 start = SDL_GetPerformanceCounter();
 	track->glowCount = 0;
@@ -1085,7 +1086,7 @@ internal void NativeRt_PlaceLamps(void)
 				{
 					from[i] = lamp->center[i] + d[i] * ((lamp->bmax[i] - lamp->bmin[i]) * 0.5f + 1.0f);
 				}
-				const float room = NativeRt_LevelRay(from, d, 1000.0f) * ((d[1] * s_nativeRt.upSign < -0.5f) ? 2.0f : 1.0f);
+				const float room = NativeRt_LevelRay(from, d, 1000.0f) * ((d[1] * s_nativeRt.next.upSign < -0.5f) ? 2.0f : 1.0f);
 				if (room > most)
 				{
 					most = room;
@@ -1119,7 +1120,7 @@ internal void NativeRt_PlaceLamps(void)
 // lower qualities, which only shadow the strongest lights, and take up room.
 internal void NativeRt_LookFromLamp(struct NativeRtLamp *lamp)
 {
-	if (!s_nativeRt.levelMesh.loaded || (s_nativeRt.triCount == 0))
+	if (!s_nativeRtDraw.levelMesh.loaded || (s_nativeRtDraw.triCount == 0))
 	{
 		lamp->seen = 1.0f;
 		return;
@@ -1129,7 +1130,7 @@ internal void NativeRt_LookFromLamp(struct NativeRtLamp *lamp)
 	{
 		// Many of the picks lie out of reach; those cost next to nothing.
 		s_nativeRtTrack.random = s_nativeRtTrack.random * 1664525u + 1013904223u;
-		const struct NativeRtTri *tri = &s_nativeRt.tris[(s_nativeRtTrack.random >> 8) % (u32)s_nativeRt.triCount];
+		const struct NativeRtTri *tri = &s_nativeRtDraw.tris[(s_nativeRtTrack.random >> 8) % (u32)s_nativeRtDraw.triCount];
 		const float d[3] = {tri->centroid[0] - lamp->pos[0], tri->centroid[1] - lamp->pos[1], tri->centroid[2] - lamp->pos[2]};
 		const float distance = sqrtf(NativeRt_Dot3(d, d));
 		if (((tri->flags & NATIVE_RT_TRI_LEVEL) == 0) || (distance > lamp->radius) || (distance < 1.0f) || (NativeRt_Dot3(d, tri->n) > 0.0f))
@@ -1153,12 +1154,12 @@ internal void NativeRt_LookFromLamp(struct NativeRtLamp *lamp)
 // LAMP FINDER.
 internal void NativeRt_UpdateLevelGlow(void)
 {
-	struct NativeRtStatic *st = &s_nativeRt.levelMesh;
-	if (!st->loaded || (s_nativeRtTrack.finder == s_nativeRt.lampFinder))
+	struct NativeRtStatic *st = &s_nativeRtDraw.levelMesh;
+	if (!st->loaded || (s_nativeRtTrack.finder == s_nativeRtDraw.now.lampFinder))
 	{
 		return;
 	}
-	s_nativeRtTrack.finder = s_nativeRt.lampFinder;
+	s_nativeRtTrack.finder = s_nativeRtDraw.now.lampFinder;
 	b32 changed = false;
 	for (s32 i = 0; i < st->triCount; i++)
 	{
@@ -1186,19 +1187,19 @@ internal void NativeRt_AddLamps(void)
 	{
 		struct NativeRtLamp *lamp = &track->lamps[l];
 		float best = 1e30f;
-		if (!NativeRt_LampIsOn(lamp) || (s_nativeRt.lampStrength <= 0.0f))
+		if (!NativeRt_LampIsOn(lamp) || (s_nativeRtDraw.now.lampStrength <= 0.0f))
 		{
 			lamp->seen = 0.0f;
 			continue;
 		}
 		for (int v = 0; v < NATIVE_RT_MAX_VIEWPORTS; v++)
 		{
-			if (NativeRt_ViewportValid(v))
+			if (NativeRt_DrawsView(v))
 			{
-				best = SDL_min(best, NativeRt_Distance(lamp->pos, s_nativeRt.viewports[v].pos) / lamp->radius);
+				best = SDL_min(best, NativeRt_Distance(lamp->pos, s_nativeRtDraw.now.viewports[v].pos) / lamp->radius);
 			}
 		}
-		if ((best > 7.0f) || !NativeRt_InView(lamp->pos, lamp->radius))
+		if ((best > 7.0f) || !NativeRt_FrameShows(&s_nativeRtDraw.now, lamp->pos, lamp->radius))
 		{
 			lamp->seen = SDL_max(lamp->seen - 0.05f, 0.0f);
 			continue;
@@ -1229,7 +1230,7 @@ internal void NativeRt_AddLamps(void)
 	}
 
 	const float edge = (count > NATIVE_RT_LAMP_LIGHTS) ? away[NATIVE_RT_LAMP_LIGHTS] : 7.0f;
-	const float strength = s_nativeRt.lampStrength * (s_nativeRt.night ? 1.3f : ((s_nativeRt.sunEnabled > 0.0f) ? 0.8f : 1.2f));
+	const float strength = s_nativeRtDraw.now.lampStrength * (s_nativeRtDraw.now.night ? 1.3f : ((s_nativeRtDraw.now.sunEnabled > 0.0f) ? 0.8f : 1.2f));
 	for (s32 i = 0; i < SDL_min(count, NATIVE_RT_LAMP_LIGHTS); i++)
 	{
 		const struct NativeRtLamp *lamp = nearest[i];
@@ -1237,13 +1238,14 @@ internal void NativeRt_AddLamps(void)
 		const float color[3] = {lamp->color[0] * fade, lamp->color[1] * fade, lamp->color[2] * fade};
 		if (fade > 0.0f)
 		{
-			NativeRt_AddLight(lamp->pos, lamp->radius, color, NULL, 0.0f, NULL, lamp);
+			NativeRt_FrameAddLight(&s_nativeRtDraw.now, lamp->pos, lamp->radius, color, NULL, 0.0f, NULL, lamp);
 		}
 	}
 }
 
 s32 NativeRt_LampCount(void)
 {
+	NativeDraw_Wait();
 	s32 count = 0;
 	for (s32 l = 0; l < s_nativeRtTrack.lampCount; l++)
 	{

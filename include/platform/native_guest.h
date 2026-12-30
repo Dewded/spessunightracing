@@ -28,4 +28,7 @@ void NativeGuest_BeginDrawing(const void *primCursor);
 void NativeGuest_EndDrawing(const void *primCursor);
 b32 NativeGuest_Drew(const void *prim);
 
+// Drew answers for the frames up to here, whatever the game does after that.
+void NativeGuest_HandOver(void);
+
 #endif

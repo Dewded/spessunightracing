@@ -420,6 +420,9 @@ void RenderDispEnv_UI(struct GameTracker *gGT);
 void RenderVSYNC(struct GameTracker *gGT);
 void RenderFMV(void);
 void RenderSubmit(struct GameTracker *gGT);
+#if defined(CTR_NATIVE)
+b32 MainFrame_DrawsBeside(const struct GameTracker *gGT);
+#endif
 void MainFrame_ResetDB(struct GameTracker *gGT);
 void MainFrame_InitVideoSTR(u32 boolPlayVideoStr, RECT *r, s16 posX, s16 posY);
 void MainFrame_VisMemFullFrame(struct GameTracker *gGT, struct Level *level);

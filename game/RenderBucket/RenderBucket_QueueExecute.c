@@ -2660,7 +2660,9 @@ static int RenderBucket_CheckProjectedPrim(struct RenderBucketDrawContext *ctx, 
 	if (ctx->liftStep != 0)
 	{
 		// Not out of the model's own range, though: what is before that is another model's.
-		const int nearest = (int)ctx->idpp->depthOffset[0] << 17;
+		// The range can start a little before the camera, but a depth can't: the place in
+		// the ordering table is worked out from it as an unsigned number.
+		const int nearest = (ctx->idpp->depthOffset[0] > 0) ? (int)ctx->idpp->depthOffset[0] << 17 : 0;
 		depthMac0 -= (int)((command >> 24) & 3) * ctx->liftStep;
 		if (depthMac0 < nearest)
 		{

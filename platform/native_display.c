@@ -1,4 +1,5 @@
 #include "platform/native_display.h"
+#include "platform/native_draw.h"
 #include "platform/native_pace.h"
 
 #include <macros.h>
@@ -124,6 +125,7 @@ b32 NativeDisplay_VertexSnapping(void)
 
 void NativeDisplay_SetVertexSnapping(b32 on)
 {
+	NativeDraw_Wait();
 	s_displayNoSnapping = !on;
 }
 
@@ -134,6 +136,7 @@ b32 NativeDisplay_Dithering(void)
 
 void NativeDisplay_SetDithering(b32 on)
 {
+	NativeDraw_Wait();
 	s_displayNoDithering = !on;
 }
 
@@ -164,6 +167,7 @@ s32 NativeDisplay_GetRenderScaleOverride(void)
 
 void NativeDisplay_SetWidescreen(b32 on)
 {
+	NativeDraw_Wait();
 	s_displayWidescreen = on != 0;
 }
 
@@ -184,6 +188,7 @@ void NativeDisplay_SetRetailTracks(b32 on)
 
 void NativeDisplay_SetRenderScale(s32 scale)
 {
+	NativeDraw_Wait();
 	s_displayRenderScale = (scale < 0) ? 0 : ((scale > NATIVE_DISPLAY_MAX_RENDER_SCALE) ? NATIVE_DISPLAY_MAX_RENDER_SCALE : scale);
 }
 

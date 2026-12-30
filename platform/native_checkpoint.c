@@ -2,6 +2,7 @@
 
 #include <common.h>
 #include <macros.h>
+#include <platform/native_draw.h>
 
 #include <platform.h>
 #include "ctr_scratchpad.h"
@@ -2130,6 +2131,7 @@ int NativeCheckpoint_GetSize(void)
 
 int NativeCheckpoint_Capture(void *dst, int dstSize)
 {
+	NativeDraw_Wait();
 	struct NativeCheckpointHeader header;
 	u8 *bytes = (u8 *)dst;
 
@@ -2164,6 +2166,7 @@ int NativeCheckpoint_Capture(void *dst, int dstSize)
 
 int NativeCheckpoint_Restore(const void *src, int srcSize)
 {
+	NativeDraw_Wait();
 	const struct NativeCheckpointHeader *header = (const struct NativeCheckpointHeader *)src;
 	const u8 *bytes = (const u8 *)src;
 	const struct NativeCheckpointRegion *nativeStateRegion = NULL;

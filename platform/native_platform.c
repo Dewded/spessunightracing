@@ -4,8 +4,10 @@
 
 #include "platform/native_audio.h"
 #include "platform/native_display.h"
+#include "platform/native_draw.h"
 #include "platform/native_glad.h"
 #include "platform/native_gpu.h"
+#include "platform/native_guest.h"
 #include "platform/native_hitch.h"
 #include "platform/native_input.h"
 #include "platform/native_log.h"
@@ -16,6 +18,7 @@
 #include "platform/native_rt.h"
 #include "platform/native_savestate.h"
 #include "platform/native_screenshot.h"
+#include "platform/native_subpixel.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -38,7 +41,17 @@ extern int g_windowWidth;
 global_variable int s_hostAltKeyState = 0;
 global_variable int s_platformInitialized = 0;
 global_variable int s_platformBeginScene = 0;
-global_variable u64 s_platformSceneStart;
+
+// The last picture handed over to be drawn, and when what was done with it.
+global_variable struct
+{
+	u32 *ot;
+	b32 away; // it does its own end of the frame, see Platform_SubmitPicture
+	b32 shown;
+	u64 start;
+	u64 lighting;
+	u64 sent;
+} s_picture;
 global_variable int s_pinnedVramDisplayFrames = 0;
 global_variable int s_pinnedVramDisplayCustomRect = 0;
 global_variable int s_pinnedVramDisplayX = 0;
@@ -97,6 +110,7 @@ internal void Platform_GetWindowName(const char *appName, char *buffer, size_t b
 
 internal void Platform_HandleWindowResize(int width, int height)
 {
+	NativeDraw_TakeCard();
 	g_windowWidth = width;
 	g_windowHeight = height;
 	NativeRenderer_ResetDevice();
@@ -124,6 +138,7 @@ global_variable b32 s_fullscreenShown = false;
 
 internal void Platform_HandleFullscreenToggle(void)
 {
+	NativeDraw_TakeCard();
 	int fullscreen = (SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN) != 0;
 
 	SDL_SetWindowFullscreen(g_window, fullscreen == 0);
@@ -194,11 +209,13 @@ internal void Platform_HandleKey(int key, char down)
 		switch (key)
 		{
 		case SDL_SCANCODE_F1:
+			NativeDraw_Wait();
 			g_dbg_wireframeMode ^= 1;
 			Platform_LogWarn("[CTR Native] wireframe mode: %d\n", g_dbg_wireframeMode);
 			break;
 
 		case SDL_SCANCODE_F2:
+			NativeDraw_Wait();
 			g_dbg_texturelessMode ^= 1;
 			Platform_LogWarn("[CTR Native] textureless mode: %d\n", g_dbg_texturelessMode);
 			break;
@@ -224,6 +241,7 @@ internal void Platform_HandleKey(int key, char down)
 			NativeGpu_RequestPolyTrace();
 			break;
 		case SDL_SCANCODE_F3:
+			NativeDraw_Wait();
 			g_cfg_bilinearFiltering ^= 1;
 			Platform_LogWarn("[CTR Native] filtering mode: %d\n", g_cfg_bilinearFiltering);
 			break;
@@ -284,6 +302,7 @@ void Platform_Shutdown(void)
 	}
 
 	s_platformInitialized = 0;
+	NativeDraw_Shutdown();
 #if defined(CTR_INTERNAL)
 	NativeRenderer_FinishGpuMeasurements();
 	NativeHitch_Write();
@@ -313,8 +332,17 @@ void Platform_BeginFrame(void)
 	// and can force the host GL driver to block before the retail render-submit path.
 }
 
+// What the drawing needs to know of the frame, as it is now.
+void Platform_HandOver(void)
+{
+	NativeRt_HandOver();
+	NativeSubpixel_HandOver();
+	NativeGuest_HandOver();
+}
+
 int Platform_BeginScene(void)
 {
+	NativeDraw_TakeCard();
 	if (s_platformBeginScene)
 	{
 		return 0;
@@ -334,10 +362,9 @@ int Platform_BeginScene(void)
 		u8 r = activeDrawEnv.r0;
 		u8 g = activeDrawEnv.g0;
 		u8 b = activeDrawEnv.b0;
-		if (NativeRt_NightActive())
+		float night[3];
+		if (NativeRt_DrawnNight(night))
 		{
-			float night[3];
-			NativeRt_NightSkyScale(night);
 			r = (u8)SDL_min(255.0f, (float)r * night[0]);
 			g = (u8)SDL_min(255.0f, (float)g * night[1]);
 			b = (u8)SDL_min(255.0f, (float)b * night[2]);
@@ -347,7 +374,7 @@ int Platform_BeginScene(void)
 	}
 
 	s_platformBeginScene = 1;
-	s_platformSceneStart = SDL_GetPerformanceCounter();
+	s_picture.start = SDL_GetPerformanceCounter();
 
 	Platform_LogFlush();
 
@@ -357,9 +384,9 @@ int Platform_BeginScene(void)
 
 // When the graphics card will be done with this picture, as far as can be told: it draws
 // while the game still sends, but has the lighting to do after that.
-internal u64 Platform_PictureDone(u64 lightingStart)
+internal u64 Platform_PictureDone(void)
 {
-	const u64 now = SDL_GetPerformanceCounter();
+	const u64 now = s_picture.sent;
 	struct NativeRtTimings t;
 	if (!NativeRt_IsEnabled())
 	{
@@ -371,8 +398,8 @@ internal u64 Platform_PictureDone(u64 lightingStart)
 		return now;
 	}
 	const f64 second = (f64)SDL_GetPerformanceFrequency();
-	const u64 all = s_platformSceneStart + (u64)((f64)t.gpu / 1000.0 * second);
-	const u64 lit = lightingStart + (u64)((f64)SDL_max(t.gpu - t.picture, 0.0f) / 1000.0 * second);
+	const u64 all = s_picture.start + (u64)((f64)t.gpu / 1000.0 * second);
+	const u64 lit = s_picture.lighting + (u64)((f64)SDL_max(t.gpu - t.picture, 0.0f) / 1000.0 * second);
 	return SDL_max(now, SDL_max(all, lit));
 }
 
@@ -410,7 +437,7 @@ void Platform_EndScene(void)
 	}
 
 	// RT lighting first, so the VRAM copy (the pause screen's backdrop) is lit too.
-	const u64 lightingStart = SDL_GetPerformanceCounter();
+	s_picture.lighting = SDL_GetPerformanceCounter();
 	NativePerf_BeginScope(NATIVE_PERF_BUCKET_LIGHTING);
 	NativeRenderer_ResolveMainTarget();
 	NativePerf_EndScope(NATIVE_PERF_BUCKET_LIGHTING);
@@ -422,8 +449,57 @@ void Platform_EndScene(void)
 	NativeRenderer_PresentMainTarget();
 	NativeRenderer_EndGpuFrame();
 	NativeRenderer_SwapWindow();
-	NativePace_Presented(Platform_PictureDone(lightingStart));
+	s_picture.sent = SDL_GetPerformanceCounter();
+	s_picture.shown = true;
 	NativePerf_EndScope(NATIVE_PERF_BUCKET_PLATFORM_END_SCENE);
+}
+
+// After a picture, the drawing's side of the end of a frame.
+internal void Platform_EndPicture(void)
+{
+	Platform_EndScene();
+	NativeRt_EndPicture();
+	NativeGpu_PolyTraceEndFrame();
+}
+
+// What a picture has to tell, for the game's side.
+internal void Platform_PictureDrawn(void)
+{
+	NativePerf_TakeDrawTimes();
+	NativeRt_PictureDrawn();
+	if (s_picture.shown)
+	{
+		s_picture.shown = false;
+		NativePace_Presented(Platform_PictureDone());
+	}
+}
+
+internal void Platform_DrawPicture(void)
+{
+	NativePerf_BeginScope(NATIVE_PERF_BUCKET_DRAW_OTAG);
+	Platform_BeginScene();
+	ClearSplits();
+	NativeRt_BeginPicture();
+	ParsePrimitivesLinkedList(s_picture.ot, 0);
+	DrawAllSplits();
+	NativePerf_EndScope(NATIVE_PERF_BUCKET_DRAW_OTAG);
+	Platform_EndPicture();
+}
+
+void Platform_SubmitPicture(u32 *ot)
+{
+	NativeDraw_Wait();
+	if ((NativeDraw_GetMode() == NATIVE_DRAW_AT_ONCE) || g_GPUDisabledState || g_dbg_emulatorPaused || s_platformBeginScene ||
+	    (s_pinnedVramDisplayFrames > 0) || NativeScreenshot_Wanted())
+	{
+		DrawOTag(ot);
+		return;
+	}
+	s_picture.ot = ot;
+	s_picture.away = true;
+	Platform_HandOver();
+	NativeRenderer_HandOver();
+	NativeDraw_Run(Platform_DrawPicture, Platform_PictureDrawn);
 }
 
 // NOTE(aalhendi): Frame timing is handled by VSync() in the platform layer,
@@ -431,16 +507,28 @@ void Platform_EndScene(void)
 void Platform_EndFrame(void)
 {
 	NativePerf_BeginScope(NATIVE_PERF_BUCKET_PLATFORM_END_FRAME);
-	Platform_EndScene();
+	if (!s_picture.away)
+	{
+		NativeDraw_TakeCard();
+		Platform_HandOver();
+		if (s_platformBeginScene)
+		{
+			NativeRenderer_HandOver();
+		}
+		Platform_EndPicture();
+		Platform_PictureDrawn();
+	}
+	s_picture.away = false;
 	NativeRt_EndFrame();
-	NativeGpu_PolyTraceEndFrame();
 	Platform_CalcFPS();
 	NativePerf_EndScope(NATIVE_PERF_BUCKET_PLATFORM_END_FRAME);
 }
 
 void Platform_PresentVRAMDisplay(void)
 {
+	NativeDraw_TakeCard();
 	Platform_PinVRAMDisplayFrames(1);
+	Platform_HandOver();
 	Platform_BeginScene();
 	Platform_EndFrame();
 }

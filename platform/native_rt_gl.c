@@ -1693,8 +1693,8 @@ internal void NativeRtGl_BeginFrame(void)
 	}
 
 	NativeRtGl_StartTimer();
-	s_rtGl.giRemembers = s_rtGl.giRemembers && NativeRt_IsEnabled();
-	if (!NativeRt_IsEnabled())
+	s_rtGl.giRemembers = s_rtGl.giRemembers && NativeRt_DrawsLit();
+	if (!NativeRt_DrawsLit())
 	{
 		NativeRtGl_Detach();
 		return;
@@ -1719,7 +1719,7 @@ internal void NativeRtGl_BeginFrame(void)
 		{
 			NativeRtGl_Detach();
 			s_rtGl.ready = false;
-			NativeRt_SetRendererReady(0);
+			NativeRt_RendererFailed();
 			return;
 		}
 	}
@@ -1889,7 +1889,7 @@ internal const struct NativeRenderTarget *NativeRtGl_Composite(void)
 	}
 	NativeRtGl_UploadBufferTexture(s_rtGl.normalBuffer, s_rtGl.normalTexture, scene.normalTexels, scene.normalCount);
 
-	const struct NativeRtQualityStep *quality = NativeRt_QualityStep();
+	const struct NativeRtQualityStep *quality = scene.quality;
 	const s32 targetW = s_mainRenderTarget.width;
 	const s32 targetH = s_mainRenderTarget.height;
 	const float shrink = (s_rtGl.resolutionDivisor > 0) ? (float)s_rtGl.resolutionDivisor : SDL_max(1.0f, (float)s_mainLayout.scale / quality->density);
@@ -2046,7 +2046,7 @@ internal const struct NativeRenderTarget *NativeRtGl_Composite(void)
 	glUniform2f(s_rtGl.compositeGiSizeLoc, (float)giW, (float)giH);
 	glUniform2f(s_rtGl.compositeTargetSizeLoc, (float)targetW, (float)targetH);
 	glUniform1f(s_rtGl.compositePs1PixelLoc, (float)SDL_max(1, s_mainLayout.scale));
-	glUniform1i(s_rtGl.compositeViewLoc, NativeRt_GetView());
+	glUniform1i(s_rtGl.compositeViewLoc, scene.view);
 	glUniform1i(s_rtGl.compositeWideLoc, quality->wideUpsample);
 	glUniform1f(s_rtGl.compositeQuantizeLoc, NativeDisplay_Dithering() ? s_rtGl.quantize : 0.0f);
 	glUniform1f(s_rtGl.compositeExposureLoc, s_rtGl.exposure);

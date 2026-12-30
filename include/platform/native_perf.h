@@ -40,6 +40,7 @@ enum NativePerfBucket
 	NATIVE_PERF_BUCKET_DISC_READ,
 	NATIVE_PERF_BUCKET_LIGHTING,
 	NATIVE_PERF_BUCKET_LIGHTING_SIZE,
+	NATIVE_PERF_BUCKET_DRAW_WAIT,
 	NATIVE_PERF_BUCKET_COUNT
 };
 
@@ -70,6 +71,11 @@ void NativePerf_EndFrame(const struct NativePerfFrameInfo *info);
 void NativePerf_RecordGpuFrame(u32 frameIndex, f64 gpuMs);
 void NativePerf_BeginScope(enum NativePerfBucket bucket);
 void NativePerf_EndScope(enum NativePerfBucket bucket);
+// Drawing beside the game (platform/native_draw.h) has a clock of its own. What it took
+// counts for the frame in which the game takes it in, when nothing is being drawn.
+void NativePerf_SetDrawThread(u64 id);
+void NativePerf_TakeDrawTimes(void);
+const f64 *NativePerf_BesideMs(void); // for each bucket, how much of this frame's time was on that clock
 #else
 static inline int NativePerf_ConfigureFromArgs(int argc, char **argv)
 {
@@ -101,6 +107,15 @@ static inline void NativePerf_RecordGpuFrame(u32 frameIndex, f64 gpuMs)
 {
 	(void)frameIndex;
 	(void)gpuMs;
+}
+
+static inline void NativePerf_SetDrawThread(u64 id)
+{
+	(void)id;
+}
+
+static inline void NativePerf_TakeDrawTimes(void)
+{
 }
 
 static inline void NativePerf_BeginScope(enum NativePerfBucket bucket)

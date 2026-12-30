@@ -9,6 +9,7 @@
 #include <SDL3/SDL.h>
 
 #include "platform/native_display.h"
+#include "platform/native_draw.h"
 #include "platform/native_gpu.h"
 #include "platform/native_glad.h"
 #include "platform/native_log.h"
@@ -198,14 +199,20 @@ global_variable GLint s_presentVramSourceRectLoc = -1;
 
 // The last picture shown, kept only while a screen blur is running.
 #define NATIVE_RENDERER_BLUR_VIEWS 4
-struct NativeScreenBlur
+struct NativeScreenBlurWish
 {
-	struct NativeRenderTarget last;
-	b32 lastValid;
 	b32 keep;
 	b32 queued[NATIVE_RENDERER_BLUR_VIEWS];
 	// PS1 display pixels: x, y, w, h, insetX, insetY
 	s32 view[NATIVE_RENDERER_BLUR_VIEWS][6];
+};
+
+struct NativeScreenBlur
+{
+	struct NativeRenderTarget last;
+	b32 lastValid;
+	struct NativeScreenBlurWish next; // for the frame the game is building
+	struct NativeScreenBlurWish now;  // for the one that is drawn
 	GLuint shader;
 	GLint targetLoc;
 	GLint sourceLoc;
@@ -348,6 +355,7 @@ int NativeRenderer_InitialiseRender(char *windowName, int width, int height, int
 
 void NativeRenderer_Shutdown(void)
 {
+	NativeDraw_TakeCard();
 	glDeleteVertexArrays(2, s_glVertexArray);
 	glDeleteBuffers(2, s_glVertexBuffer);
 
@@ -468,6 +476,7 @@ void NativeRenderer_EndGpuFrame(void)
 
 void NativeRenderer_FinishGpuMeasurements(void)
 {
+	NativeDraw_TakeCard();
 #if defined(CTR_INTERNAL)
 	NativeRenderer_EndGpuFrame();
 	if (!s_gpuTimerSupported)
@@ -839,6 +848,7 @@ internal void NativeRenderer_ClearPresentationBars(void)
 
 void NativeRenderer_ResetDevice(void)
 {
+	NativeDraw_TakeCard();
 	NativeRenderer_UpdatePresentationViewport();
 	NativeRenderer_UpdateSwapIntervalState(0);
 }
@@ -1864,6 +1874,7 @@ internal void NativeRenderer_MarkGpuVRAMNewer(int x, int y, int w, int h)
 
 void NativeRenderer_ClearVRAM(int x, int y, int w, int h, u8 r, u8 g, u8 b)
 {
+	NativeDraw_TakeCard();
 	RECT16 clipped;
 
 	NATIVE_VRAM_TRACE("fill rect=%d,%d %dx%d rgb=%02x%02x%02x\n", x, y, w, h, r, g, b);
@@ -1900,6 +1911,7 @@ void NativeRenderer_ClearVRAM(int x, int y, int w, int h, u8 r, u8 g, u8 b)
 
 void NativeRenderer_Clear(int x, int y, int w, int h, u8 r, u8 g, u8 b)
 {
+	NativeDraw_TakeCard();
 	if ((w <= 0) || (h <= 0))
 	{
 		return;
@@ -1970,6 +1982,7 @@ void NativeRenderer_Clear(int x, int y, int w, int h, u8 r, u8 g, u8 b)
 
 void NativeRenderer_SaveVRAM(const char *outputFileName, int x, int y, int width, int height, int bReadFromFrameBuffer)
 {
+	NativeDraw_TakeCard();
 #define FLIP_Y (VRAM_HEIGHT - i - 1)
 
 	(void)x;
@@ -2038,6 +2051,7 @@ internal void NativeRenderer_SyncGpuVRAMToCPU(int x, int y, int w, int h)
 	{
 		return;
 	}
+	NativeDraw_TakeCard();
 
 	readRect.x = (s16)(tileX0 * NATIVE_VRAM_TILE_SIZE);
 	readRect.y = (s16)(tileY0 * NATIVE_VRAM_TILE_SIZE);
@@ -2267,6 +2281,7 @@ void NativeRenderer_StoreFrameBuffer(int x, int y, int w, int h)
 
 void NativeRenderer_CopyVRAM(u16 *src, int x, int y, int w, int h, int dst_x, int dst_y)
 {
+	NativeDraw_Wait();
 	int stride = w;
 	RECT16 clipped;
 
@@ -2313,6 +2328,7 @@ void NativeRenderer_CopyVRAM(u16 *src, int x, int y, int w, int h, int dst_x, in
 
 void NativeRenderer_ReadVRAM(u16 *dst, int x, int y, int dst_w, int dst_h)
 {
+	NativeDraw_Wait();
 	NativeRenderer_ResolveVRAMRead(x, y, dst_w, dst_h);
 
 	u16 *src = s_vram.cpuPixels + x + VRAM_WIDTH * y;
@@ -2337,6 +2353,7 @@ int NativeRenderer_CaptureVRAMState(void *dst, int dstSize)
 		return 0;
 	}
 
+	NativeDraw_Wait();
 	// NOTE(aalhendi): Save-states own the CPU-side PSX VRAM mirror, not GL
 	// textures. Pull pending GPU-authored VRAM into the mirror first.
 	NativeRenderer_SyncGpuVRAMToCPU(0, 0, VRAM_WIDTH, VRAM_HEIGHT);
@@ -2353,6 +2370,7 @@ int NativeRenderer_RestoreVRAMState(const void *src, int srcSize)
 		return 0;
 	}
 
+	NativeDraw_Wait();
 	SDL_memcpy(s_vram.cpuPixels, src, sizeof(s_vram.cpuPixels));
 	// NOTE(aalhendi): Restored VRAM is authoritative PSX state. Host GL caches
 	// are rebuildable, so mark all of VRAM dirty and drop stale bindings.
@@ -2372,12 +2390,14 @@ int NativeRenderer_RestoreVRAMState(const void *src, int srcSize)
 
 u16 *NativeRenderer_LockTextureBank(void)
 {
+	NativeDraw_Wait();
 	s_vram.bankDirty = true;
 	return s_vram.bankPixels;
 }
 
 u16 *NativeRenderer_LockGuestTextures(void)
 {
+	NativeDraw_Wait();
 	s_vram.guestDirty = true;
 	return &s_vram.bankPixels[VRAM_WIDTH * VRAM_HEIGHT * NATIVE_TEXTURE_GUEST_PART];
 }
@@ -2400,8 +2420,17 @@ internal void NativeRenderer_UploadTextureBank(void)
 	s_lastBoundTexture = (TextureID)-1;
 }
 
+b32 NativeRenderer_IsVRAMChanged(void)
+{
+	return (s_vram.cpuDirtyRectCount > 0) || s_vram.bankDirty || s_vram.guestDirty;
+}
+
 void NativeRenderer_UpdateVRAM(void)
 {
+	if (!NativeDraw_HaveCard())
+	{
+		return; // it goes up before the next picture is drawn
+	}
 	NativeRenderer_UploadTextureBank();
 	if (s_vram.cpuDirtyRectCount == 0)
 	{
@@ -2477,7 +2506,7 @@ void NativeRenderer_ResolveMainTarget(void)
 
 void NativeRenderer_KeepScreenForBlur(void)
 {
-	s_screenBlur.keep = true;
+	s_screenBlur.next.keep = true;
 }
 
 void NativeRenderer_QueueScreenBlur(int view, int x, int y, int w, int h, int insetX, int insetY)
@@ -2488,15 +2517,21 @@ void NativeRenderer_QueueScreenBlur(int view, int x, int y, int w, int h, int in
 	}
 
 	const s32 blur[6] = {x, y, w, h, insetX, insetY};
-	SDL_memcpy(s_screenBlur.view[view], blur, sizeof(blur));
-	s_screenBlur.queued[view] = true;
-	s_screenBlur.keep = true;
+	SDL_memcpy(s_screenBlur.next.view[view], blur, sizeof(blur));
+	s_screenBlur.next.queued[view] = true;
+	s_screenBlur.next.keep = true;
+}
+
+void NativeRenderer_HandOver(void)
+{
+	s_screenBlur.now = s_screenBlur.next;
+	SDL_memset(&s_screenBlur.next, 0, sizeof(s_screenBlur.next));
 }
 
 void NativeRenderer_ApplyScreenBlur(void)
 {
 	struct NativeScreenBlur *blur = &s_screenBlur;
-	if (!blur->keep)
+	if (!blur->now.keep)
 	{
 		blur->lastValid = false;
 		return;
@@ -2541,12 +2576,12 @@ void NativeRenderer_ApplyScreenBlur(void)
 		const float scale = (float)s_mainLayout.scale;
 		for (s32 i = 0; i < NATIVE_RENDERER_BLUR_VIEWS; i++)
 		{
-			if (!blur->queued[i])
+			if (!blur->now.queued[i])
 			{
 				continue;
 			}
 
-			const s32 *view = blur->view[i];
+			const s32 *view = blur->now.view[i];
 			GLint box[4];
 			NativeRenderer_MainTargetScissorBox(view[0], view[1], view[0] + view[2], view[1] + view[3], box);
 			const float target[4] = {(float)box[0] / (float)width, (float)box[1] / (float)height, (float)box[2] / (float)width, (float)box[3] / (float)height};
@@ -2575,8 +2610,6 @@ void NativeRenderer_ApplyScreenBlur(void)
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
 	blur->lastValid = true;
-	blur->keep = false;
-	SDL_memset(blur->queued, 0, sizeof(blur->queued));
 }
 
 void NativeRenderer_PresentMainTarget(void)

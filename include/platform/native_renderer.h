@@ -21,6 +21,7 @@ void NativeRenderer_ResolveMainTarget(void);
 // frame's picture to be there next frame, when a blur starts.
 void NativeRenderer_QueueScreenBlur(int view, int x, int y, int w, int h, int insetX, int insetY);
 void NativeRenderer_KeepScreenForBlur(void);
+void NativeRenderer_HandOver(void); // what was asked for goes to the frame that is drawn now
 void NativeRenderer_ApplyScreenBlur(void);
 void NativeRenderer_PresentMainTarget(void);
 void NativeRenderer_PresentVRAMDisplay(void);
@@ -31,6 +32,7 @@ void NativeRenderer_ClearVRAM(int x, int y, int w, int h, u8 r, u8 g, u8 b);
 void NativeRenderer_CopyVRAM(u16 *src, int x, int y, int w, int h, int dstX, int dstY);
 void NativeRenderer_ReadVRAM(u16 *dst, int x, int y, int dstW, int dstH);
 void NativeRenderer_UpdateVRAM(void);
+b32 NativeRenderer_IsVRAMChanged(void); // since it was uploaded last
 // Native texture bank: NATIVE_TEXTURE_BANK_PARTS areas of VRAM_WIDTH x VRAM_HEIGHT
 // 16-bit cells below each other, laid out like PS1 VRAM (texture pages, CLUTs),
 // for art the game's own VRAM has no room for. Uploaded with the next VRAM

@@ -7,6 +7,25 @@ static void MainFrame_RegisterGpuLinkRanges(struct GameTracker *gGT)
 	static const char *const otLabels[2] = {"db0 OT", "db1 OT"};
 	static const char *const swapchainLabels[2] = {"swapchain OT0", "swapchain OT1"};
 
+	const u32 swapchainOTBytes = ((u32)gGT->numPlyrCurrGame << 12) | 0x18u;
+	const void *starts[6];
+	size_t sizes[6];
+	for (int i = 0; i < 2; i++)
+	{
+		struct DB *db = &gGT->db[i];
+		starts[i * 2] = db->primMem.start;
+		sizes[i * 2] = (size_t)db->primMem.capacityBytes;
+		starts[i * 2 + 1] = db->otMem.start;
+		sizes[i * 2 + 1] = (size_t)db->otMem.capacityBytes;
+		starts[4 + i] = gGT->otSwapchainDB[i];
+		sizes[4 + i] = swapchainOTBytes;
+	}
+	if (NativeGpuLinks_AreRanges(starts, sizes, 6))
+	{
+		return; // the last picture may still be drawn with them
+	}
+	NativeDraw_Wait();
+
 	NativeGpuLinks_Reset();
 
 	// NOTE(aalhendi): Retail links PS1 RAM addresses directly in 24-bit GPU
@@ -19,7 +38,6 @@ static void MainFrame_RegisterGpuLinkRanges(struct GameTracker *gGT)
 		NativeGpuLinks_RegisterRangeChecked(otLabels[i], db->otMem.start, db->otMem.capacityBytes);
 	}
 
-	u32 swapchainOTBytes = ((u32)gGT->numPlyrCurrGame << 12) | 0x18u;
 	for (int i = 0; i < 2; i++)
 	{
 		NativeGpuLinks_RegisterRangeChecked(swapchainLabels[i], gGT->otSwapchainDB[i], swapchainOTBytes);

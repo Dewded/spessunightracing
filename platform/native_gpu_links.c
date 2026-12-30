@@ -24,7 +24,10 @@ global_variable uint32_t s_nativeGpuLinkNextToken = NATIVE_GPU_LINK_FIRST_DYNAMI
 // remembering the previous range turns the per-node linear scan into one compare
 // in the common case. Pure hint - falls back to the full scan, so behaviour is
 // unchanged. Index (not pointer) so it stays valid if the range array is reset.
+// One for making links, which the game does, and one for checking them, which the drawing
+// does: they may be on different threads.
 global_variable int s_lastHostRangeHit = 0;
+global_variable int s_lastCheckedRangeHit = 0;
 
 static int NativeGpuLinks_AlignTokenSize(size_t size, uint32_t *tokenSizeOut)
 {
@@ -48,6 +51,24 @@ void NativeGpuLinks_Reset(void)
 	s_nativeGpuLinkRangeCount = 0;
 	s_nativeGpuLinkNextToken = NATIVE_GPU_LINK_FIRST_DYNAMIC_TOKEN;
 	s_lastHostRangeHit = 0;
+	s_lastCheckedRangeHit = 0;
+}
+
+int NativeGpuLinks_AreRanges(const void *const *hostStarts, const size_t *sizes, int count)
+{
+	if (count != s_nativeGpuLinkRangeCount)
+	{
+		return 0;
+	}
+	for (int i = 0; i < count; i++)
+	{
+		const struct NativeGpuLinkRange *range = &s_nativeGpuLinkRanges[i];
+		if ((range->hostStart != (uintptr_t)hostStarts[i]) || (range->hostEnd != (uintptr_t)hostStarts[i] + (uintptr_t)sizes[i]))
+		{
+			return 0;
+		}
+	}
+	return 1;
 }
 
 int NativeGpuLinks_IsTerminator(uint32_t token)
@@ -108,11 +129,11 @@ void NativeGpuLinks_RegisterRangeChecked(const char *label, const void *hostStar
 	abort();
 }
 
-static const struct NativeGpuLinkRange *NativeGpuLinks_FindHostRange(uintptr_t hostPtr)
+static const struct NativeGpuLinkRange *NativeGpuLinks_FindHostRange(uintptr_t hostPtr, int *lastHit)
 {
-	if (s_lastHostRangeHit < s_nativeGpuLinkRangeCount)
+	if (*lastHit < s_nativeGpuLinkRangeCount)
 	{
-		const struct NativeGpuLinkRange *cached = &s_nativeGpuLinkRanges[s_lastHostRangeHit];
+		const struct NativeGpuLinkRange *cached = &s_nativeGpuLinkRanges[*lastHit];
 		if ((hostPtr >= cached->hostStart) && (hostPtr < cached->hostEnd))
 		{
 			return cached;
@@ -124,7 +145,7 @@ static const struct NativeGpuLinkRange *NativeGpuLinks_FindHostRange(uintptr_t h
 		const struct NativeGpuLinkRange *range = &s_nativeGpuLinkRanges[i];
 		if ((hostPtr >= range->hostStart) && (hostPtr < range->hostEnd))
 		{
-			s_lastHostRangeHit = i;
+			*lastHit = i;
 			return range;
 		}
 	}
@@ -151,7 +172,7 @@ static const struct NativeGpuLinkRange *NativeGpuLinks_FindTokenRange(uint32_t t
 uint32_t NativeGpuLinks_FromHostPointer(const void *hostPtr)
 {
 	uintptr_t host = (uintptr_t)hostPtr;
-	const struct NativeGpuLinkRange *range = NativeGpuLinks_FindHostRange(host);
+	const struct NativeGpuLinkRange *range = NativeGpuLinks_FindHostRange(host, &s_lastHostRangeHit);
 
 	if (range != NULL)
 	{
@@ -181,7 +202,7 @@ void *NativeGpuLinks_ToHostPointer(uint32_t token)
 
 int NativeGpuLinks_IsRegisteredHostPointer(const void *hostPtr)
 {
-	return NativeGpuLinks_FindHostRange((uintptr_t)hostPtr) != NULL;
+	return NativeGpuLinks_FindHostRange((uintptr_t)hostPtr, &s_lastCheckedRangeHit) != NULL;
 }
 
 int NativeGpuLinks_IsRegisteredHostRange(const void *hostPtr, size_t size)

@@ -90,6 +90,7 @@ global_variable const struct NativePerfBucketInfo s_bucketInfo[NATIVE_PERF_BUCKE
     {"disc_read_ms", 1},
     {"lighting_ms", 1},
     {"lighting_size_ms", 1},
+    {"draw_wait_ms", 1},
 };
 
 global_variable FILE *s_csvFile;
@@ -97,6 +98,7 @@ global_variable FILE *s_gpuCsvFile;
 global_variable s32 s_enabled;
 global_variable s32 s_frameOpen;
 global_variable SDL_ThreadID s_frameThread; // others use some of the same code
+global_variable SDL_ThreadID s_drawThread;
 global_variable s32 s_rowsSinceFlush;
 global_variable u32 s_frameIndex;
 global_variable u32 s_framesOverBudget;
@@ -115,6 +117,10 @@ global_variable f64 s_frameBucketMs[NATIVE_PERF_BUCKET_COUNT];
 global_variable u64 s_frameStartCounter;
 global_variable u64 s_scopeStartCounter[NATIVE_PERF_BUCKET_COUNT];
 global_variable s32 s_scopeDepth[NATIVE_PERF_BUCKET_COUNT];
+global_variable f64 s_drawBucketMs[NATIVE_PERF_BUCKET_COUNT];
+global_variable f64 s_besideBucketMs[NATIVE_PERF_BUCKET_COUNT]; // of this frame's, what was drawn beside it
+global_variable u64 s_drawStartCounter[NATIVE_PERF_BUCKET_COUNT];
+global_variable s32 s_drawDepth[NATIVE_PERF_BUCKET_COUNT];
 global_variable struct NativePerfFrameInfo s_frameBeginInfo;
 global_variable s32 s_beginUnderrunFrames;
 global_variable s32 s_beginOverflowFrames;
@@ -524,6 +530,7 @@ void NativePerf_BeginFrame(const struct NativePerfFrameInfo *info)
 	}
 
 	memset(s_frameBucketMs, 0, sizeof(s_frameBucketMs));
+	memset(s_besideBucketMs, 0, sizeof(s_besideBucketMs));
 	memset(s_scopeDepth, 0, sizeof(s_scopeDepth));
 	memset(s_scopeStartCounter, 0, sizeof(s_scopeStartCounter));
 
@@ -637,9 +644,42 @@ void NativePerf_EndFrame(const struct NativePerfFrameInfo *info)
 	s_frameOpen = 0;
 }
 
+void NativePerf_SetDrawThread(u64 id)
+{
+	s_drawThread = (SDL_ThreadID)id;
+}
+
+void NativePerf_TakeDrawTimes(void)
+{
+	for (s32 bucket = 0; bucket < NATIVE_PERF_BUCKET_COUNT; bucket++)
+	{
+		s_frameBucketMs[bucket] += s_drawBucketMs[bucket];
+		s_besideBucketMs[bucket] += s_drawBucketMs[bucket];
+		s_drawBucketMs[bucket] = 0.0;
+	}
+}
+
+const f64 *NativePerf_BesideMs(void)
+{
+	return s_besideBucketMs;
+}
+
 void NativePerf_BeginScope(enum NativePerfBucket bucket)
 {
-	if (!s_frameOpen || (bucket < 0) || (bucket >= NATIVE_PERF_BUCKET_COUNT) || (SDL_GetCurrentThreadID() != s_frameThread))
+	const SDL_ThreadID thread = SDL_GetCurrentThreadID();
+	if ((bucket < 0) || (bucket >= NATIVE_PERF_BUCKET_COUNT))
+	{
+		return;
+	}
+	if (thread == s_drawThread)
+	{
+		if (s_drawDepth[bucket]++ == 0)
+		{
+			s_drawStartCounter[bucket] = SDL_GetPerformanceCounter();
+		}
+		return;
+	}
+	if ((thread != s_frameThread) || !s_frameOpen)
 	{
 		return;
 	}
@@ -652,7 +692,20 @@ void NativePerf_BeginScope(enum NativePerfBucket bucket)
 
 void NativePerf_EndScope(enum NativePerfBucket bucket)
 {
-	if (!s_frameOpen || (bucket < 0) || (bucket >= NATIVE_PERF_BUCKET_COUNT) || (SDL_GetCurrentThreadID() != s_frameThread))
+	const SDL_ThreadID thread = SDL_GetCurrentThreadID();
+	if ((bucket < 0) || (bucket >= NATIVE_PERF_BUCKET_COUNT))
+	{
+		return;
+	}
+	if (thread == s_drawThread)
+	{
+		if ((s_drawDepth[bucket] > 0) && (--s_drawDepth[bucket] == 0))
+		{
+			s_drawBucketMs[bucket] += NativePerf_CounterToMs(SDL_GetPerformanceCounter() - s_drawStartCounter[bucket]);
+		}
+		return;
+	}
+	if ((thread != s_frameThread) || !s_frameOpen)
 	{
 		return;
 	}

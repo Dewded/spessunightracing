@@ -6,6 +6,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <SDL3/SDL.h>
+
 #ifdef _WIN32
 #include "platform/native_win32.h"
 #endif
@@ -18,6 +20,7 @@ global_variable char s_logPath[512]; // TODO(aalhendi): yeah this is an issue wa
 global_variable char s_logTail[PLATFORM_LOG_TAIL];
 global_variable unsigned s_logTailAt;
 global_variable int s_logTailClosed;
+global_variable SDL_Mutex *s_logLock; // the game and the drawing both have something to say
 
 internal void Platform_LogKeep(const char *text)
 {
@@ -53,6 +56,7 @@ internal void Platform_LogWrite(FILE *consoleStream, const char *text)
 	OutputDebugStringA(text);
 #endif
 
+	SDL_LockMutex(s_logLock);
 	fputs(text, stream);
 	Platform_LogKeep(text);
 
@@ -61,6 +65,7 @@ internal void Platform_LogWrite(FILE *consoleStream, const char *text)
 		fputs(text, s_logStream);
 		fflush(s_logStream);
 	}
+	SDL_UnlockMutex(s_logLock);
 }
 
 internal void Platform_LogV(FILE *consoleStream, const char *fmt, va_list args)
@@ -108,6 +113,7 @@ const char *Platform_LogGetPath(void)
 
 void Platform_LogInit(const char *appName)
 {
+	s_logLock = SDL_CreateMutex();
 	if (s_logPath[0] == '\0')
 	{
 		int written = snprintf(s_logPath, sizeof(s_logPath), "%s.log", appName);
@@ -138,14 +144,18 @@ void Platform_LogShutdown(void)
 	}
 
 	s_logStream = NULL;
+	SDL_DestroyMutex(s_logLock);
+	s_logLock = NULL;
 }
 
 void Platform_LogFlush(void)
 {
+	SDL_LockMutex(s_logLock);
 	if (s_logStream != NULL)
 	{
 		fflush(s_logStream);
 	}
+	SDL_UnlockMutex(s_logLock);
 }
 
 void Platform_Log(const char *fmt, ...)

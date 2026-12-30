@@ -21,6 +21,7 @@
 #include "platform/native_assets.h"
 #include "platform/native_crash.h"
 #include "platform/native_display.h"
+#include "platform/native_draw.h"
 #include "platform/native_quickstart.h"
 #include "platform/native_log.h"
 #include "platform/native_memory.h"
@@ -59,6 +60,7 @@
 #include "platform/native_cd.c"
 #include "platform/native_crash.c"
 #include "platform/native_display.c"
+#include "platform/native_draw.c"
 #include "platform/native_quickstart.c"
 #include "platform/native_rt.c"
 #include "platform/native_rt_track.c"
@@ -216,6 +218,7 @@ int main(int argc, char *argv[])
 		return NativeConsole_Return(1);
 	}
 	NativeRt_ConfigureFromArgs(argc, argv);
+	NativeDraw_ConfigureFromArgs(argc, argv);
 	NativeSettings_Started();
 
 	if (NativeDisplay_IsWidescreen())
