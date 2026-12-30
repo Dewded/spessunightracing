@@ -567,7 +567,14 @@ internal void Slop_BuildCheckpoints(void)
 			{
 				k--;
 			}
-			s_slopLevel.respawnOf[n] = s_slopLevel.nodeOf[(back < row->along) ? k : i];
+			k = (back < row->along) ? k : i;
+			// Nor right on the edge behind a hole: a kart that touches it gets no further.
+			if ((k > 0) && main->row[k * 2 - 1].upright && (k + 1 < t->mainSegments) && !main->row[k * 2 + 3].upright && (main->row[k * 2 + 3].pit == NULL) &&
+			    !Slop_HoleSegment(k + 1))
+			{
+				k++;
+			}
+			s_slopLevel.respawnOf[n] = s_slopLevel.nodeOf[k];
 		}
 	}
 	s_slopLevel.mainCheckpoints = count;

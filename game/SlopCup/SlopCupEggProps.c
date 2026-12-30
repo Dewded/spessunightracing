@@ -603,7 +603,9 @@ internal void Slop_EggVillage(void)
 	Slop_GiftTable(2.85f, -1.0f, 330.0f);
 	Slop_EggplantField();
 	s = SlopCup_SpotAt(2.05f, 0.0f);
-	Slop_Totem(Slop_EggGround(2.05f, -1.0f, 520.0f, &segment), atan2f(-s.forward.x + s.right.x, -s.forward.z + s.right.z), 2, 1.0f, segment);
+	// The ground first: it says which piece of the road these go with.
+	const struct SlopV3 totem = Slop_EggGround(2.05f, -1.0f, 520.0f, &segment);
+	Slop_Totem(totem, atan2f(-s.forward.x + s.right.x, -s.forward.z + s.right.z), 2, 1.0f, segment);
 	s = SlopCup_SpotAt(1.75f, 0.0f);
 	Slop_SignPost(&s, -s.half - 96.0f, -s.half - 20.0f, 420.0f, 230.0f, -0.40f, SLOP_TEX_SIGN_EGG);
 	s = SlopCup_SpotAt(2.42f, 0.0f);
@@ -679,8 +681,8 @@ internal void Slop_EggVillage(void)
 		const float node = 46.30f + 0.62f * (float)i;
 		s = SlopCup_SpotAt(node, 0.0f);
 		// A little towards whoever comes.
-		Slop_Idol(Slop_EggGround(node, -1.0f, 400.0f, &segment), atan2f(s.right.x - 0.55f * s.forward.x, s.right.z - 0.55f * s.forward.z),
-		          0.86f + 0.30f * Slop_Hash(i, 1, 915), i, segment);
+		const struct SlopV3 foot = Slop_EggGround(node, -1.0f, 400.0f, &segment);
+		Slop_Idol(foot, atan2f(s.right.x - 0.55f * s.forward.x, s.right.z - 0.55f * s.forward.z), 0.86f + 0.30f * Slop_Hash(i, 1, 915), i, segment);
 	}
 	Slop_YardHut(50.05f, -1.0f, 680.0f, 0.25f, 220.0f, 270.0f);
 
