@@ -477,6 +477,18 @@ b32 SpecialNights_OnStage(void);
 b32 SpecialNights_StageCameraMatrix(const struct PushBuffer *pb, MATRIX *out);
 void SpecialNights_ReplayNewRace(struct GameTracker *gGT);
 void SpecialNights_ReplayRecord(struct GameTracker *gGT);
+// Pictures between those of the game (SpecialNightsBetween.c): after each step, before its
+// picture is drawn.
+void SpecialNights_BetweenFrame(struct GameTracker *gGT);
+// Whether one is being drawn: nothing must be moved on for good.
+b32 SpecialNights_IsBetween(void);
+// What is drawn from open to close is part of the HUD.
+void SpecialNights_BetweenHud(const struct GameTracker *gGT, b32 open);
+// The view's camera on the way between two steps, finer than its angles are. Only sets m.
+b32 SpecialNights_BetweenCamera(const struct PushBuffer *pb, MATRIX *out);
+// Its buffers, which ordering tables link to.
+#define SN_BETWEEN_BUFFERS 6
+void *SpecialNights_BetweenBuffer(s32 number, size_t *size);
 void SpecialNights_ReplaySound(u32 soundID, const struct Instance *inst);
 void SpecialNights_DrawShow(struct GameTracker *gGT);
 void SpecialNights_ReelCupOver(void);

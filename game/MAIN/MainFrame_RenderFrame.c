@@ -16,6 +16,15 @@
 #define MAINFRAME_ON_STAGE() 0
 #endif
 
+// Special Nights: what is part of the HUD stays for the pictures between two of the game's.
+#if defined(CTR_NATIVE)
+#define MAINFRAME_HUD_OPEN(gGT)  SpecialNights_BetweenHud(gGT, true)
+#define MAINFRAME_HUD_CLOSE(gGT) SpecialNights_BetweenHud(gGT, false)
+#else
+#define MAINFRAME_HUD_OPEN(gGT)  ((void)0)
+#define MAINFRAME_HUD_CLOSE(gGT) ((void)0)
+#endif
+
 #if defined(CTR_NATIVE) && defined(CTR_INTERNAL)
 #include <platform/native_perf.h>
 #define MAINFRAME_PERF_BEGIN(bucket) NativePerf_BeginScope(bucket)
@@ -452,7 +461,7 @@ static void MainFrame_RtHeadlights(struct GameTracker *gGT)
 		{
 			// The shadow of an arch is no reason to turn them on, nor a hole in the
 			// roof to turn them off. Two karts are looked at per frame.
-			if (((gGT->timer + i) & 3) == 0)
+			if ((((gGT->timer + i) & 3) == 0) && !SpecialNights_IsBetween())
 			{
 				const b32 dark = MainFrame_RtIsDark(gGT, driver, s_lights[i].on);
 				s_lights[i].change = (dark != s_lights[i].on) ? s_lights[i].change + elapsed * 4 : 0;
@@ -595,8 +604,10 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 #endif
 
 	MAINFRAME_PERF_BEGIN(NATIVE_PERF_BUCKET_MAINFRAME_SETUP);
+	MAINFRAME_HUD_OPEN(gGT);
 	DrawUnpluggedMsg(gGT, gGamepads);
 	DrawFinalLap(gGT);
+	MAINFRAME_HUD_CLOSE(gGT);
 
 	ElimBG_HandleState(gGT);
 
@@ -664,7 +675,9 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 	MAINFRAME_PERF_END(NATIVE_PERF_BUCKET_MAINFRAME_EFFECTS);
 
 	MAINFRAME_PERF_BEGIN(NATIVE_PERF_BUCKET_MAINFRAME_HUD);
+	MAINFRAME_HUD_OPEN(gGT);
 	RenderAllHUD(gGT);
+	MAINFRAME_HUD_CLOSE(gGT);
 	MAINFRAME_PERF_END(NATIVE_PERF_BUCKET_MAINFRAME_HUD);
 
 	MAINFRAME_PERF_BEGIN(NATIVE_PERF_BUCKET_MAINFRAME_EFFECTS);
@@ -749,7 +762,9 @@ void MainFrame_RenderFrame(struct GameTracker *gGT, struct GamepadSystem *gGamep
 		    // if not in main menu
 		    ((gGT->gameMode1 & (GAME_CUTSCENE | ADVENTURE_ARENA | MAIN_MENU)) == 0) && dotLightsLoadReady && !MAINFRAME_ON_STAGE())
 		{
+			MAINFRAME_HUD_OPEN(gGT);
 			DotLights_AudioAndVideo(gGT);
+			MAINFRAME_HUD_CLOSE(gGT);
 		}
 
 		if ((gGT->renderFlags & RENDER_FLAG_SPLIT_SCREEN_LINES) != 0)

@@ -20,6 +20,9 @@ b32 NativeDisplay_RetailTracks(void);
 b32 NativeDisplay_VertexSnapping(void);
 // The PS1's dot pattern, and with ray tracing its 15-bit color.
 b32 NativeDisplay_Dithering(void);
+// Pictures a second: 30, as many as the game makes, or 60 or 120 with some in between
+// (game/SpecialNightsBetween.c).
+s32 NativeDisplay_GetFrameRate(void);
 s32 NativeDisplay_GetRenderScaleOverride(void);
 // While the game runs. Fullscreen changes when the window's events are next handled; the
 // others show with the next frame, except the retail ones: with the next level.
@@ -29,6 +32,7 @@ void NativeDisplay_SetRetailKarts(b32 on);
 void NativeDisplay_SetRetailTracks(b32 on);
 void NativeDisplay_SetVertexSnapping(b32 on);
 void NativeDisplay_SetDithering(b32 on);
+void NativeDisplay_SetFrameRate(s32 perSecond);
 void NativeDisplay_SetRenderScale(s32 scale);
 // The scale in use, when 0 (auto) is set too.
 s32 NativeDisplay_GetRenderScale(void);

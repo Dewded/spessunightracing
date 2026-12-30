@@ -92,6 +92,7 @@ global_variable const struct NativePerfBucketInfo s_bucketInfo[NATIVE_PERF_BUCKE
     {"lighting_size_ms", 1},
     {"draw_wait_ms", 1},
     {"draw_start_ms", 1},
+    {"between_ms", 0},
 };
 
 global_variable FILE *s_csvFile;

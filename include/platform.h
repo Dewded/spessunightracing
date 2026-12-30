@@ -25,6 +25,8 @@ void Platform_HandOver(void);
 // drawing looks at any more. It may be drawn while the game goes on with the next frame
 // (platform/native_draw.h); DrawSync waits for it.
 void Platform_SubmitPicture(u32 *ot);
+// The same for a picture between two of the game's, and the end of its frame.
+void Platform_SubmitBetween(u32 *ot);
 void Platform_PresentVRAMDisplay(void);
 void Platform_PinVRAMDisplayFrames(int frameCount);
 void Platform_PinVRAMDisplayRect(int x, int y, int w, int h, int frameCount);
@@ -32,6 +34,10 @@ int Platform_GetVBlankCount(void);
 void Platform_WaitUntilVBlank(int targetVBlank);
 // Emits the VBlanks that already passed, without waiting for the next one.
 void Platform_EmitDueVBlanks(void);
+// When the next one is due, in ticks of SDL_GetPerformanceCounter(), and how long after the
+// one before it. Waiting for a time emits none, but the music may go on.
+u64 Platform_NextVBlank(u64 *step);
+void Platform_WaitUntil(u64 time);
 void Platform_PollHostEvents(void);
 int Platform_PollInput(void);
 

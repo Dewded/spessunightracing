@@ -48,6 +48,7 @@ global_variable struct
 {
 	u32 *ot;
 	b32 away; // it does its own end of the frame, see Platform_SubmitPicture
+	b32 between;
 	b32 shown;
 	u64 start;
 	u64 lighting;
@@ -501,8 +502,16 @@ void Platform_SubmitPicture(u32 *ot)
 	s_picture.ot = ot;
 	s_picture.away = true;
 	Platform_HandOver();
-	NativeRenderer_HandOver();
+	NativeRenderer_HandOver(s_picture.between);
 	NativeDraw_Run(Platform_DrawPicture, Platform_PictureDrawn);
+}
+
+void Platform_SubmitBetween(u32 *ot)
+{
+	s_picture.between = true;
+	Platform_SubmitPicture(ot);
+	Platform_EndFrame();
+	s_picture.between = false;
 }
 
 // NOTE(aalhendi): Frame timing is handled by VSync() in the platform layer,
@@ -516,7 +525,7 @@ void Platform_EndFrame(void)
 		Platform_HandOver();
 		if (s_platformBeginScene)
 		{
-			NativeRenderer_HandOver();
+			NativeRenderer_HandOver(s_picture.between);
 		}
 		Platform_EndPicture();
 		Platform_PictureDrawn();
@@ -732,6 +741,7 @@ int NikoGetEnterKey(void)
 #define NATIVE_VSYNC_SPIN_US     200
 
 global_variable u64 s_nextVBlankCounter = 0;
+global_variable u64 s_vblankStep = 0; // the time up to the next one
 global_variable u64 s_vblankRemainder = 0;
 global_variable int s_nativeVBlankCount = 0;
 
@@ -749,6 +759,7 @@ internal void Native_AdvanceVBlankTarget(void)
 
 	const u64 step = NativePace_Step(numer / NATIVE_GPU_CLOCK_HZ);
 	s_nextVBlankCounter += step;
+	s_vblankStep = step;
 	s_vblankRemainder += numer % NATIVE_GPU_CLOCK_HZ;
 	if (s_vblankRemainder >= NATIVE_GPU_CLOCK_HZ)
 	{
@@ -770,7 +781,7 @@ internal void Native_EnsureVBlankTarget(void)
 	}
 }
 
-internal void Native_WaitUntilVBlankTarget(void)
+internal void Native_WaitUntil(u64 target)
 {
 	const u64 freq = SDL_GetPerformanceFrequency();
 	const u64 spinWindow = Native_CounterFromMicroseconds(freq, NATIVE_VSYNC_SPIN_US);
@@ -782,21 +793,21 @@ internal void Native_WaitUntilVBlankTarget(void)
 	{
 		const u64 now = SDL_GetPerformanceCounter();
 
-		if (now >= s_nextVBlankCounter)
+		if (now >= target)
 		{
 			NativeRt_ReportWait(now - start);
 			NativePerf_EndScope(NATIVE_PERF_BUCKET_VSYNC_WAIT);
 			return;
 		}
 
-		u64 remaining = s_nextVBlankCounter - now;
+		u64 remaining = target - now;
 		if (remaining <= spinWindow)
 		{
 			// NOTE(penta3): OS sleeps can wake late. Sleep while safely far from
 			// the VBlank target (high-res waitable timer), then spin only this
 			// final small window so the native VBlank emitter is paced by our
 			// clock, not the OS scheduler.
-			while (SDL_GetPerformanceCounter() < s_nextVBlankCounter)
+			while (SDL_GetPerformanceCounter() < target)
 			{
 			}
 
@@ -888,7 +899,7 @@ internal int Native_CatchUpDueVBlanks(void)
 internal void Native_WaitAndEmitVBlank(void)
 {
 	Native_EnsureVBlankTarget();
-	Native_WaitUntilVBlankTarget();
+	Native_WaitUntil(s_nextVBlankCounter);
 	Native_EmitVBlank();
 	Native_AdvanceVBlankTarget();
 }
@@ -947,6 +958,20 @@ void Platform_EmitDueVBlanks(void)
 	NativeReplayScheduler_RecordVSyncPacket(emittedVBlanks);
 #endif
 	(void)emittedVBlanks;
+}
+
+u64 Platform_NextVBlank(u64 *step)
+{
+	Native_EnsureVBlankTarget();
+	*step = s_vblankStep;
+	return s_nextVBlankCounter;
+}
+
+void Platform_WaitUntil(u64 time)
+{
+	NativeBeat_Open();
+	Native_WaitUntil(time);
+	NativeBeat_Close();
 }
 
 int Platform_GetVBlankCount(void)

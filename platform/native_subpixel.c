@@ -9,6 +9,8 @@
 #define NATIVE_SUBPIXEL_SWEEPS 100
 #define NATIVE_SUBPIXEL_SWEPT  (NATIVE_SUBPIXEL_NOTES / NATIVE_SUBPIXEL_SWEEPS + 1)
 #define NATIVE_SUBPIXEL_SPANS  4096
+// The game's two buffers of polygons, and those for pictures between its steps.
+#define NATIVE_SUBPIXEL_FRAMES 4
 // Which eighths of a pixel are told apart for halves. With those a view of a quarter of
 // the screen moves just like one player's.
 #define NATIVE_SUBPIXEL_PARTS 4
@@ -36,7 +38,8 @@ struct NativeSubpixelSpan
 	s32 view;
 };
 
-// The frame on its way to the screen and the one being built.
+// Of those one is on its way to the screen, one may be needed for that as well, and one is
+// being built.
 struct NativeSubpixelFrame
 {
 	u32 primStart;
@@ -46,15 +49,20 @@ struct NativeSubpixelFrame
 	s32 spanCount;
 	s32 found; // the last one asked for, most likely the next one too
 	s32 sweep;
+	u8 stamp;
+	u32 number; // counts all frames
 };
 
 int g_nativeSubpixelActive;
 
 global_variable struct
 {
-	struct NativeSubpixelFrame frames[2];
+	struct NativeSubpixelFrame frames[NATIVE_SUBPIXEL_FRAMES];
 	struct NativeSubpixelFrame *drawn; // what the drawing looks in
-	s32 building;
+	struct NativeSubpixelFrame *under; // and for what isn't there, in this one, if any
+	struct NativeSubpixelFrame *nextUnder;
+	struct NativeSubpixelFrame *building;
+	u32 number;
 	u8 stamp;
 	enum NativeSubpixelMode mode;
 	struct NativeSubpixelView *view;
@@ -64,18 +72,34 @@ global_variable struct
 	s32 depthShift;
 } s_subpixel;
 
+// The one for this buffer, or else the oldest.
+internal struct NativeSubpixelFrame *NativeSubpixel_FindFrame(const void *primStart)
+{
+	struct NativeSubpixelFrame *oldest = NULL;
+	for (s32 i = 0; i < NATIVE_SUBPIXEL_FRAMES; i++)
+	{
+		struct NativeSubpixelFrame *frame = &s_subpixel.frames[i];
+		if ((frame->number != 0) && (frame->primStart == (u32)primStart))
+		{
+			return frame;
+		}
+		if ((oldest == NULL) || (frame->number < oldest->number))
+		{
+			oldest = frame;
+		}
+	}
+	return oldest;
+}
+
 void NativeSubpixel_NewFrame(const void *primStart, const void *primEnd, enum NativeSubpixelMode mode)
 {
 	struct NativeSubpixelFrame *frame;
 
 	s_subpixel.view = NULL;
 	g_nativeSubpixelActive = NATIVE_SUBPIXEL_WHOLE;
-	if (s_subpixel.frames[s_subpixel.building].primStart != (u32)primStart)
-	{
-		s_subpixel.building = 1 - s_subpixel.building;
-	}
-	frame = &s_subpixel.frames[s_subpixel.building];
-	if (frame == s_subpixel.drawn)
+	frame = NativeSubpixel_FindFrame(primStart);
+	s_subpixel.building = frame;
+	if ((frame == s_subpixel.drawn) || (frame == s_subpixel.under))
 	{
 		NativeDraw_Wait();
 	}
@@ -88,8 +112,10 @@ void NativeSubpixel_NewFrame(const void *primStart, const void *primEnd, enum Na
 	frame->primEnd = (u32)primEnd;
 	frame->spanCount = 0;
 	frame->found = 0;
+	frame->number = ++s_subpixel.number;
 	// 0 is the frame of notes never written.
-	s_subpixel.stamp = (u8)((s_subpixel.stamp == 255) ? 1 : s_subpixel.stamp + 1);
+	frame->stamp = (u8)((frame->stamp == 255) ? 1 : frame->stamp + 1);
+	s_subpixel.stamp = frame->stamp;
 	if ((frame->views != NULL) && (mode != NATIVE_SUBPIXEL_WHOLE))
 	{
 		// Stamps come round again. A few notes go every frame, all of them before that.
@@ -109,7 +135,7 @@ void NativeSubpixel_Begin(s32 view, s32 depthShift, const void *cursor)
 	{
 		return;
 	}
-	s_subpixel.view = &s_subpixel.frames[s_subpixel.building].views[view];
+	s_subpixel.view = &s_subpixel.building->views[view];
 	s_subpixel.view->frame = s_subpixel.stamp;
 	s_subpixel.viewIndex = view;
 	s_subpixel.viewStart = (u32)cursor;
@@ -119,10 +145,10 @@ void NativeSubpixel_Begin(s32 view, s32 depthShift, const void *cursor)
 
 void NativeSubpixel_End(const void *cursor)
 {
-	struct NativeSubpixelFrame *frame = &s_subpixel.frames[s_subpixel.building];
+	struct NativeSubpixelFrame *frame = s_subpixel.building;
 	const u32 start = s_subpixel.viewStart;
 	const u32 end = (u32)cursor;
-	const b32 open = s_subpixel.view != NULL;
+	const b32 open = (s_subpixel.view != NULL) && (frame != NULL);
 
 	s_subpixel.view = NULL;
 	g_nativeSubpixelActive = NATIVE_SUBPIXEL_WHOLE;
@@ -218,7 +244,15 @@ void NativeSubpixel_NoteExact(f32 x, f32 y)
 
 void NativeSubpixel_HandOver(void)
 {
-	s_subpixel.drawn = &s_subpixel.frames[s_subpixel.building];
+	s_subpixel.drawn = s_subpixel.building;
+	s_subpixel.under = s_subpixel.nextUnder;
+	s_subpixel.nextUnder = NULL;
+}
+
+void NativeSubpixel_AlsoDraws(const void *primStart)
+{
+	struct NativeSubpixelFrame *frame = NativeSubpixel_FindFrame(primStart);
+	s_subpixel.nextUnder = (frame->primStart == (u32)primStart) ? frame : NULL;
 }
 
 const struct NativeSubpixelView *NativeSubpixel_FindView(const void *polygon)
@@ -226,6 +260,10 @@ const struct NativeSubpixelView *NativeSubpixel_FindView(const void *polygon)
 	const u32 at = (u32)polygon;
 	struct NativeSubpixelFrame *frame = s_subpixel.drawn;
 
+	if ((frame != NULL) && ((at < frame->primStart) || (at >= frame->primEnd)))
+	{
+		frame = s_subpixel.under;
+	}
 	if ((frame == NULL) || (at < frame->primStart) || (at >= frame->primEnd))
 	{
 		return NULL;

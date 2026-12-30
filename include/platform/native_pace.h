@@ -19,6 +19,10 @@ void NativePace_Presented(u64 done);
 
 // For how many refreshes of the screen the picture before the last one was shown; 0: unknown.
 s32 NativePace_Refreshes(void);
+// How many pictures there are for two VBlanks: 1, 2 or 4. And how many of them were shown for
+// a refresh or more too many, since this was asked last.
+void NativePace_SetPictures(s32 count);
+s32 NativePace_TakeSlips(void);
 
 // In step right now, and how many refreshes a second the screen has (0: unknown).
 b32 NativePace_InStep(void);

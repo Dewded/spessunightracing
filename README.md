@@ -188,6 +188,7 @@ saved settings, for that start only.
 | `--retail-tracks` | Retail's reduced multiplayer track versions in 2P-4P instead of the 1P track |
 | `--no-snapping` | Corners of polygons are drawn where they belong instead of jumping from pixel to pixel. Not on the reduced tracks of `--retail-tracks` |
 | `--no-dithering` | Without the PS1's dot pattern |
+| `--frame-rate N` | Pictures a second in races: `30` (default, as on the PS1), `60` or `120`. See [FRAME RATE](#frame-rate) |
 | `--retail-clock` | Exactly the PS1's 59.8 pictures a second. Otherwise the game keeps in step with a 60, 120 or 240 Hz screen (Windows), so that no picture stays on it for too long |
 
 `--scale 1 --4x3` reproduces the original presentation.
@@ -197,7 +198,20 @@ track and the number of players. A text file with the same name notes where each
 drawn where in each view. When you report a glitch, send both.
 
 **If the game stutters**: after each race the log has a few lines that begin with `[Frames]`. They say how many pictures came
-late, when, and which part of the game took longer than usual.
+late, when, and which part of the game took longer than usual. With FRAME RATE at 60 or 120 they also say how many extra
+pictures were shown, and how many were left out because there was no time for them.
+
+## FRAME RATE
+
+CTR moves everything 30 times a second, and that stays so: steering, speeds, turbos, items and the computer drivers are the
+same at every setting. **SETTINGS > GRAPHICS > FRAME RATE** at 60 or 120 shows more pictures of it. Between two steps the
+game draws the karts, the items and the cameras part of the way from one to the next.
+
+- **No added delay**: each step's own picture comes at the same moment as at 30. The extra ones come before it.
+- **Races only**, with 1 to 4 players. Menus, replays, cutscenes and the podium stay at 30.
+- The numbers, the map and the turbo meter change 30 times a second, and so do the poses of the characters.
+- When there is no time for an extra picture, it is left out, and the race goes on as at 30.
+- With ray tracing on AUTO, each picture gets a smaller share of the time, so the light is drawn less finely.
 
 ## SETTINGS in the main menu
 
@@ -206,7 +220,7 @@ rate, there at once. It starts on Derek's Gullet; the TRACKS page can put any ot
 
 | Page (**L1/R1**) | What is on it |
 |---|---|
-| GRAPHICS | Ray tracing (off, or how finely), night, light bounces, sharpness, 16:9 or 4:3, fullscreen, vertex snapping and dithering, frame times on the screen, kart models and track detail in split screen |
+| GRAPHICS | Ray tracing (off, or how finely), night, light bounces, sharpness, 16:9 or 4:3, fullscreen, frame rate, vertex snapping and dithering, frame times on the screen, kart models and track detail in split screen |
 | SOUND | Volume of effects, music and voices |
 | TRACKS | How each track is lit, by day and by night. Pick any track on the top row, and the scene behind the panel becomes that track in its own light. These are the settings of [LIGHTING](#ray-traced-lighting-and-the-lighting-editor) in the pause menu, where you see them on the track itself |
 

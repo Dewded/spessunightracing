@@ -53,6 +53,8 @@ s32 NativeSubpixel_Area(const s16 corners[3][2]);
 struct NativeSubpixelView;
 // In the frame that was handed over last: the game may already be building the next one.
 void NativeSubpixel_HandOver(void);
+// The frame that is handed over next also shows polygons of the one that lies in this buffer.
+void NativeSubpixel_AlsoDraws(const void *primStart);
 const struct NativeSubpixelView *NativeSubpixel_FindView(const void *polygon);
 // How far the corner is from its pixel: eighths to the right, -8 to 7, and 16 times the
 // eighths down, -7 to 7.

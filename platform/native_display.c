@@ -20,6 +20,7 @@ global_variable b32 s_displayRetailTracks = false;
 global_variable b32 s_displayNoSnapping;
 global_variable b32 s_displayNoDithering;
 global_variable s32 s_displayRenderScale = 0;
+global_variable s32 s_displayFrameRate = 30;
 
 internal const char *NativeDisplay_ArgValue(int argc, char **argv, const char *name)
 {
@@ -50,6 +51,12 @@ internal b32 NativeDisplay_ArgPresent(int argc, char **argv, const char *name)
 int NativeDisplay_ConfigureFromArgs(int argc, char **argv)
 {
 	const char *scaleArg = NativeDisplay_ArgValue(argc, argv, "--scale");
+	const char *rateArg = NativeDisplay_ArgValue(argc, argv, "--frame-rate");
+
+	if (rateArg != NULL)
+	{
+		NativeDisplay_SetFrameRate((s32)strtol(rateArg, NULL, 10));
+	}
 
 	if (NativeDisplay_ArgPresent(argc, argv, "--4x3"))
 	{
@@ -138,6 +145,16 @@ void NativeDisplay_SetDithering(b32 on)
 {
 	NativeDraw_Wait();
 	s_displayNoDithering = !on;
+}
+
+s32 NativeDisplay_GetFrameRate(void)
+{
+	return s_displayFrameRate;
+}
+
+void NativeDisplay_SetFrameRate(s32 perSecond)
+{
+	s_displayFrameRate = (perSecond >= 120) ? 120 : ((perSecond >= 60) ? 60 : 30);
 }
 
 b32 NativeDisplay_RetailKarts(void)

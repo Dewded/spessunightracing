@@ -21,7 +21,10 @@ void NativeRenderer_ResolveMainTarget(void);
 // frame's picture to be there next frame, when a blur starts.
 void NativeRenderer_QueueScreenBlur(int view, int x, int y, int w, int h, int insetX, int insetY);
 void NativeRenderer_KeepScreenForBlur(void);
-void NativeRenderer_HandOver(void); // what was asked for goes to the frame that is drawn now
+// What was asked for goes to the frame that is drawn now. again: it is wanted for the next one, too.
+void NativeRenderer_HandOver(b32 again);
+// How many pictures there are for each the game makes itself: a blur has to last as long.
+void NativeRenderer_SetPictures(s32 count);
 void NativeRenderer_ApplyScreenBlur(void);
 void NativeRenderer_PresentMainTarget(void);
 void NativeRenderer_PresentVRAMDisplay(void);

@@ -202,6 +202,7 @@ global_variable GLint s_presentVramSourceRectLoc = -1;
 struct NativeScreenBlurWish
 {
 	b32 keep;
+	s32 pictures;
 	b32 queued[NATIVE_RENDERER_BLUR_VIEWS];
 	// PS1 display pixels: x, y, w, h, insetX, insetY
 	s32 view[NATIVE_RENDERER_BLUR_VIEWS][6];
@@ -213,6 +214,7 @@ struct NativeScreenBlur
 	b32 lastValid;
 	struct NativeScreenBlurWish next; // for the frame the game is building
 	struct NativeScreenBlurWish now;  // for the one that is drawn
+	s32 pictures;                     // for each the game makes itself, 0 and 1: no others
 	GLuint shader;
 	GLint targetLoc;
 	GLint sourceLoc;
@@ -2522,10 +2524,19 @@ void NativeRenderer_QueueScreenBlur(int view, int x, int y, int w, int h, int in
 	s_screenBlur.next.keep = true;
 }
 
-void NativeRenderer_HandOver(void)
+void NativeRenderer_HandOver(b32 again)
 {
+	s_screenBlur.next.pictures = s_screenBlur.pictures;
 	s_screenBlur.now = s_screenBlur.next;
-	SDL_memset(&s_screenBlur.next, 0, sizeof(s_screenBlur.next));
+	if (!again)
+	{
+		SDL_memset(&s_screenBlur.next, 0, sizeof(s_screenBlur.next));
+	}
+}
+
+void NativeRenderer_SetPictures(s32 count)
+{
+	s_screenBlur.pictures = count;
 }
 
 void NativeRenderer_ApplyScreenBlur(void)
@@ -2566,6 +2577,12 @@ void NativeRenderer_ApplyScreenBlur(void)
 		glEnable(GL_BLEND);
 		glBlendEquation(GL_FUNC_ADD);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		if (blur->now.pictures > 1)
+		{
+			// Half of the last picture stays, after as much time as the game takes for one.
+			glBlendColor(0.0f, 0.0f, 0.0f, powf(0.5f, 1.0f / (float)blur->now.pictures));
+			glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
+		}
 		// alpha is the PS1 mask bit
 		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
 		glUseProgram(blur->shader);

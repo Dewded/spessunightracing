@@ -175,6 +175,8 @@ struct NativeRtTimings
 	s32 steps;
 };
 void NativeRt_GetTimings(struct NativeRtTimings *out);
+// How many pictures there are for each step of the game: 1, 2 or 4.
+void NativeRt_SetPictures(s32 count);
 // Renderer side: the GPU's times for one frame (picture .. composite).
 void NativeRt_ReportGpuTimes(const float *milliseconds);
 // Platform side: time spent waiting for the frame's turn.

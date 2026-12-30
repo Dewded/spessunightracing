@@ -39,6 +39,8 @@ struct NativeHitch
 	s32 late;
 	s32 slips; // pictures shown for a refresh or more too many
 	s32 inStep;
+	s32 between; // pictures shown between those of the game, and those it was too slow for
+	s32 leftOut;
 	u32 beats; // of the music, that the game was too late for, before the race
 	s32 steps; // how often ray tracing changed its quality
 	s32 step;
@@ -58,6 +60,12 @@ global_variable const char *s_nativeHitchNote[2]; // of this frame and the one b
 void NativeHitch_Note(const char *what)
 {
 	s_nativeHitchNote[0] = what;
+}
+
+void NativeHitch_Between(s32 shown, s32 leftOut)
+{
+	s_nativeHitch.between += shown;
+	s_nativeHitch.leftOut += leftOut;
 }
 
 // Those without a name hold others, or only wait.
@@ -93,6 +101,8 @@ internal const char *NativeHitch_Name(s32 bucket)
 		return "music";
 	case NATIVE_PERF_BUCKET_REPLAY_RECORD:
 		return "recording the replay";
+	case NATIVE_PERF_BUCKET_BETWEEN:
+		return "the picture in between";
 	case NATIVE_PERF_BUCKET_INPUT:
 		return "controllers and window";
 	case NATIVE_PERF_BUCKET_AUDIO_LOCK:
@@ -136,6 +146,10 @@ void NativeHitch_Write(void)
 	{
 		Platform_Log("[Frames] screen %.2f Hz, in step with it for %d %% of them, %d stayed on it too long. Windows told of it at least every %.2f s\n",
 		             (double)NativePace_ScreenHz(), (int)(h->inStep * 100 / h->counted), (int)h->slips, (double)h->mostAge);
+	}
+	if (h->between + h->leftOut > 0)
+	{
+		Platform_Log("[Frames] in between: %d more pictures shown, %d left out because there was no time for them\n", (int)h->between, (int)h->leftOut);
 	}
 	if (NativeBeat_Saved() != h->beats)
 	{
@@ -277,6 +291,7 @@ void NativeHitch_Frame(const struct NativePerfFrameInfo *info, const f64 *bucket
 		return;
 	}
 
+	const s32 slips = NativePace_TakeSlips();
 	const b32 late = whole > NATIVE_HITCH_LATE_MS;
 	if (late)
 	{
@@ -296,9 +311,8 @@ void NativeHitch_Frame(const struct NativePerfFrameInfo *info, const f64 *bucket
 	h->mostWork = SDL_max(h->mostWork, (float)work);
 	h->longest = SDL_max(h->longest, (float)whole);
 	h->inStep += NativePace_InStep() ? 1 : 0;
-	// Two VBlanks of the game are this many refreshes of the screen, and one more.
 	h->mostAge = SDL_max(h->mostAge, NativePace_Age());
-	h->slips += ((float)NativePace_Refreshes() > NativePace_ScreenHz() * 2.0f / 59.817f + 0.9f) ? 1 : 0;
+	h->slips += slips;
 	for (s32 i = 0; i < NATIVE_PERF_BUCKET_COUNT; i++)
 	{
 		const float ms = (float)bucketMs[i];

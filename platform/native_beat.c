@@ -24,6 +24,7 @@ global_variable struct
 	SDL_Mutex *sound;    // the game has it, except between Open and Close
 	s32 open;            // how deep
 	b32 given;           // the game has let go of it
+	b32 held;            // not even then
 
 	// Only for the one who has the mutex.
 	void (*play)(void);
@@ -119,7 +120,7 @@ internal b32 NativeBeat_Start(void)
 // A replay of what was pressed plays the sound picture by picture.
 internal b32 NativeBeat_Allowed(void)
 {
-	if (s_nativeBeat.off || s_nativeBeat.failed || NativeAudio_IsDeterministicRenderMode())
+	if (s_nativeBeat.off || s_nativeBeat.failed || s_nativeBeat.held || NativeAudio_IsDeterministicRenderMode())
 	{
 		return false;
 	}
@@ -161,6 +162,11 @@ void NativeBeat_Close(void)
 		SDL_LockMutex(s_nativeBeat.sound);
 		s_nativeBeat.given = false;
 	}
+}
+
+void NativeBeat_Hold(b32 on)
+{
+	s_nativeBeat.held = on;
 }
 
 void NativeBeat_Play(void (*play)(void))

@@ -20,6 +20,8 @@ void NativeBeat_SetOff(b32 off);
 // be nested, and do nothing on other threads.
 void NativeBeat_Open(void);
 void NativeBeat_Close(void);
+// Meanwhile Open does nothing. For the game's thread, while nothing is open.
+void NativeBeat_Hold(b32 on);
 
 // The game's VBlank: plays its beat, unless that is done.
 void NativeBeat_Play(void (*play)(void));

@@ -48,6 +48,7 @@ enum SpecialNightsSetRow
 	SN_SET_ROW_SCALE,
 	SN_SET_ROW_SHAPE,
 	SN_SET_ROW_FULLSCREEN,
+	SN_SET_ROW_FRAME_RATE,
 	SN_SET_ROW_SNAPPING,
 	SN_SET_ROW_DITHERING,
 	SN_SET_ROW_TIMINGS,
@@ -69,12 +70,13 @@ struct SpecialNightsSetRowInfo
 };
 
 global_variable const struct SpecialNightsSetRowInfo s_snSetRows[SN_SET_ROW_COUNT] = {
-    [SN_SET_ROW_RT] = {"LIGHT", "RAY TRACING", "AUTO KEEPS IT AT 30 FRAMES A SECOND"},
+    [SN_SET_ROW_RT] = {"LIGHT", "RAY TRACING", "AUTO KEEPS THE FRAME RATE UP"},
     [SN_SET_ROW_NIGHT] = {NULL, "NIGHT", "MOONLIGHT AND HEADLIGHTS"},
     [SN_SET_ROW_BOUNCES] = {NULL, "LIGHT BOUNCES", "MORE FILLS THE SHADE, AND COSTS TIME"},
     [SN_SET_ROW_SCALE] = {"PICTURE", "SHARPNESS", "TIMES THE ORIGINAL. AUTO FITS THE WINDOW"},
     [SN_SET_ROW_SHAPE] = {NULL, "SHAPE", "4:3 IS THE ORIGINAL PICTURE"},
     [SN_SET_ROW_FULLSCREEN] = {NULL, "FULLSCREEN", "F11 DOES THE SAME"},
+    [SN_SET_ROW_FRAME_RATE] = {NULL, "FRAME RATE", "30 IS THE ORIGINAL. IT PLAYS THE SAME"},
     [SN_SET_ROW_SNAPPING] = {NULL, "VERTEX SNAPPING", "CORNERS JUMP BY WHOLE PIXELS, AS ON THE PS1"},
     [SN_SET_ROW_DITHERING] = {NULL, "DITHERING", "THE DOT PATTERN OF THE PS1"},
     [SN_SET_ROW_TIMINGS] = {NULL, "FRAME TIMES", "MILLISECONDS ON SCREEN, IN RACES TOO"},
@@ -86,9 +88,9 @@ global_variable const struct SpecialNightsSetRowInfo s_snSetRows[SN_SET_ROW_COUN
     [SN_SET_ROW_TRACK] = {NULL, "", "LEFT AND RIGHT: ANOTHER TRACK"},
 };
 
-global_variable const u8 s_snSetGraphics[] = {SN_SET_ROW_RT,      SN_SET_ROW_NIGHT,      SN_SET_ROW_BOUNCES,  SN_SET_ROW_SCALE,
-                                              SN_SET_ROW_SHAPE,   SN_SET_ROW_FULLSCREEN, SN_SET_ROW_SNAPPING, SN_SET_ROW_DITHERING,
-                                              SN_SET_ROW_TIMINGS, SN_SET_ROW_KARTS,      SN_SET_ROW_TRACKS};
+global_variable const u8 s_snSetGraphics[] = {SN_SET_ROW_RT,        SN_SET_ROW_NIGHT,      SN_SET_ROW_BOUNCES,    SN_SET_ROW_SCALE,
+                                              SN_SET_ROW_SHAPE,     SN_SET_ROW_FULLSCREEN, SN_SET_ROW_FRAME_RATE, SN_SET_ROW_SNAPPING,
+                                              SN_SET_ROW_DITHERING, SN_SET_ROW_TIMINGS,    SN_SET_ROW_KARTS,      SN_SET_ROW_TRACKS};
 global_variable const u8 s_snSetSound[] = {SN_SET_ROW_EFFECTS, SN_SET_ROW_MUSIC, SN_SET_ROW_VOICES};
 global_variable const u8 s_snSetTracks[] = {
     SN_SET_ROW_TRACK,
@@ -342,6 +344,13 @@ internal void SpecialNights_StepSetRow(s32 row, s32 direction)
 	case SN_SET_ROW_FULLSCREEN:
 		NativeSettings_Set(NATIVE_SETTING_FULLSCREEN, !NativeSettings_Get(NATIVE_SETTING_FULLSCREEN));
 		break;
+	case SN_SET_ROW_FRAME_RATE:
+	{
+		// 30, 60, 120, and round again.
+		const s32 rate = NativeSettings_Get(NATIVE_SETTING_FRAME_RATE);
+		NativeSettings_Set(NATIVE_SETTING_FRAME_RATE, (direction > 0) ? ((rate >= 120) ? 30 : rate * 2) : ((rate <= 30) ? 120 : rate / 2));
+		break;
+	}
 	case SN_SET_ROW_SNAPPING:
 		NativeSettings_Set(NATIVE_SETTING_SNAPPING, !NativeSettings_Get(NATIVE_SETTING_SNAPPING));
 		break;
@@ -407,6 +416,9 @@ internal void SpecialNights_SetRowValue(s32 row, char *out, s32 outBytes)
 	case SN_SET_ROW_FULLSCREEN:
 		text = NativeDisplay_IsFullscreen() ? "ON" : "OFF";
 		break;
+	case SN_SET_ROW_FRAME_RATE:
+		snprintf(out, (size_t)outBytes, "%d", (int)NativeDisplay_GetFrameRate());
+		return;
 	case SN_SET_ROW_SNAPPING:
 		text = NativeDisplay_VertexSnapping() ? "ON" : "OFF";
 		break;

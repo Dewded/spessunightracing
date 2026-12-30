@@ -438,6 +438,7 @@ u32 main(void)
 			NativePerf_BeginScope(NATIVE_PERF_BUCKET_REPLAY_RECORD);
 			SpecialNights_ReplayRecord(gGT);
 			NativePerf_EndScope(NATIVE_PERF_BUCKET_REPLAY_RECORD);
+			SpecialNights_BetweenFrame(gGT);
 			Platform_BeginFrame();
 #endif
 #if defined(CTR_NATIVE) && defined(CTR_INTERNAL)

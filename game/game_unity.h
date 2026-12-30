@@ -293,6 +293,7 @@
 #include "SpecialNightsReplayFiles.c"
 #include "SpecialNightsReplayWatch.c"
 #include "SpecialNightsReplaySession.c"
+#include "SpecialNightsBetween.c"
 #include "SlopCup/SlopCupArt.c"
 #include "SlopCup/SlopCupFactoryArt.c"
 #include "SlopCup/SlopCupEggArt.c"

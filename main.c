@@ -73,6 +73,7 @@
 // The game build logs GTE projections for RT lighting (standalone GTE tests do not).
 #define CTR_NATIVE_RT_CAPTURE 1
 #include "platform/native_gte_core.c"
+#include "platform/native_keep.c"
 #include "platform/native_glad.c"
 #include "platform/native_input.c"
 #include "platform/native_inline_c.c"

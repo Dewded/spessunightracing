@@ -11,6 +11,8 @@ void NativeHitch_Frame(const struct NativePerfFrameInfo *info, const f64 *bucket
 // Something happened that may take a while: named with this picture, or the next, if it
 // comes late. The text has to last.
 void NativeHitch_Note(const char *what);
+// Pictures between two of the game's: how many there were, and how many it had no time for.
+void NativeHitch_Between(s32 shown, s32 leftOut);
 // What there is so far.
 void NativeHitch_Write(void);
 

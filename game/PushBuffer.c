@@ -265,6 +265,7 @@ void PushBuffer_SetMatrixVP(struct PushBuffer *pb)
 #if defined(CTR_NATIVE)
 	// Special Nights: the slow cameras of replays turn in finer steps.
 	SpecialNights_StageCameraMatrix(pb, matrixDST);
+	SpecialNights_BetweenCamera(pb, matrixDST);
 #endif
 
 	pb->matrix_Camera.t[0] = pb->pos.x;

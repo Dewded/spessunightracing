@@ -256,6 +256,7 @@ struct NativeRtFrame
 	float bounceRange;
 	float sceneScale;
 	b32 haveFrameParams;
+	float share; // of a step of the game that this picture is, for what goes on with each
 
 	struct NativeRtLight lights[NATIVE_RT_LIGHT_CAPACITY];
 	s32 lightCount;
@@ -337,6 +338,7 @@ struct NativeRtState
 	u64 waitTicks;
 	float worst[2]; // this second and the last
 	u8 lateBySecond[NATIVE_RT_LATE_SECONDS];
+	s32 pictures; // for each step of the game, 0: one
 
 	// Night mode.
 	b32 night;
@@ -753,6 +755,7 @@ int NativeRt_BounceCount(int level)
 // The game runs at 30 frames a second. AUTO aims below that, for the frames that
 // cost more than the others. It leaves some room before it steps in: a graphics
 // card with little to do saves power, and takes longer for the same work.
+// With more pictures a second each of them gets less of all that.
 #define NATIVE_RT_FRAME_MS          33.4f
 #define NATIVE_RT_AUTO_HIGH_MS      28.0f // less detail above this
 #define NATIVE_RT_AUTO_LATE_MS      21.0f // or above this when frames do come late
@@ -833,9 +836,9 @@ internal void NativeRt_UpdateAuto(void)
 	{
 		return;
 	}
-	const float cost = t->haveGpu ? t->gpu : t->work;
+	const float cost = (t->haveGpu ? t->gpu : t->work) * (float)SDL_max(s_nativeRt.pictures, 1);
 	// Without the ray tracing it would be as slow: leave it.
-	const float traced = t->haveGpu ? (t->direct + t->bounce + t->filter) : cost;
+	const float traced = t->haveGpu ? ((t->direct + t->bounce + t->filter) * (float)SDL_max(s_nativeRt.pictures, 1)) : cost;
 	const float high = (s_nativeRt.autoLate > 0.15f) ? NATIVE_RT_AUTO_LATE_MS : NATIVE_RT_AUTO_HIGH_MS;
 	if ((step > 0) && (cost > high) && (traced > 2.0f))
 	{
@@ -904,9 +907,10 @@ internal void NativeRt_UpdateTimings(void)
 	const float frame = (float)((f64)(now - s_nativeRt.frameTicks) * toMs);
 	const float work = frame - (float)((f64)s_nativeRt.waitTicks * toMs);
 	const b32 usable = (s_nativeRt.frameTicks != 0) && (frame < 250.0f); // else it was loading
-	const u32 second = (s_nativeRt.next.number / 30u) % NATIVE_RT_LATE_SECONDS;
+	const u32 pictures = (u32)SDL_max(s_nativeRt.pictures, 1);
+	const u32 second = (s_nativeRt.next.number / (30u * pictures)) % NATIVE_RT_LATE_SECONDS;
 
-	if ((s_nativeRt.next.number % 30u) == 0u)
+	if ((s_nativeRt.next.number % (30u * pictures)) == 0u)
 	{
 		s_nativeRt.lateBySecond[second] = 0;
 		s_nativeRt.worst[1] = s_nativeRt.worst[0];
@@ -917,12 +921,17 @@ internal void NativeRt_UpdateTimings(void)
 		NativeRt_Average(&t->frame, frame);
 		NativeRt_Average(&t->work, SDL_max(work, 0.01f));
 		s_nativeRt.worst[0] = SDL_max(s_nativeRt.worst[0], frame);
-		const b32 late = frame > NATIVE_RT_FRAME_MS * 1.2f;
+		const b32 late = frame > NATIVE_RT_FRAME_MS / (float)pictures + NATIVE_RT_FRAME_MS * 0.2f;
 		s_nativeRt.lateBySecond[second] += late ? 1 : 0;
 		s_nativeRt.autoLate += ((late ? 1.0f : 0.0f) - s_nativeRt.autoLate) * 0.0625f;
 	}
 	s_nativeRt.frameTicks = now;
 	s_nativeRt.waitTicks = 0;
+}
+
+void NativeRt_SetPictures(s32 count)
+{
+	s_nativeRt.pictures = count;
 }
 
 void NativeRt_GetTimings(struct NativeRtTimings *out)
@@ -1337,7 +1346,7 @@ internal void NativeRt_UpdatePadColors(void)
 			{
 				for (int i = 0; i < 3; i++)
 				{
-					light->color[i] += (c[i] / peak - light->color[i]) * 0.06f;
+					light->color[i] += (c[i] / peak - light->color[i]) * 0.06f * s_nativeRtDraw.now.share;
 				}
 			}
 		}
@@ -3193,6 +3202,7 @@ void NativeRt_HandOver(void)
 	now->view = s_nativeRt.view;
 	now->step = NativeRt_StepIndex();
 	now->bounces = NativeRt_BounceCount(NativeRt_GetBounceLevel());
+	now->share = 1.0f / (float)SDL_max(s_nativeRt.pictures, 1);
 	// Without a capture in this frame there is only the last one's log.
 	now->log = (s_nativeRt.captureFrame == now->number + 1) ? s_nativeRt.captureLog : NULL;
 	NativeRt_LightPads(now);

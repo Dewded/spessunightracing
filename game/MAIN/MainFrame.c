@@ -8,8 +8,8 @@ static void MainFrame_RegisterGpuLinkRanges(struct GameTracker *gGT)
 	static const char *const swapchainLabels[2] = {"swapchain OT0", "swapchain OT1"};
 
 	const u32 swapchainOTBytes = ((u32)gGT->numPlyrCurrGame << 12) | 0x18u;
-	const void *starts[6];
-	size_t sizes[6];
+	const void *starts[6 + SN_BETWEEN_BUFFERS];
+	size_t sizes[6 + SN_BETWEEN_BUFFERS];
 	for (int i = 0; i < 2; i++)
 	{
 		struct DB *db = &gGT->db[i];
@@ -20,7 +20,11 @@ static void MainFrame_RegisterGpuLinkRanges(struct GameTracker *gGT)
 		starts[4 + i] = gGT->otSwapchainDB[i];
 		sizes[4 + i] = swapchainOTBytes;
 	}
-	if (NativeGpuLinks_AreRanges(starts, sizes, 6))
+	for (int i = 0; i < SN_BETWEEN_BUFFERS; i++)
+	{
+		starts[6 + i] = SpecialNights_BetweenBuffer(i, &sizes[6 + i]);
+	}
+	if (NativeGpuLinks_AreRanges(starts, sizes, 6 + SN_BETWEEN_BUFFERS))
 	{
 		return; // the last picture may still be drawn with them
 	}
@@ -41,6 +45,10 @@ static void MainFrame_RegisterGpuLinkRanges(struct GameTracker *gGT)
 	for (int i = 0; i < 2; i++)
 	{
 		NativeGpuLinks_RegisterRangeChecked(swapchainLabels[i], gGT->otSwapchainDB[i], swapchainOTBytes);
+	}
+	for (int i = 0; i < SN_BETWEEN_BUFFERS; i++)
+	{
+		NativeGpuLinks_RegisterRangeChecked("in between", starts[6 + i], sizes[6 + i]);
 	}
 }
 #endif

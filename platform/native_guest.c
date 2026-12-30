@@ -4,8 +4,9 @@
 
 #include <string.h>
 
-// The game draws into two buffers in turn, each with polygons of its own.
-#define NATIVE_GUEST_FRAMES 2
+// The game draws into two buffers in turn, each with polygons of its own, and what is shown
+// between its steps goes into two more.
+#define NATIVE_GUEST_FRAMES 4
 
 struct NativeGuestRange
 {
@@ -56,7 +57,11 @@ void NativeGuest_EndDrawing(const void *primCursor)
 	{
 		return;
 	}
-	struct NativeGuestRange *range = (s_guest.range[0].end == 0) ? &s_guest.range[0] : &s_guest.range[1];
+	struct NativeGuestRange *range = &s_guest.range[0];
+	while ((range->end != 0) && (range < &s_guest.range[NATIVE_GUEST_FRAMES - 1]))
+	{
+		range++;
+	}
 	range->start = start;
 	range->end = (u32)primCursor;
 }

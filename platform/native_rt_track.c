@@ -1146,7 +1146,7 @@ internal void NativeRt_LookFromLamp(struct NativeRtLamp *lamp)
 			break;
 		}
 	}
-	lamp->seen = SDL_clamp(lamp->seen + ((lamp->unseen < 30) ? 0.12f : -0.05f), 0.0f, 1.0f);
+	lamp->seen = SDL_clamp(lamp->seen + ((lamp->unseen < 30) ? 0.12f : -0.05f) * s_nativeRtDraw.now.share, 0.0f, 1.0f);
 	lamp->unseen++;
 }
 
@@ -1201,7 +1201,7 @@ internal void NativeRt_AddLamps(void)
 		}
 		if ((best > 7.0f) || !NativeRt_FrameShows(&s_nativeRtDraw.now, lamp->pos, lamp->radius))
 		{
-			lamp->seen = SDL_max(lamp->seen - 0.05f, 0.0f);
+			lamp->seen = SDL_max(lamp->seen - 0.05f * s_nativeRtDraw.now.share, 0.0f);
 			continue;
 		}
 		NativeRt_LookFromLamp(lamp);

@@ -43,6 +43,8 @@ struct NativePace
 	f64 count;     // refreshes since the start, up to the one above
 	f64 shown;     // the one before which the last picture was ready
 	s32 refreshes;
+	s32 pictures; // for each two VBlanks, 0: one
+	s32 slips;    // of them, since somebody asked
 	f64 age;  // of the last refresh there is news of, in seconds
 	b32 said; // that it is in step
 	s32 lines;
@@ -147,6 +149,18 @@ s32 NativePace_Refreshes(void)
 	return s_nativePace.refreshes;
 }
 
+void NativePace_SetPictures(s32 count)
+{
+	s_nativePace.pictures = count;
+}
+
+s32 NativePace_TakeSlips(void)
+{
+	const s32 slips = s_nativePace.slips;
+	s_nativePace.slips = 0;
+	return slips;
+}
+
 float NativePace_Age(void)
 {
 	return (float)s_nativePace.age;
@@ -209,6 +223,9 @@ void NativePace_Presented(u64 done)
 	const f64 shown = p->count + floor(after);
 	p->refreshes = before ? (s32)SDL_clamp(shown - p->shown, 0.0, 1000.0) : 0;
 	p->shown = shown;
+	// A picture is up for two VBlanks of the game, or its share of them.
+	const f64 usual = second / p->period * 2.0 / 59.817 / (f64)SDL_max(p->pictures, 1);
+	p->slips += ((f64)p->refreshes > usual + 0.9) ? 1 : 0;
 
 	const f64 off = NativePace_Wrap(after - NATIVE_PACE_GOAL);
 	p->off = p->known ? NativePace_Wrap(p->off + NATIVE_PACE_FOLLOW * NativePace_Wrap(off - p->off)) : off;
