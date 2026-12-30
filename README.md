@@ -332,6 +332,23 @@ test: `--track "Kiiltava muna"` or `--track shinyegg`.
   half.
 - The strings, the rain and the thunder are worked out by the game while you play. There are no samples in the repository.
 
+### The Slop Cup, track 4: Olga's Plumbing
+
+A lap along the bottom of the sea, through the works of a plumber who is also an octopus. A glass dome with a pool in its
+floor, a glass tunnel, a hall of pipes and pumps, a cave lit by eels, and a long half pipe that winds up around itself and
+comes down through the reef. Made by code like the other three, and found next to them in the track list. Quick test:
+`--track "Olga's Plumbing"` or `--track olga`.
+
+- **Olga** sits behind the dome and watches whoever leads. Two of her arms come up through the pool and slam down on the
+  floor, first one, then the other. They draw back before they strike.
+- **The pool** is a real hole. Go round it, or hit the ramp in front of it on the boost pads and fly over.
+- **The gap in the hall** has a ramp too. The pads before it carry you over.
+- **Eels** jump from tank to tank across one half of the road, then the other. A flicker shows which half is next.
+- **In the pipe** valve wheels swing from side to side. Ride up the wall the other way.
+- **Also in the way:** pufferfish in the glass tunnel and crabs with torches in the cave.
+- **The drain** (left, in the cave) is the short way, with a piece of its floor missing. It comes out just before the
+  second pair of eels.
+
 ### Ray-traced lighting and the LIGHTING editor
 
 **RAY TRACING** in SETTINGS, the launcher's option or **PageUp** turns on ray-traced light: a sun with real shadows, light that

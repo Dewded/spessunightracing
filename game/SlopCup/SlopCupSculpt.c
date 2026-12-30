@@ -14,7 +14,7 @@
 
 #if defined(CTR_NATIVE)
 
-#define SLOP_MAX_FACETS 2300
+#define SLOP_MAX_FACETS 2400
 #define SLOP_FLAT       -1 // no picture, only colours
 
 struct SlopFacet
@@ -1229,7 +1229,8 @@ internal b32 Slop_WriteHeader(struct ModelHeader *mh, const char *name, struct S
 		for (s32 i = 0; i < facets; i++)
 		{
 			const struct SlopFacet *f = &s->facet[facets - 1 - i];
-			const b32 sharp = (f->texture == SLOP_TEX_TOOTH) || (f->texture == SLOP_TEX_EYE) || (f->texture == SLOP_TEX_TEETH);
+			const b32 sharp =
+			    (f->texture == SLOP_TEX_TOOTH) || (f->texture == SLOP_TEX_EYE) || (f->texture == SLOP_TEX_TEETH) || (f->texture == SLOP_TEX_OLGA_EYE);
 			if (((f->texture == SLOP_TEX_SHADE) ? 0 : (sharp ? 1 : 2)) != pass)
 			{
 				continue;

@@ -5293,7 +5293,11 @@ static u32 RenderBucket_RtGlow(struct Instance *inst)
 		source = (inst->thread != NULL) ? (const void *)inst->thread : (const void *)inst;
 		break;
 	default:
-		return 0;
+		if (!SlopCup_CastGlow(inst->model, color, &reach))
+		{
+			return 0;
+		}
+		break;
 	}
 
 	if (!(strength > 0.0f))

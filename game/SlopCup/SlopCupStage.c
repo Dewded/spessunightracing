@@ -330,6 +330,21 @@ struct Model *SlopCup_CastModel(s32 number)
 	return ((number >= 0) && (number < SLOP_MAX_ROLES)) ? s_slopStage.model[number] : NULL;
 }
 
+// Is this one of the cast that gives off light, and what light?
+b32 SlopCup_CastGlow(const struct Model *model, float *color, float *reach)
+{
+	const struct SlopCourse *course = SlopCup_Course();
+	if (!SlopCup_Active() || (course->shine.reach <= 0.0f) || (SlopCup_CastModelNumber(model) != course->shine.role))
+	{
+		return false;
+	}
+	color[0] = course->shine.light.r;
+	color[1] = course->shine.light.g;
+	color[2] = course->shine.light.b;
+	*reach = course->shine.reach;
+	return true;
+}
+
 // Would one of the big ones stand in the picture, between a camera at `eye` and `seen`?
 b32 SlopCup_CastBlocks(const float *eye, const float *seen)
 {

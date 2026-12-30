@@ -663,6 +663,7 @@ internal int NativeRt_LevelIsStudio(s32 levelId);
 #define NATIVE_RT_LEVEL_DEREK   70 // SLOP_LEVEL_ID
 #define NATIVE_RT_LEVEL_FACTORY 71
 #define NATIVE_RT_LEVEL_EGG     72
+#define NATIVE_RT_LEVEL_SEA     73
 
 void NativeRt_DefaultLook(s32 levelId, int night, struct NativeRtLook *out)
 {
@@ -697,6 +698,13 @@ void NativeRt_DefaultLook(s32 levelId, int night, struct NativeRtLook *out)
 		// Under smoke. The lamps, the slag and what is on the belt do it.
 		out->elevation = NativeRt_EnvFloat("CTR_RT_SUN_ELEVATION", 62.0f);
 		out->sun = 0.3f;
+	}
+	if ((levelId == NATIVE_RT_LEVEL_SEA) && !night)
+	{
+		// From far above, through all that water.
+		out->elevation = NativeRt_EnvFloat("CTR_RT_SUN_ELEVATION", 74.0f);
+		out->sun = 0.24f;
+		out->minimum = 1.9f; // halls and caves, which the sky doesn't reach
 	}
 	if ((levelId == NATIVE_RT_LEVEL_EGG) && !night)
 	{

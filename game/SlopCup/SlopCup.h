@@ -170,7 +170,48 @@ enum SlopTexture
 	SLOP_TEX_WATER_0, // and the next seven
 	SLOP_TEX_EGG_END = SLOP_TEX_WATER_0 + 8,
 
-	SLOP_TEX_COUNT = SLOP_TEX_EGG_END,
+	// Olga's Plumbing (SlopCupSeaArt.c).
+	SLOP_TEX_SEA_SAND_A = SLOP_TEX_EGG_END,
+	SLOP_TEX_SEA_SAND_B,
+	SLOP_TEX_SEA_ROCK,
+	SLOP_TEX_EMBER_ROCK,
+	SLOP_TEX_EMBER_ROOF,
+	SLOP_TEX_COPPER,
+	SLOP_TEX_PLUMBING,
+	SLOP_TEX_BRASS,
+	SLOP_TEX_GRATE_A,
+	SLOP_TEX_GRATE_B,
+	SLOP_TEX_TILES_A,
+	SLOP_TEX_TILES_B,
+	SLOP_TEX_PIPE_BED,
+	SLOP_TEX_SEA_BED,
+	SLOP_TEX_REEF,
+	SLOP_TEX_OLGA,
+	SLOP_TEX_TENTACLE, // the same with suckers
+	SLOP_TEX_OLGA_EYE,
+	SLOP_TEX_EEL_TANK,
+	SLOP_TEX_STRIPES,
+	SLOP_TEX_NEON,
+	SLOP_TEX_LANTERN,
+	SLOP_TEX_POOL_0,                      // and the next seven
+	SLOP_TEX_GLASS = SLOP_TEX_POOL_0 + 8, // cut out from here on
+	SLOP_TEX_KELP,
+	SLOP_TEX_SEA_FAN,
+	SLOP_TEX_ANEMONE,
+	SLOP_TEX_FISH,
+	SLOP_TEX_SPARK,
+	SLOP_TEX_BUBBLES,
+	SLOP_TEX_SIGN_OLGA, // and signs from here on
+	SLOP_TEX_SIGN_ARMS,
+	SLOP_TEX_SIGN_LEAKS,
+	SLOP_TEX_SIGN_PUFF,
+	SLOP_TEX_SIGN_SHOCK,
+	SLOP_TEX_SIGN_KNOCK,
+	SLOP_TEX_SIGN_TIPS,
+	SLOP_TEX_SIGN_VALVE,
+	SLOP_TEX_SEA_END,
+
+	SLOP_TEX_COUNT = SLOP_TEX_SEA_END,
 };
 
 enum SlopAnimation
@@ -181,6 +222,7 @@ enum SlopAnimation
 	SLOP_ANIM_PAD,
 	SLOP_ANIM_LINE, // a slower belt, as fast as what lies on it
 	SLOP_ANIM_WATER,
+	SLOP_ANIM_POOL,
 	SLOP_ANIM_COUNT,
 };
 
@@ -210,6 +252,14 @@ enum SlopSide
 	SLOP_SIDE_NECK, // of a guitar
 	SLOP_SIDE_BODY, // and the rest of it
 	SLOP_SIDE_PIER,
+	SLOP_SIDE_GROTTO, // a cave under the sea, high enough to jump in
+	SLOP_SIDE_BOILER, // a hot one
+	SLOP_SIDE_ENGINE, // one full of machines
+	SLOP_SIDE_DOME,   // glass
+	SLOP_SIDE_TUBE,   // the same, just wide enough
+	SLOP_SIDE_PIPE,   // karts can drive up its sides
+	SLOP_SIDE_SUMP,   // a gangway through a flooded hall
+	SLOP_SIDE_DRAIN,
 	SLOP_SIDE_COUNT,
 };
 
@@ -228,6 +278,10 @@ enum SlopRoad
 	SLOP_ROAD_TEMPLE,
 	SLOP_ROAD_FRETS,
 	SLOP_ROAD_SOUNDBOARD,
+	SLOP_ROAD_SAND,
+	SLOP_ROAD_TILES,
+	SLOP_ROAD_GRATE,
+	SLOP_ROAD_PIPE, // round
 };
 
 struct SlopRowLook
@@ -241,7 +295,7 @@ struct SlopRowLook
 #define SLOP_MAX_TUFTS    96
 #define SLOP_MAX_ROWS     520
 #define SLOP_MAX_RIBBONS  4
-#define SLOP_MAX_LAMPS    160
+#define SLOP_MAX_LAMPS    224
 #define SLOP_MAX_CLUSTERS 200
 #define SLOP_SIDE_POINTS  6
 #define SLOP_ROW_CORNERS  (SLOP_SIDE_POINTS * 2 + 2 * 8 + 1)
@@ -285,12 +339,19 @@ struct SlopHeight
 	float grade;
 };
 
+enum SlopPitKind
+{
+	SLOP_PIT_OPEN, // nothing at all, a long way down
+	SLOP_PIT_SLOP,
+	SLOP_PIT_WATER,
+};
+
 // Holes in the road, to be jumped: narrow enough for a kart at half speed. The floor runs from one depth to the other.
 struct SlopPit
 {
 	float from, to;
 	s16 floorFrom, floorTo;
-	b32 slop; // or nothing at all, a long way down
+	u8 filled;
 };
 
 // What the road looks like from here on. A blend of 0 is a hard edge, closed by
@@ -362,7 +423,10 @@ struct SlopActor
 // A round hole in the middle of the road.
 struct SlopHole
 {
-	float node; // around this one; it is as big as three pieces of road are long
+	float node; // around this one
+	s32 rows;   // from there to where it ends: an odd number
+	float wide; // part of the road's half width, or 0 for as wide as it is long
+	s16 kick;   // a ramp in front of it, that high
 };
 
 struct SlopSculpt;
@@ -449,6 +513,12 @@ struct SlopCourse
 	s32 actors;
 	const struct SlopSitter *sitter;
 	s32 sitters;
+	struct
+	{
+		struct SlopRgb light;
+		float reach; // in distances from a kart to its camera; 0 for nobody
+		u8 role;
+	} shine;                                                      // one of them is light itself, with ray tracing
 	void (*dress)(struct SlopActor *a);                           // to its mark
 	void (*play)(struct SlopActor *a, float ms);                  // what it does
 	void (*tick)(float ms);                                       // everything that is not somebody's

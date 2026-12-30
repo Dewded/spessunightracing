@@ -253,7 +253,7 @@ global_variable const u8 s_slopFont[][5] = {
 
 internal const u8 *Slop_Glyph(char c)
 {
-	local_persist const u8 ask[5] = {0x02, 0x01, 0x51, 0x09, 0x06}, dash[5] = {0x00, 0x08, 0x08, 0x08, 0x00};
+	local_persist const u8 ask[5] = {0x02, 0x01, 0x51, 0x09, 0x06}, quote[5] = {0x00, 0x00, 0x07, 0x03, 0x00}, dash[5] = {0x00, 0x08, 0x08, 0x08, 0x00};
 	// Two more letters, in the places of the old seven bit ones.
 	local_persist const u8 dotsA[5] = {0x78, 0x15, 0x14, 0x15, 0x78}, dotsO[5] = {0x38, 0x45, 0x44, 0x45, 0x38};
 	switch (c)
@@ -264,6 +264,8 @@ internal const u8 *Slop_Glyph(char c)
 		return dotsO;
 	case '-':
 		return dash;
+	case '\'':
+		return quote;
 	default:
 		break;
 	}
@@ -855,6 +857,7 @@ internal void Slop_PaintBlades(void)
 
 internal void Slop_PaintFactory(enum SlopTexture texture);
 internal void Slop_PaintEgg(enum SlopTexture texture);
+internal void Slop_PaintSea(enum SlopTexture texture);
 
 // A conveyor belt's rubber, with chevrons that point up the picture.
 internal void Slop_PaintBelt(s32 height, float moved, float steep)
@@ -1597,7 +1600,11 @@ internal void Slop_PaintPicture(enum SlopTexture texture)
 		}
 		break;
 	default:
-		if (texture >= SLOP_TEX_FACTORY_END)
+		if (texture >= SLOP_TEX_EGG_END)
+		{
+			Slop_PaintSea(texture);
+		}
+		else if (texture >= SLOP_TEX_FACTORY_END)
 		{
 			Slop_PaintEgg(texture);
 		}
@@ -1876,12 +1883,12 @@ internal void Slop_PaintJob(void *context, s32 index)
 	p->index[0] = malloc(texels + texels / 4 + texels / 16);
 	if ((p->px != NULL) && (p->small != NULL) && (p->index[0] != NULL))
 	{
-		const b32 sign = ((texture >= SLOP_TEX_SIGN_SLOP) && (texture <= SLOP_TEX_SIGN_ARROW)) ||
-		                 ((texture >= SLOP_TEX_SECRET) && (texture <= SLOP_TEX_SIGN_WAY)) ||
-		                 ((texture >= SLOP_TEX_SIGN_EGG) && (texture <= SLOP_TEX_SIGN_BITES)) || (texture == SLOP_TEX_HUT_DOOR);
+		const b32 sign =
+		    ((texture >= SLOP_TEX_SIGN_SLOP) && (texture <= SLOP_TEX_SIGN_ARROW)) || ((texture >= SLOP_TEX_SECRET) && (texture <= SLOP_TEX_SIGN_WAY)) ||
+		    ((texture >= SLOP_TEX_SIGN_EGG) && (texture <= SLOP_TEX_SIGN_BITES)) || (texture == SLOP_TEX_HUT_DOOR) || (texture >= SLOP_TEX_SIGN_OLGA);
 		const b32 cutOut = (texture == SLOP_TEX_LEAF) || (texture == SLOP_TEX_EYE) || (texture == SLOP_TEX_FOOTPRINT) || (texture == SLOP_TEX_PEEK) ||
 		                   (texture == SLOP_TEX_BANNER) || (texture == SLOP_TEX_SHADE) || (texture == SLOP_TEX_BLADES) || (texture == SLOP_TEX_SPILL) ||
-		                   ((texture >= SLOP_TEX_FENCE) && (texture < SLOP_TEX_SIGN_EGG));
+		                   ((texture >= SLOP_TEX_FENCE) && (texture < SLOP_TEX_SIGN_EGG)) || ((texture > SLOP_TEX_GLASS) && (texture < SLOP_TEX_SIGN_OLGA));
 		s_slopPicture = p;
 		p->index[1] = p->index[0] + texels;
 		p->index[2] = p->index[1] + texels / 4;
@@ -2065,7 +2072,8 @@ void *SlopCup_AnimatedTexture(enum SlopAnimation animation, s32 nu, s32 nv, s32 
 	{
 		u8 first, frames, skip;
 	} kinds[SLOP_ANIM_COUNT] = {
-	    {SLOP_TEX_SLOP_0, 8, 2}, {SLOP_TEX_SHORE_0, 8, 2}, {SLOP_TEX_BELT_0, 4, 0}, {SLOP_TEX_PAD_0, 2, 2}, {SLOP_TEX_LINE_0, 8, 1}, {SLOP_TEX_WATER_0, 8, 3},
+	    {SLOP_TEX_SLOP_0, 8, 2}, {SLOP_TEX_SHORE_0, 8, 2}, {SLOP_TEX_BELT_0, 4, 0}, {SLOP_TEX_PAD_0, 2, 2},
+	    {SLOP_TEX_LINE_0, 8, 1}, {SLOP_TEX_WATER_0, 8, 3}, {SLOP_TEX_POOL_0, 8, 3},
 	};
 	const u32 key = Slop_WindowKey((s32)animation, nu, nv, tu, tv);
 	for (s32 i = 0; i < s_slopArt.animCount; i++)
