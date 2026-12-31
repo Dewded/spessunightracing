@@ -339,24 +339,32 @@ belly of rock, a glass dome with a pool in its floor, a glass tunnel, a huge cav
 half pipe that winds up around itself and comes down through the reef. Made by code like the other three, and found next to them in the track list. Quick
 test: `--track "Olga's Plumbing"` or `--track olga`.
 
-- **The cavern.** The road bends right after the first jump and goes all the way round the glowing belly. Hidden behind the
-  green mushroom on the left, a gravel track cuts across. The gravel eats your speed, there is no boost pad, and at the end
+- **The cavern.** The road bends right after the first jump and goes all the way round the glowing belly. On the left,
+  behind a shoulder of rock, a gravel track cuts across. The gravel eats your speed, there is no boost pad, and at the end
   there is a gap: without a good turbo that you keep burning you fall, and that costs more than the long way.
 - **Olga** sits behind the dome and watches whoever leads. Five of her arms thrash about in the pool in its floor.
 - **The pool** is a real hole. The road goes round it on both sides, calm and wide, with the weapon crates. The fast way is
-  over it: two ramps with blue pads stand at an angle at its edge. Take one straight and in the middle, and you fly between
-  the arms and land on the deck. Crooked, or too near to an arm, and you are in the water. The deck is narrow, bends, leans
-  and has no rails, and you come down on it at full speed and at an angle.
+  over it: two ramps with blue pads stand at an angle at its edge. The arms thrash with their upper ends only. Down where you
+  fly they keep to their places, so the same line always works, and a fruit crate hangs on it. Crooked, or too near to an
+  arm, and you are in the water. The deck is narrow, bends, leans and has no rails, and you come down on it at full speed and
+  at an angle.
 - **The glass tunnel** has lost a piece of its floor behind the second saw. With some speed you hardly notice.
 - **Saw blades** turn in red rings: two in the glass tunnel, five in the pipe. There is always a gap between two spokes.
 - **Yellow and black stripes** on the road mean that a piece of it is missing right behind them: in the glass tunnel, near
   the top of the pipe, and before the finish, where two pipes have burst and the water has taken the floor with it.
-- **Blue boost pads** give blue fire. The pipe is full of them.
-- **The islands** are narrow, have no rails, and end in ramps with boost pads. Below them there is only slop.
-- **The last bend** can be cut. Hop off the blue pads before it and point the kart to the right, past the hanging boiler:
-  you land where the bend ends. Too slow, or without a hop, you fall.
-- **The broken pipe** (left, in the wide bend after that) is the short way across. A piece of it is missing, and only a
-  turbo takes you over. Behind the gap lives a crab with a torch.
+- **Blue boost pads** give blue fire. They lie in the middle of the pipe, all the way up.
+- **The islands** are narrow, have no rails, and end in ramps with boost pads. Below them there is only acid.
+- **The wide bend** after the islands is easy: the boost pads point along it. It can also be cut. Come with a turbo that
+  already burns, aim far off to the side of where the pads point, and hop right at the edge. The pads alone never carry you
+  across, and where you land the road turns at once and has no rails.
+- **The broken pipe** (left, in the bend after that) is the short way across. Its mouth hides behind a rock, and only a
+  powerslide much tighter than the bend gets you in. Then a piece of it is missing: it takes a turbo or a well-timed hop.
+
+### What is wet in the Slop Cup
+
+The slop, the slag, the water and the acid move: they roll in slow waves, flow, and shine. Bubbles come up in the thick
+ones, and the slag and the acid light the walls and the rocks around them. Whoever falls in goes under with a splash and
+sinks before the mask comes.
 
 ### Ray-traced lighting and the LIGHTING editor
 

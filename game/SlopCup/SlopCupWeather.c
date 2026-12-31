@@ -88,18 +88,21 @@ internal struct SlopRgb Slop_MixKinds(struct SlopRgb *const kinds[SLOP_WEATHERS]
 	return (s_slopWeather.kinds > 1) ? Slop_Mix(kinds[k][i], kinds[k + 1][i], at - (float)k) : kinds[0][i];
 }
 
+// The colour of one of the track's corners, as it is now.
+internal struct SlopRgb Slop_CornerColor(s32 i)
+{
+	const float flash = 0.95f * SlopCup_Flash();
+	const struct SlopRgb c = Slop_MixKinds(s_slopWeather.light, i, SlopCup_WeatherAt());
+	return (flash > 0.0f) ? Slop_Rgb(c.r + (c.r * 0.7f + 0.10f) * flash, c.g + (c.g * 0.8f + 0.12f) * flash, c.b + (c.b + 0.16f) * flash) : c;
+}
+
 // The colours of some of the track's corners, as they are now.
 internal void Slop_WriteColors(s32 first, s32 end)
 {
-	const float at = SlopCup_WeatherAt(), flash = 0.95f * SlopCup_Flash();
 	for (s32 i = first; i < end; i++)
 	{
 		struct LevVertex *v = &s_slopLevel.verts[i];
-		struct SlopRgb c = Slop_MixKinds(s_slopWeather.light, i, at);
-		if (flash > 0.0f)
-		{
-			c = Slop_Rgb(c.r + (c.r * 0.7f + 0.10f) * flash, c.g + (c.g * 0.8f + 0.12f) * flash, c.b + (c.b + 0.16f) * flash);
-		}
+		const struct SlopRgb c = Slop_CornerColor(i);
 		v->color_hi[0] = (u8)Slop_Clamp(c.r * 128.0f, 6.0f, 255.0f);
 		v->color_hi[1] = (u8)Slop_Clamp(c.g * 128.0f, 6.0f, 255.0f);
 		v->color_hi[2] = (u8)Slop_Clamp(c.b * 128.0f, 8.0f, 255.0f);

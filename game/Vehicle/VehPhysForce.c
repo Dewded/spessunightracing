@@ -1034,7 +1034,11 @@ void VehPhysForce_CollideDrivers(struct Thread *thread, struct Driver *driver)
 	{
 		struct Instance *inst = thread->inst;
 
+#if defined(CTR_NATIVE)
+		inst->vertSplit = (s16)SlopCup_SplitAt(driver); // 0 on the disc's tracks
+#else
 		inst->vertSplit = 0;
+#endif
 		inst->flags |= SPLIT_LINE;
 	}
 	else

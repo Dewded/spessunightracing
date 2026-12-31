@@ -94,6 +94,7 @@ typedef struct
 
 	int drawPrimMode;
 	bool psxTexturedSemiTrans;
+	bool lightOnly; // blended, added, and none of its texels is solid
 	bool psxTextureOutputSTP;
 	bool psxDrawMaskSet;
 	bool rtHas3D;
@@ -119,6 +120,8 @@ typedef struct
 	int drawPrimMode;
 	bool psxDrawMaskSet;
 	bool framebufferFeedbackRunActive;
+	int lightClut; // see NativeGpu_SetLightPicture
+	bool primLightOnly;
 
 	GrVertex vertexBuffer[MAX_VERTEX_BUFFER_SIZE + NATIVE_GPU_VERTEX_SLACK];
 	GPUDrawSplit splits[MAX_DRAW_SPLITS];
@@ -173,6 +176,7 @@ void ClearSplits(void)
 	s_gpu.splitIndex = 0;
 	s_gpu.splits[0].texFormat = (TexFormat)0xFFFF;
 	s_gpu.splits[0].psxTexturedSemiTrans = false;
+	s_gpu.splits[0].lightOnly = false;
 	s_gpu.splits[0].psxTextureOutputSTP = false;
 	s_gpu.splits[0].psxDrawMaskSet = false;
 	s_gpu.splits[0].rtHas3D = false;
@@ -950,6 +954,11 @@ internal void NativeGpu_PrepareFramebufferFeedback(int tpage)
 	s_gpu.framebufferFeedbackRunActive = true;
 }
 
+void NativeGpu_SetLightPicture(int clut)
+{
+	s_gpu.lightClut = clut;
+}
+
 internal void AddSplit(bool semiTrans, bool textured, bool framebufferFeedback)
 {
 	int tpage = activeDrawEnv.tpage;
@@ -984,9 +993,13 @@ internal void AddSplit(bool semiTrans, bool textured, bool framebufferFeedback)
 		psxTexturedSemiTrans = false;
 	}
 
+	// Light added to light: the order makes no difference, so these go together.
+	const bool lightOnly = psxTexturedSemiTrans && s_gpu.primLightOnly && (blendMode == BM_ADD) && !framebufferFeedback;
+	s_gpu.primLightOnly = false;
+
 	// FIXME: compare drawing environment too?
-	if (!psxTexturedSemiTrans && curSplit->blendMode == blendMode && curSplit->texFormat == texFormat && curSplit->textureId == textureId &&
-	    curSplit->drawPrimMode == s_gpu.drawPrimMode && curSplit->psxTexturedSemiTrans == psxTexturedSemiTrans &&
+	if ((!psxTexturedSemiTrans || lightOnly) && (curSplit->lightOnly == lightOnly) && curSplit->blendMode == blendMode && curSplit->texFormat == texFormat &&
+	    curSplit->textureId == textureId && curSplit->drawPrimMode == s_gpu.drawPrimMode && curSplit->psxTexturedSemiTrans == psxTexturedSemiTrans &&
 	    curSplit->psxTextureOutputSTP == psxTextureOutputSTP && curSplit->psxDrawMaskSet == s_gpu.psxDrawMaskSet &&
 	    curSplit->drawenv.clip.x == activeDrawEnv.clip.x && curSplit->drawenv.clip.y == activeDrawEnv.clip.y &&
 	    curSplit->drawenv.clip.w == activeDrawEnv.clip.w && curSplit->drawenv.clip.h == activeDrawEnv.clip.h && curSplit->drawenv.dfe == activeDrawEnv.dfe &&
@@ -1009,6 +1022,7 @@ internal void AddSplit(bool semiTrans, bool textured, bool framebufferFeedback)
 	split->textureId = textureId;
 	split->drawPrimMode = s_gpu.drawPrimMode;
 	split->psxTexturedSemiTrans = psxTexturedSemiTrans;
+	split->lightOnly = lightOnly;
 	split->psxTextureOutputSTP = psxTextureOutputSTP;
 	split->psxDrawMaskSet = s_gpu.psxDrawMaskSet;
 	split->rtHas3D = s_gpuRt.primHas3D;
@@ -1076,9 +1090,12 @@ void DrawSplit(const GPUDrawSplit *split)
 		// PS1 textured ABE only blends texels whose sampled 16-bit color has STP
 		// set; non-STP texels remain opaque. Native split state is per draw,
 		// so draw this primitive-sized split twice with shader-side STP masks.
-		NativeRenderer_SetBlendMode(BM_NONE);
-		NativeRenderer_SetPSXTextureSemiTransPass(1);
-		NativeRenderer_DrawTriangles(split->startVertex, split->numVerts / 3);
+		if (!split->lightOnly)
+		{
+			NativeRenderer_SetBlendMode(BM_NONE);
+			NativeRenderer_SetPSXTextureSemiTransPass(1);
+			NativeRenderer_DrawTriangles(split->startVertex, split->numVerts / 3);
+		}
 
 		NativeRenderer_SetBlendMode(split->blendMode);
 		NativeRenderer_SetPSXTextureSemiTransPass(2);
@@ -1574,6 +1591,7 @@ internal int ProcessFlatPoly(P_TAG *polyTag)
 		// It is an official hack from SCE devs to not use DR_TPAGE and instead use null polygon
 		if (!IsNull(poly))
 		{
+			s_gpu.primLightOnly = (s_gpu.lightClut != 0) && (poly->clut == s_gpu.lightClut);
 			AddSplit(semiTrans, true, NativeGpu_TPageOverlapsActiveDrawPage(poly->tpage));
 
 			GrVertex *firstVertex = &s_gpu.vertexBuffer[s_gpu.vertexIndex];
@@ -1607,6 +1625,7 @@ internal int ProcessFlatPoly(P_TAG *polyTag)
 		POLY_FT4 *poly = (POLY_FT4 *)polyTag;
 		activeDrawEnv.tpage = poly->tpage;
 
+		s_gpu.primLightOnly = (s_gpu.lightClut != 0) && (poly->clut == s_gpu.lightClut);
 		AddSplit(semiTrans, true, NativeGpu_TPageOverlapsActiveDrawPage(poly->tpage));
 
 		GrVertex *firstVertex = &s_gpu.vertexBuffer[s_gpu.vertexIndex];
@@ -1654,6 +1673,7 @@ internal int ProcessGouraudPoly(P_TAG *polyTag)
 		POLY_GT3 *poly = (POLY_GT3 *)polyTag;
 		activeDrawEnv.tpage = poly->tpage;
 
+		s_gpu.primLightOnly = (s_gpu.lightClut != 0) && (poly->clut == s_gpu.lightClut);
 		AddSplit(semiTrans, true, NativeGpu_TPageOverlapsActiveDrawPage(poly->tpage));
 
 		GrVertex *firstVertex = &s_gpu.vertexBuffer[s_gpu.vertexIndex];
@@ -1688,6 +1708,7 @@ internal int ProcessGouraudPoly(P_TAG *polyTag)
 		POLY_GT4 *poly = (POLY_GT4 *)polyTag;
 		activeDrawEnv.tpage = poly->tpage;
 
+		s_gpu.primLightOnly = (s_gpu.lightClut != 0) && (poly->clut == s_gpu.lightClut);
 		AddSplit(semiTrans, true, NativeGpu_TPageOverlapsActiveDrawPage(poly->tpage));
 
 		GrVertex *firstVertex = &s_gpu.vertexBuffer[s_gpu.vertexIndex];

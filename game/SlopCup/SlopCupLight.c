@@ -106,7 +106,7 @@ void SlopCup_BuildRays(b32 all)
 	for (s32 i = 0; i < t->blockCount; i++)
 	{
 		const struct SlopBlock *b = &t->block[i];
-		if ((b->flags & (all ? SLOP_BLOCK_HIDDEN : (SLOP_BLOCK_HIDDEN | SLOP_BLOCK_NO_SHADOW))) == 0)
+		if ((b->flags & (SLOP_BLOCK_HIDDEN | SLOP_BLOCK_SHINE | (all ? 0 : SLOP_BLOCK_NO_SHADOW))) == 0)
 		{
 			Slop_AddRayTri(t->pos[b->v[0]], t->pos[b->v[1]], t->pos[b->v[2]], i * 2);
 			Slop_AddRayTri(t->pos[b->v[1]], t->pos[b->v[3]], t->pos[b->v[2]], i * 2 + 1);
@@ -394,7 +394,8 @@ internal struct SlopRgb Slop_LightAt(const struct SlopDaylight *day, struct Slop
 			light = Slop_Rgb(light.r + lamp->color.r * amount, light.g + lamp->color.g * amount, light.b + lamp->color.b * amount);
 		}
 	}
-	return light;
+	const struct SlopRgb glow = SlopCup_LiquidGlow(pos, n);
+	return Slop_Rgb(light.r + glow.r, light.g + glow.g, light.b + glow.b);
 }
 
 #define SLOP_BAKE_BATCH 256

@@ -3,6 +3,7 @@
 #include "SlopCup.h"
 
 #include <math.h>
+#include <platform/native_gpu.h>
 #include <platform/native_display.h>
 #include <platform/native_jobs.h>
 #include <platform/native_rt.h>
@@ -459,6 +460,7 @@ internal b32 Slop_SphereSeen(struct PushBuffer *pb, struct SlopV3 middle, float 
 // Everything the level drawer does not know of, after it and before the sky.
 void SlopCup_DrawExtras(struct GameTracker *gGT)
 {
+	NativeGpu_SetLightPicture(SlopCup_Active() ? SlopCup_ShinePicture()->clut : 0);
 	if (!SlopCup_Active())
 	{
 		return;
@@ -472,6 +474,10 @@ void SlopCup_DrawExtras(struct GameTracker *gGT)
 		}
 	}
 	NativeRt_EndNightTint(gGT->backBuffer->primMem.cursor);
+	for (s32 i = 0; i < gGT->numPlyrCurrGame; i++)
+	{
+		SlopCup_DrawLiquids(&gGT->pushBuffer[i], &gGT->backBuffer->primMem);
+	}
 	for (s32 i = 0; (i < gGT->numPlyrCurrGame) && (SlopCup_Weathers() > 1); i++)
 	{
 		Slop_DrawBolt(&gGT->pushBuffer[i], &gGT->backBuffer->primMem);

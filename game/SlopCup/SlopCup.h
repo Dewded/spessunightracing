@@ -43,8 +43,11 @@ enum SlopTexture
 	SLOP_TEX_BANNER,
 	SLOP_TEX_SHUTTER,
 	SLOP_TEX_CRATE,
-	SLOP_TEX_SLOP_0, // and the next seven
-	SLOP_TEX_BELT_0 = SLOP_TEX_SLOP_0 + 8,
+	SLOP_TEX_SLOP,
+	SLOP_TEX_GOOP,  // the same, four times over: it flows, see SlopCup_FlowingTexture
+	SLOP_TEX_SHINE, // what is added on top of anything liquid
+	SLOP_TEX_DROPS, // drops, bubbles and rings
+	SLOP_TEX_BELT_0,
 	SLOP_TEX_BELT_1,
 	SLOP_TEX_BELT_2,
 	SLOP_TEX_BELT_3,
@@ -90,8 +93,9 @@ enum SlopTexture
 	SLOP_TEX_SIGN_EXIT,
 	SLOP_TEX_SIGN_KIDS,
 	SLOP_TEX_SIGN_ARROW,
-	SLOP_TEX_SHORE_0, // and the next seven
-	SLOP_TEX_DEREK_END = SLOP_TEX_SHORE_0 + 8,
+	SLOP_TEX_STREAM_0,                         // and the next fifteen
+	SLOP_TEX_SHORE_0 = SLOP_TEX_STREAM_0 + 16, // and as many of these
+	SLOP_TEX_DEREK_END = SLOP_TEX_SHORE_0 + 16,
 
 	// Slop Factory (SlopCupFactoryArt.c).
 	SLOP_TEX_DECK_A = SLOP_TEX_DEREK_END,
@@ -167,8 +171,8 @@ enum SlopTexture
 	SLOP_TEX_SIGN_GIFTS,
 	SLOP_TEX_SIGN_STAIRS,
 	SLOP_TEX_SIGN_BITES,
-	SLOP_TEX_WATER_0, // and the next seven
-	SLOP_TEX_EGG_END = SLOP_TEX_WATER_0 + 8,
+	SLOP_TEX_WATER,
+	SLOP_TEX_EGG_END,
 
 	// Olga's Plumbing (SlopCupSeaArt.c).
 	SLOP_TEX_SEA_SAND_A = SLOP_TEX_EGG_END,
@@ -195,8 +199,9 @@ enum SlopTexture
 	SLOP_TEX_STRIPES,
 	SLOP_TEX_NEON,
 	SLOP_TEX_LANTERN,
-	SLOP_TEX_POOL_0,                        // and the next seven
-	SLOP_TEX_FALL_0 = SLOP_TEX_POOL_0 + 8,  // water that comes down, eight as well
+	SLOP_TEX_POOL,
+	SLOP_TEX_ACID,
+	SLOP_TEX_FALL_0,                        // water that comes down, eight of it
 	SLOP_TEX_SPRAY_0 = SLOP_TEX_FALL_0 + 8, // white in front of it, cut out
 	SLOP_TEX_GLASS = SLOP_TEX_SPRAY_0 + 8,  // cut out from here on
 	SLOP_TEX_KELP,
@@ -218,13 +223,11 @@ enum SlopTexture
 
 enum SlopAnimation
 {
-	SLOP_ANIM_SLOP,
+	SLOP_ANIM_STREAM,
 	SLOP_ANIM_SHORE, // where it ends, on its left
 	SLOP_ANIM_BELT,
 	SLOP_ANIM_PAD,
 	SLOP_ANIM_LINE, // a slower belt, as fast as what lies on it
-	SLOP_ANIM_WATER,
-	SLOP_ANIM_POOL,
 	SLOP_ANIM_BLUE_PAD,
 	SLOP_ANIM_FALL,
 	SLOP_ANIM_SPRAY,
@@ -317,14 +320,17 @@ enum SlopBlockFlag
 	SLOP_BLOCK_SMALL = 16,    // nobody misses it from afar, so it is not drawn there
 	SLOP_BLOCK_LANDMARK = 32, // seen from far away
 	SLOP_BLOCK_FLAT = 64,     // lies on the road, which is sorted behind it
+	SLOP_BLOCK_HARD = 128,    // rock, iron, wood: nobody gets through it, see Slop_HardenScenery
+	SLOP_BLOCK_LIQUID = 256,  // rolls, see SlopCupLiquid.c
+	SLOP_BLOCK_SHINE = 512,   // its shine, which the game draws the way it draws its own water's
 };
 
 struct SlopBlock
 {
 	u16 v[9];
 	u16 quadFlags;
+	u16 flags;
 	u8 terrain;
-	u8 flags;
 	u8 cluster; // stretch of road it belongs to, for what is seen from where
 	u8 ribbon;  // 0 for the main road and scenery
 	u8 segment; // piece of that road
@@ -573,8 +579,9 @@ struct SlopRibbon
 	s32 firstVertex, rows, width, perRow;
 	struct SlopRow *row;
 	b32 closed;
-	b32 ownNodes;      // a side road with checkpoints of its own
-	s32 leaves, joins; // segments of the main road
+	b32 ownNodes;         // a side road with checkpoints of its own
+	s32 leaves, joins;    // segments of the main road
+	s32 goneFrom, goneTo; // rows of a side road that has a gap: nothing there
 };
 
 // A clump of tall grass: nine corners, the lower three stay where they are.
@@ -633,8 +640,6 @@ struct SlopPad
 };
 
 #define SLOP_BANNER_NODE 1.02f
-#define SLOP_DROWN_DEPTH 100.0f // how far under the slop karts get caught where it stands at height 0
-#define SLOP_WADE_DEPTH  26.0f  // and anywhere else
 
 // A corner of the track that moves the way the game's own water does.
 struct SlopRipple
@@ -670,7 +675,7 @@ struct SlopTrack
 	struct SlopPad pad[SLOP_MAX_PADS];
 	s32 padCount;
 	s32 bannerVertex, bannerVertices; // our own banner
-	u8 also;                          // flags for whatever is built next
+	u16 also;                         // flags for whatever is built next
 };
 
 struct SlopTrack *SlopCup_Track(void);
@@ -706,9 +711,35 @@ void SlopCup_BakeLight(void);
 s32 SlopCup_AddVertex(struct SlopV3 pos, struct SlopRgb tint);
 // Makes it shimmer like water. turns: how far on it is in that, 1 a whole round (32 frames).
 void SlopCup_AddRipple(s32 vertex, float turns, b32 sways);
-struct SlopBlock *SlopCup_AddBlock(const u16 *index, void *const *tex, u16 quadFlags, u8 terrain, s32 segment, u8 flags);
+struct SlopBlock *SlopCup_AddBlock(const u16 *index, void *const *tex, u16 quadFlags, u8 terrain, s32 segment, u16 flags);
 void SlopCup_AddCatcher(const u16 *surface, s32 segment);
 void SlopCup_AddLamp(struct SlopV3 pos, struct SlopRgb color, float radius);
+
+// Anything liquid (SlopCupLiquid.c).
+enum SlopLiquid
+{
+	SLOP_LIQUID_WATER, // in the open
+	SLOP_LIQUID_POOL,  // where hardly any light gets to it
+	SLOP_LIQUID_SLOP,
+	SLOP_LIQUID_ACID,
+	SLOP_LIQUID_LAVA,
+	SLOP_LIQUID_COUNT,
+};
+void SlopCup_DrainLiquids(void);
+enum SlopPour
+{
+	SLOP_POUR_CATCHES = 1, // karts that fall in sink, and the mask comes
+	SLOP_POUR_FAR = 2,     // lies so far out that nobody sees it roll
+};
+// Makes a liquid of a piece that has just been added.
+void SlopCup_Pour(struct SlopBlock *surface, enum SlopLiquid kind, u32 how);
+void SlopCup_SettleLiquids(void);
+// What it lights up around it, for a corner there that looks that way.
+struct SlopRgb SlopCup_LiquidGlow(struct SlopV3 pos, struct SlopV3 n);
+void SlopCup_CalmLiquids(void);
+void SlopCup_StillLiquids(void);
+void SlopCup_StirLiquids(float ms);
+void SlopCup_DrawLiquids(struct PushBuffer *pb, struct PrimMem *primMem);
 
 // Rays through the finished mesh (SlopCupLight.c).
 b32 SlopCup_RayBlocked(struct SlopV3 from, struct SlopV3 to);
@@ -763,6 +794,20 @@ b32 SlopCup_PaintTextures(void);
 void SlopCup_ForgetTextures(void);
 struct IconGroup4 *SlopCup_Texture(enum SlopTexture texture, s32 nu, s32 nv, s32 tu, s32 tv);
 void *SlopCup_AnimatedTexture(enum SlopAnimation animation, s32 nu, s32 nv, s32 tu, s32 tv);
+// The same window on a picture that flows and sways: one that shows its tile twice each way.
+struct IconGroup4 *SlopCup_FlowingTexture(enum SlopTexture texture, s32 nu, s32 nv, s32 tu, s32 tv);
+void SlopCup_MoveTextures(float seconds);
+struct TextureLayout *SlopCup_ShinePicture(void);
+enum SlopDropTile
+{
+	SLOP_DROP_TILE_DROP,
+	SLOP_DROP_TILE_BUBBLE,
+	SLOP_DROP_TILE_PUFF,
+	SLOP_DROP_TILE_RING,
+	SLOP_DROP_TILE_RING_THIN,
+	SLOP_DROP_TILES,
+};
+const struct TextureLayout *SlopCup_DropPicture(s32 tile);
 struct AnimTex *SlopCup_AnimationList(void);
 // Runs a moving texture of the loaded level along with ours; NULL when there is no room.
 void *SlopCup_GuestAnimation(const void *tex);

@@ -620,6 +620,10 @@ s32 SlopCup_CastModelNumber(const struct Model *model);
 struct Model *SlopCup_CastModel(s32 number);
 b32 SlopCup_CastBlocks(const float *eye, const float *seen);
 float SlopCup_ShutterAt(void);
+// Whoever falls into something liquid goes under and comes out of it again (SlopCupLiquid.c).
+s32 SlopCup_SplitAt(const struct Driver *d);
+void SlopCup_FellIn(struct Driver *d);
+void SlopCup_Sink(struct Driver *d);
 float SlopCup_WeatherAt(void);
 void SlopCup_ReplayWeather(float at, float ms);
 void SlopCup_DrawExtras(struct GameTracker *gGT);

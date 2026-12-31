@@ -476,6 +476,10 @@ void VehStuckProc_MaskGrab_Animate(struct Thread *t, struct Driver *d)
 	int numFrames;
 	struct MaskHeadWeapon *mask;
 
+#if defined(CTR_NATIVE)
+	SlopCup_Sink(d);
+#endif
+
 	if (d->KartStates.MaskGrab.boolStillFalling != false)
 	{
 		if ((d->KartStates.MaskGrab.boolWhistle == false) && (d->NoInputTimer < VEH_STUCK_MASK_GRAB_WHISTLE_TIME))
@@ -696,6 +700,10 @@ void VehStuckProc_MaskGrab_Init(struct Thread *t, struct Driver *d)
 	d->posPrev.x = d->posCurr.x;
 	d->posPrev.y = d->posCurr.y;
 	d->posPrev.z = d->posCurr.z;
+
+#if defined(CTR_NATIVE)
+	SlopCup_FellIn(d);
+#endif
 
 	mask = d->KartStates.MaskGrab.maskObj;
 	if (mask != NULL)

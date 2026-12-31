@@ -11,6 +11,8 @@ void NativeSynth_Pluck(float hz, float loud, float pan);
 // Thunder, this many seconds from now.
 void NativeSynth_Thunder(float loud, float delay);
 // Rain falls while this is called every frame, and stops shortly after it is not.
+// Something falls into something wet; thick: 0 water, 1 lava.
+void NativeSynth_Splash(float loud, float pan, float thick);
 void NativeSynth_Rain(float loud);
 void NativeSynth_Silence(void);
 

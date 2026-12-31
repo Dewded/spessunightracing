@@ -182,6 +182,8 @@ internal s32 Slop_BlockGroup(const struct SlopBlock *b)
 	kind = ((b->flags & SLOP_BLOCK_LANDMARK) != 0) ? 3 : kind;
 	kind = ((b->flags & SLOP_BLOCK_SMALL) != 0) ? 4 : kind;
 	kind = ((b->flags & SLOP_BLOCK_HIDDEN) != 0) ? 2 : kind;
+	// The game draws all of a leaf as water or nothing of it.
+	kind = ((b->flags & SLOP_BLOCK_SHINE) != 0) ? (((b->flags & SLOP_BLOCK_LANDMARK) != 0) ? 6 : 5) : kind;
 	return ((s32)b->cluster << 3) | kind;
 }
 
@@ -285,6 +287,10 @@ internal BspChildId Slop_BuildTree(s32 first, s32 count)
 		const s32 leaf = s_slopLevel.leafOrder[first];
 		s_slopLevel.leafNode[leaf] = id;
 		node->flag = BSP_NODE_FLAG_LEAF; // four faces up close, one far away
+		if ((SlopCup_Track()->block[s_slopLevel.order[s_slopLevel.leafFirst[leaf]]].flags & SLOP_BLOCK_SHINE) != 0)
+		{
+			node->flag |= BSP_LEAF_FLAG_WATER;
+		}
 		node->data.leaf.bspHitboxArray = NULL;
 		node->data.leaf.numQuads = s_slopLevel.leafCountOf[leaf];
 		node->data.leaf.ptrQuadBlockArray = &s_slopLevel.quads[s_slopLevel.leafFirst[leaf]];
@@ -325,21 +331,70 @@ internal void Slop_ClusterEyes(const struct SlopCluster *c, struct SlopV3 *eye)
 	}
 }
 
-// The lake and the cliffs around it are in such big pieces that a glimpse of one,
-// under a bridge, is easily missed: these are looked at all over.
-internal b32 Slop_WideLeafSeen(const struct SlopV3 *eye, const struct BSP *leaf)
+// Too big or too far from its stretch of road to follow what is seen of that.
+internal b32 Slop_LeafAlone(const struct BSP *leaf)
 {
-	enum
-	{
-		SPOTS = 5
-	};
+	return (SlopCup_Track()->block[s_slopLevel.order[leaf->data.leaf.ptrQuadBlockArray - s_slopLevel.quads]].flags & SLOP_BLOCK_LANDMARK) != 0;
+}
+
+#define SLOP_BIG_PIECE     1000.0f
+#define SLOP_CAMERA_STRAYS 700.0f
+
+// Walls of a cave, cliffs, a lake: from corner to corner this is a long way.
+internal b32 Slop_LeafBig(const struct BSP *leaf)
+{
 	const struct SlopTrack *t = SlopCup_Track();
 	for (s32 q = 0; q < leaf->data.leaf.numQuads; q++)
 	{
 		const u16 *v = leaf->data.leaf.ptrQuadBlockArray[q].index;
-		for (s32 k = 0; k < SPOTS * SPOTS; k++)
+		if (Slop_Length(Slop_Sub(t->pos[v[0]], t->pos[v[3]])) > SLOP_BIG_PIECE)
 		{
-			const float a = ((float)(k % SPOTS) + 0.5f) / SPOTS, b = ((float)(k / SPOTS) + 0.5f) / SPOTS;
+			return true;
+		}
+	}
+	return false;
+}
+
+// The back of a wall is not drawn.
+internal b32 Slop_QuadTurnedAway(const struct SlopV3 *eye, const struct QuadBlock *quad)
+{
+	const struct SlopTrack *t = SlopCup_Track();
+	if ((t->block[s_slopLevel.order[quad - s_slopLevel.quads]].flags & SLOP_BLOCK_DOUBLE_SIDED) != 0)
+	{
+		return false;
+	}
+	const struct SlopV3 corner[4] = {t->pos[quad->index[0]], t->pos[quad->index[1]], t->pos[quad->index[2]], t->pos[quad->index[3]]};
+	const struct SlopV3 n[2] = {Slop_Unit(Slop_Cross(Slop_Sub(corner[2], corner[0]), Slop_Sub(corner[1], corner[0]))),
+	                            Slop_Unit(Slop_Cross(Slop_Sub(corner[2], corner[1]), Slop_Sub(corner[3], corner[1])))};
+	for (s32 e = 0; e < SLOP_EYES; e++)
+	{
+		const float a = Slop_Dot(n[0], Slop_Sub(eye[e], corner[0])), b = Slop_Dot(n[1], Slop_Sub(eye[e], corner[1]));
+		// The camera is not quite where these eyes are.
+		if ((a > -SLOP_CAMERA_STRAYS) || (b > -SLOP_CAMERA_STRAYS))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+// These are in such big pieces that a glimpse of one, under a bridge or between two
+// columns, is easily missed: they are looked at all over.
+internal b32 Slop_WideLeafSeen(const struct SlopV3 *eye, const struct BSP *leaf, s32 spots)
+{
+	const struct SlopTrack *t = SlopCup_Track();
+	for (s32 q = 0; q < leaf->data.leaf.numQuads; q++)
+	{
+		const struct QuadBlock *quad = &leaf->data.leaf.ptrQuadBlockArray[q];
+		const u16 *v = quad->index;
+		// What stands alone far off is kept when in doubt.
+		if (!Slop_LeafAlone(leaf) && Slop_QuadTurnedAway(eye, quad))
+		{
+			continue;
+		}
+		for (s32 k = 0; k < spots * spots; k++)
+		{
+			const float a = ((float)(k % spots) + 0.5f) / (float)spots, b = ((float)(k / spots) + 0.5f) / (float)spots;
 			const struct SlopV3 p = Slop_LerpV3(Slop_LerpV3(t->pos[v[0]], t->pos[v[1]], a), Slop_LerpV3(t->pos[v[2]], t->pos[v[3]], a), b);
 			for (s32 e = k & 1; e < SLOP_EYES; e += 2)
 			{
@@ -397,12 +452,6 @@ internal s32 Slop_LeafHome(const struct BSP *leaf)
 	return (s32)(leaf->data.leaf.ptrQuadBlockArray->pvs - s_slopLevel.pvs);
 }
 
-// Too big or too far from its stretch of road to follow what is seen of that.
-internal b32 Slop_LeafAlone(const struct BSP *leaf)
-{
-	return (SlopCup_Track()->block[s_slopLevel.order[leaf->data.leaf.ptrQuadBlockArray - s_slopLevel.quads]].flags & SLOP_BLOCK_LANDMARK) != 0;
-}
-
 #define SLOP_SMALL_REACH 6400.0f
 
 // Something small that lies further off than anybody looks.
@@ -448,7 +497,7 @@ internal void Slop_VisibilityJob(void *context, s32 c)
 		const s32 home = Slop_LeafHome(node);
 		const b32 alone = Slop_LeafAlone(node);
 		if ((!alone && ((near[home + 1] & 2) != 0)) || (!alone && Slop_ClustersTouch(c, home)) ||
-		    (alone ? Slop_WideLeafSeen(eye, node) : Slop_LeafSeen(eye, node)))
+		    (alone ? Slop_WideLeafSeen(eye, node, 5) : (Slop_LeafSeen(eye, node) || (Slop_LeafBig(node) && Slop_WideLeafSeen(eye, node, 3)))))
 		{
 			bits[n >> 5] |= 0x80000000u >> (n & 31);
 			if (!alone)
@@ -1110,6 +1159,7 @@ b32 SlopCup_BuildLevelData(void)
 	Slop_BuildSky();
 	Slop_BuildRipples();
 	SlopCup_SetWeather(0.0f);
+	SlopCup_CalmLiquids();
 	return true;
 }
 
@@ -1121,7 +1171,8 @@ void SlopCup_WriteLevel(struct Level *lev)
 	lev->ptr_mesh_info = &s_slopLevel.mesh;
 	lev->ptr_skybox = &s_slopLevel.sky;
 	lev->ptr_anim_tex = SlopCup_AnimationList();
-	lev->numWaterVertices = 0;
+	lev->numWaterVertices = 0; // what it would do to them, Slop_RollLiquids does
+	lev->ptr_tex_waterEnvMap = SlopCup_ShinePicture();
 	lev->numSCVert = t->rippleCount;
 	lev->ptrSCVert = s_slopLevel.ripples;
 	lev->visSCVertSrc = s_slopLevel.ripplesSeen;

@@ -37,7 +37,7 @@ struct SlopArtWindow
 struct SlopArtAnimHeader
 {
 	struct AnimTex anim;
-	struct IconGroup4 *frames[8];
+	struct IconGroup4 *frames[16];
 };
 
 // One picture of a moving texture in blue. The game only takes textures that lie in the
@@ -57,6 +57,14 @@ struct SlopArtRoom
 	s16 page, x, y, w, h;
 };
 
+// A window on a picture that flows.
+struct SlopArtFlow
+{
+	struct IconGroup4 *icons;
+	u8 texture, nu, nv, tu, tv;
+};
+
+#define SLOP_ART_FLOWS            48
 #define SLOP_ART_ROOMS            384
 #define SLOP_ART_MAX_ANIM_WINDOWS 48
 #define SLOP_ART_MAX_GUESTS       40
@@ -83,6 +91,10 @@ global_variable struct
 	s32 guestCount;
 	struct SlopArtBlue *blue; // the same in another colour, or NULL on a track without it
 	s32 blueCount;
+
+	struct SlopArtFlow flow[SLOP_ART_FLOWS];
+	s32 flowCount;
+	struct TextureLayout shine, drops[SLOP_DROP_TILES];
 
 	// Free rectangles of the bank, in texels of their page.
 	struct SlopArtRoom room[SLOP_ART_ROOMS];
@@ -632,6 +644,124 @@ internal struct SlopRgb Slop_Dollop(struct SlopRgb under, struct SlopRgb slop, f
 internal struct SlopRgb Slop_SickLight(struct SlopRgb c)
 {
 	return Slop_Rgb(c.r * 0.62f, c.g * 1.10f, c.b * 0.90f);
+}
+
+// Where the stream ends on its left, at one of the moments of its going by.
+internal void Slop_PaintShore(float phase)
+{
+	// Half as wide as the picture above and twice as long; carries on from its left side.
+	SLOP_PAINT(64, 256)
+	{
+		SLOP_UV;
+		local_persist const float drops[4][3] = {{0.17f, 0.13f, 0.065f}, {0.24f, 0.46f, 0.045f}, {0.13f, 0.60f, 0.050f}, {0.20f, 0.86f, 0.075f}};
+		// The shore stays where it is and only breathes; the slop goes by.
+		const float bays = Slop_Noise(0.5f, v * 5.0f, 1, 5, 165) * 0.7f + Slop_Noise(0.5f, v * 13.0f, 1, 13, 167) * 0.3f;
+		float far = u - (0.30f + 0.34f * bays + 0.018f * sinf((v * 2.0f + phase) * 6.2832f)), lean = 0.35f;
+		for (s32 k = 0; k < 4; k++)
+		{
+			const float dx = u - drops[k][0], dy = (v - drops[k][1]) * 4.0f;
+			const float d = drops[k][2] - sqrtf(dx * dx + dy * dy * 0.6f);
+			lean = (d > far) ? 0.25f - (dx + dy) * 6.0f : lean;
+			far = SLOP_MAX(far, d);
+		}
+		if (far >= 0.0f)
+		{
+			// Nothing of the edge may be left where the other picture takes over.
+			const float in = SLOP_MAX(far / 0.26f, Slop_Step(0.80f, 0.95f, u));
+			Slop_Put(ix, iy, Slop_Dollop(Slop_Rgb(0.0f, 0.0f, 0.0f), Slop_SlopColor((u - 1.0f) * 0.5f, v * 2.0f, phase), in, lean));
+		}
+	}
+}
+
+// Something stirred: from -1 to 1, in curls that join from one picture to the next.
+internal float Slop_Swirl(float u, float v, s32 times, float at)
+{
+	const float turn = 6.2831853f, k = (float)times;
+	for (s32 i = 0; i < 3; i++)
+	{
+		const float x = u + 0.105f / k * sinf(turn * (k * v * (float)(1 + (i & 1)) + at)) + 0.045f / k * sinf(turn * (k * (u + 2.0f * v) + at * 1.7f));
+		v += 0.105f / k * cosf(turn * (k * u * (float)(2 - (i & 1)) - at)) + 0.045f / k * cosf(turn * (k * (2.0f * u - v) + at * 0.6f));
+		u = x;
+		at += 1.37f;
+	}
+	return sinf(turn * (k * (u + v) + at)) * cosf(turn * (k * (2.0f * v - u) - at));
+}
+
+// Light on something wet, as it lies in the game's own water picture: a net of bright
+// lines with nothing in between, and a few places where they run together.
+internal void Slop_PaintShine(void)
+{
+	SLOP_PAINT(64, 64)
+	{
+		SLOP_UV;
+		const float broad = Slop_Swirl(u, v, 1, 0.8f), small = Slop_Swirl(v, u, 2, 0.2f), net = 1.0f - fabsf(broad), fine = 1.0f - fabsf(small);
+		const float lit =
+		    0.75f * Slop_Step(0.76f, 1.0f, net) + 0.32f * Slop_Step(0.80f, 1.0f, fine) * Slop_Step(0.35f, 0.8f, net) + 0.60f * Slop_Step(0.25f, 0.95f, broad);
+		const float c = Slop_Clamp(lit, 0.0f, 1.0f);
+		if (c > 0.045f)
+		{
+			Slop_Put(ix, iy, Slop_Rgb(c, c, c));
+		}
+	}
+}
+
+// Four small pictures at the top left, and two rings; what colour they are comes later.
+internal void Slop_PaintDrops(void)
+{
+	SLOP_PAINT(128, 128)
+	{
+		SLOP_UV;
+		if ((x < 64.0f) && (y < 64.0f))
+		{
+			const s32 tile = ((x >= 32.0f) ? 1 : 0) + ((y >= 32.0f) ? 2 : 0);
+			const float px = fmodf(x, 32.0f) / 16.0f - 1.0f, py = fmodf(y, 32.0f) / 16.0f - 1.0f;
+			const float d = sqrtf(px * px + py * py), spot = hypotf(px + 0.34f, py + 0.36f);
+			if (tile == 0)
+			{
+				// A drop: fat, with a dark edge below and a light spot above.
+				if (d < 0.86f)
+				{
+					const float lit = 0.70f - 0.15f * (px + py) + 0.35f * Slop_Step(0.34f, 0.12f, spot) - 0.20f * Slop_Step(0.66f, 0.86f, d);
+					Slop_Put(ix, iy, Slop_Rgb(lit, lit, lit));
+				}
+			}
+			else if (tile == 1)
+			{
+				// A bubble: mostly skin.
+				if (d < 0.90f)
+				{
+					const float rim = Slop_Step(0.60f, 0.84f, d), low = Slop_Step(0.1f, 0.9f, px * 0.5f + py * 0.7f);
+					const float lit = 0.34f + 0.26f * low + 0.34f * rim * (0.6f + 0.4f * low) + 0.62f * Slop_Step(0.27f, 0.10f, spot);
+					Slop_Put(ix, iy, Slop_Rgb(lit, lit, lit));
+				}
+			}
+			else if (tile == 2)
+			{
+				// Froth: a ragged ball of it.
+				const float a = atan2f(py, px), ragged = 0.70f + 0.11f * sinf(a * 5.0f + 0.7f) + 0.07f * sinf(a * 9.0f + 2.0f);
+				if (d < ragged)
+				{
+					const float lit = 0.56f + 0.24f * Slop_Noise(px * 3.0f + 8.0f, py * 3.0f + 8.0f, 16, 16, 181) - 0.16f * (px + py) * 0.7f;
+					Slop_Put(ix, iy, Slop_Rgb(lit, lit, lit));
+				}
+			}
+			continue;
+		}
+		const b32 thin = y >= 64.0f;
+		if ((x < 64.0f) || (y >= 128.0f))
+		{
+			continue;
+		}
+		const float px = (x - 64.0f) / 32.0f - 1.0f, py = (thin ? y - 64.0f : y) / 32.0f - 1.0f, d = sqrtf(px * px + py * py), a = atan2f(py, px);
+		const float middle = 0.84f + 0.025f * sinf(a * 6.0f + 1.0f),
+		            wide = thin ? (0.020f + 0.045f * sinf(a * 4.0f)) : (0.055f + 0.030f * sinf(a * 7.0f + 0.5f));
+		const float off = fabsf(d - middle) / SLOP_MAX(wide, 0.005f);
+		if ((off < 1.0f) && (d < 0.97f))
+		{
+			const float lit = 0.62f + 0.22f * (1.0f - off);
+			Slop_Put(ix, iy, Slop_Rgb(lit, lit, lit));
+		}
+	}
 }
 
 internal void Slop_PaintSignBoard(struct SlopRgb board, struct SlopRgb frame)
@@ -1492,51 +1622,25 @@ internal void Slop_PaintPicture(enum SlopTexture texture)
 			}
 		}
 		break;
-	case SLOP_TEX_SLOP_0:
-	case SLOP_TEX_SLOP_0 + 1:
-	case SLOP_TEX_SLOP_0 + 2:
-	case SLOP_TEX_SLOP_0 + 3:
-	case SLOP_TEX_SLOP_0 + 4:
-	case SLOP_TEX_SLOP_0 + 5:
-	case SLOP_TEX_SLOP_0 + 6:
-	case SLOP_TEX_SLOP_0 + 7:
+	case SLOP_TEX_SLOP:
 		SLOP_PAINT(128, 128)
 		{
 			SLOP_UV;
-			Slop_Put(ix, iy, Slop_SlopColor(u, v, (float)(texture - SLOP_TEX_SLOP_0) * 0.125f));
+			Slop_Put(ix, iy, Slop_SlopColor(u, v, 0.0f));
 		}
 		break;
-	case SLOP_TEX_SHORE_0:
-	case SLOP_TEX_SHORE_0 + 1:
-	case SLOP_TEX_SHORE_0 + 2:
-	case SLOP_TEX_SHORE_0 + 3:
-	case SLOP_TEX_SHORE_0 + 4:
-	case SLOP_TEX_SHORE_0 + 5:
-	case SLOP_TEX_SHORE_0 + 6:
-	case SLOP_TEX_SHORE_0 + 7:
-		// Half as wide as the picture above and twice as long; carries on from its left side.
-		SLOP_PAINT(64, 256)
+	case SLOP_TEX_GOOP:
+		SLOP_PAINT(256, 256)
 		{
 			SLOP_UV;
-			const float phase = (float)(texture - SLOP_TEX_SHORE_0) * 0.125f;
-			local_persist const float drops[4][3] = {{0.17f, 0.13f, 0.065f}, {0.24f, 0.46f, 0.045f}, {0.13f, 0.60f, 0.050f}, {0.20f, 0.86f, 0.075f}};
-			// The shore stays where it is and only breathes; the slop goes by.
-			const float bays = Slop_Noise(0.5f, v * 5.0f, 1, 5, 165) * 0.7f + Slop_Noise(0.5f, v * 13.0f, 1, 13, 167) * 0.3f;
-			float far = u - (0.30f + 0.34f * bays + 0.018f * sinf((v * 2.0f + phase) * 6.2832f)), lean = 0.35f;
-			for (s32 k = 0; k < 4; k++)
-			{
-				const float dx = u - drops[k][0], dy = (v - drops[k][1]) * 4.0f;
-				const float d = drops[k][2] - sqrtf(dx * dx + dy * dy * 0.6f);
-				lean = (d > far) ? 0.25f - (dx + dy) * 6.0f : lean;
-				far = SLOP_MAX(far, d);
-			}
-			if (far >= 0.0f)
-			{
-				// Nothing of the edge may be left where the other picture takes over.
-				const float in = SLOP_MAX(far / 0.26f, Slop_Step(0.80f, 0.95f, u));
-				Slop_Put(ix, iy, Slop_Dollop(Slop_Rgb(0.0f, 0.0f, 0.0f), Slop_SlopColor((u - 1.0f) * 0.5f, v * 2.0f, phase), in, lean));
-			}
+			Slop_Put(ix, iy, Slop_SlopColor(u * 2.0f, v * 2.0f, 0.0f));
 		}
+		break;
+	case SLOP_TEX_SHINE:
+		Slop_PaintShine();
+		break;
+	case SLOP_TEX_DROPS:
+		Slop_PaintDrops();
 		break;
 	case SLOP_TEX_BELT_0:
 	case SLOP_TEX_BELT_1:
@@ -1621,6 +1725,20 @@ internal void Slop_PaintPicture(enum SlopTexture texture)
 		}
 		break;
 	default:
+		if ((texture >= SLOP_TEX_STREAM_0) && (texture < SLOP_TEX_STREAM_0 + 16))
+		{
+			SLOP_PAINT(128, 128)
+			{
+				SLOP_UV;
+				Slop_Put(ix, iy, Slop_SlopColor(u, v, (float)(texture - SLOP_TEX_STREAM_0) * 0.0625f));
+			}
+			break;
+		}
+		if ((texture >= SLOP_TEX_SHORE_0) && (texture < SLOP_TEX_SHORE_0 + 16))
+		{
+			Slop_PaintShore((float)(texture - SLOP_TEX_SHORE_0) * 0.0625f);
+			break;
+		}
 		if (texture >= SLOP_TEX_EGG_END)
 		{
 			Slop_PaintSea(texture);
@@ -1908,19 +2026,20 @@ internal void Slop_PaintJob(void *context, s32 index)
 		    ((texture >= SLOP_TEX_SIGN_SLOP) && (texture <= SLOP_TEX_SIGN_ARROW)) || ((texture >= SLOP_TEX_SECRET) && (texture <= SLOP_TEX_SIGN_WAY)) ||
 		    ((texture >= SLOP_TEX_SIGN_EGG) && (texture <= SLOP_TEX_SIGN_BITES)) || (texture == SLOP_TEX_HUT_DOOR) || (texture >= SLOP_TEX_SIGN_OLGA);
 		const b32 spray = (texture >= SLOP_TEX_SPRAY_0) && (texture < SLOP_TEX_SPRAY_0 + 8);
-		const b32 cutOut = spray || (texture == SLOP_TEX_LEAF) || (texture == SLOP_TEX_EYE) || (texture == SLOP_TEX_FOOTPRINT) || (texture == SLOP_TEX_PEEK) ||
-		                   (texture == SLOP_TEX_BANNER) || (texture == SLOP_TEX_SHADE) || (texture == SLOP_TEX_BLADES) || (texture == SLOP_TEX_SPILL) ||
-		                   ((texture >= SLOP_TEX_FENCE) && (texture < SLOP_TEX_SIGN_EGG)) || ((texture > SLOP_TEX_GLASS) && (texture < SLOP_TEX_SIGN_OLGA));
+		const b32 cutOut = spray || (texture == SLOP_TEX_DROPS) || (texture == SLOP_TEX_LEAF) || (texture == SLOP_TEX_EYE) || (texture == SLOP_TEX_FOOTPRINT) ||
+		                   (texture == SLOP_TEX_PEEK) || (texture == SLOP_TEX_BANNER) || (texture == SLOP_TEX_SHADE) || (texture == SLOP_TEX_BLADES) ||
+		                   (texture == SLOP_TEX_SPILL) || ((texture >= SLOP_TEX_FENCE) && (texture < SLOP_TEX_SIGN_EGG)) ||
+		                   ((texture > SLOP_TEX_GLASS) && (texture < SLOP_TEX_SIGN_OLGA));
 		s_slopPicture = p;
 		p->index[1] = p->index[0] + texels;
 		p->index[2] = p->index[1] + texels / 4;
-		p->clampU = sign || (cutOut && !spray && (texture != SLOP_TEX_FENCE)) || ((texture >= SLOP_TEX_SHORE_0) && (texture < SLOP_TEX_SHORE_0 + 8));
+		p->clampU = sign || (cutOut && !spray && (texture != SLOP_TEX_FENCE)) || ((texture >= SLOP_TEX_SHORE_0) && (texture < SLOP_TEX_SHORE_0 + 16));
 		p->clampV = sign || (cutOut && !spray) || (texture == SLOP_TEX_SHOULDER) || (texture == SLOP_TEX_GRASS_LIP) || (texture == SLOP_TEX_GIRDER) ||
 		            (texture == SLOP_TEX_RAIL) || (texture == SLOP_TEX_FRET);
 		Slop_PaintPicture(texture);
 		Slop_FilterPicture();
 		Slop_ReducePicture();
-		for (s32 k = 1; (k < SLOP_ART_COLORS) && (texture == SLOP_TEX_SHADE); k++)
+		for (s32 k = 1; (k < SLOP_ART_COLORS) && ((texture == SLOP_TEX_SHADE) || (texture == SLOP_TEX_SHINE)); k++)
 		{
 			p->clut[k] |= 0x8000; // blends
 		}
@@ -2047,7 +2166,7 @@ internal void Slop_WriteLayout(struct TextureLayout *layout, const struct SlopAr
 	layout->tpage = (u16)((SLOP_PAGE_X(t->page[mip]) >> 6) | ((y & 256) >> 4) | (1 << 7) | NATIVE_TPAGE_BANK(y >> 9)); // 8 bits a texel
 	// The game draws a polygon with "adds a quarter" as a solid one, and those go to the
 	// graphics card thousands at a time. One that might let something through goes alone.
-	layout->tpage |= (t != &s_slopArt.textures[SLOP_TEX_SHADE]) ? 0x60 : 0;
+	layout->tpage |= (t == &s_slopArt.textures[SLOP_TEX_SHADE]) ? 0 : ((t == &s_slopArt.textures[SLOP_TEX_SHINE]) ? 0x20 : 0x60);
 }
 
 internal u32 Slop_WindowKey(s32 what, s32 nu, s32 nv, s32 tu, s32 tv)
@@ -2094,8 +2213,8 @@ void *SlopCup_AnimatedTexture(enum SlopAnimation animation, s32 nu, s32 nv, s32 
 	{
 		u8 first, frames, skip;
 	} kinds[SLOP_ANIM_COUNT] = {
-	    {SLOP_TEX_SLOP_0, 8, 2},  {SLOP_TEX_SHORE_0, 8, 2}, {SLOP_TEX_BELT_0, 4, 0},     {SLOP_TEX_PAD_0, 2, 2},  {SLOP_TEX_LINE_0, 8, 1},
-	    {SLOP_TEX_WATER_0, 8, 3}, {SLOP_TEX_POOL_0, 8, 3},  {SLOP_TEX_BLUE_PAD_0, 2, 2}, {SLOP_TEX_FALL_0, 8, 0}, {SLOP_TEX_SPRAY_0, 8, 0},
+	    {SLOP_TEX_STREAM_0, 16, 1}, {SLOP_TEX_SHORE_0, 16, 1},   {SLOP_TEX_BELT_0, 4, 0}, {SLOP_TEX_PAD_0, 2, 2},
+	    {SLOP_TEX_LINE_0, 8, 1},    {SLOP_TEX_BLUE_PAD_0, 2, 2}, {SLOP_TEX_FALL_0, 8, 0}, {SLOP_TEX_SPRAY_0, 8, 0},
 	};
 	const u32 key = Slop_WindowKey((s32)animation, nu, nv, tu, tv);
 	for (s32 i = 0; i < s_slopArt.animCount; i++)
@@ -2135,6 +2254,128 @@ void *SlopCup_AnimatedTexture(enum SlopAnimation animation, s32 nu, s32 nv, s32 
 	s_slopArt.animPtrs[s_slopArt.animCount] = anim;
 	s_slopArt.animCount++;
 	return (void *)((u32)anim | 1u);
+}
+
+// ---------------------------------------------------------------- what flows
+
+// Pictures whose tile is there twice each way: a window on them can start anywhere.
+struct SlopFlowPlan
+{
+	u8 texture;
+	float u, v;       // tiles a second
+	float sway, pace; // how far its corners stray, in tiles, and how many times a second
+};
+
+global_variable const struct SlopFlowPlan s_slopFlow[] = {
+    {SLOP_TEX_GOOP, 0.013f, 0.047f, 0.035f, 0.11f},  {SLOP_TEX_MOLTEN, 0.006f, 0.021f, 0.022f, 0.07f}, {SLOP_TEX_WATER, 0.031f, 0.043f, 0.040f, 0.19f},
+    {SLOP_TEX_POOL, -0.022f, 0.030f, 0.045f, 0.21f}, {SLOP_TEX_ACID, 0.019f, 0.052f, 0.045f, 0.17f},
+};
+
+internal const struct SlopFlowPlan *Slop_FlowOf(s32 texture)
+{
+	for (s32 i = 0; i < (s32)len(s_slopFlow); i++)
+	{
+		if ((s32)s_slopFlow[i].texture == texture)
+		{
+			return &s_slopFlow[i];
+		}
+	}
+	return NULL;
+}
+
+struct IconGroup4 *SlopCup_FlowingTexture(enum SlopTexture texture, s32 nu, s32 nv, s32 tu, s32 tv)
+{
+	for (s32 i = 0; i < s_slopArt.flowCount; i++)
+	{
+		const struct SlopArtFlow *f = &s_slopArt.flow[i];
+		if (((s32)f->texture == (s32)texture) && (f->nu == nu) && (f->nv == nv) && (f->tu == tu) && (f->tv == tv))
+		{
+			return f->icons;
+		}
+	}
+	if ((Slop_FlowOf((s32)texture) == NULL) || (s_slopArt.flowCount >= SLOP_ART_FLOWS))
+	{
+		return SlopCup_Texture(texture, nu * 2, nv * 2, tu, tv);
+	}
+	const struct SlopArtTexture *t = &s_slopArt.textures[texture];
+	struct IconGroup4 *icons = SlopCup_Alloc(sizeof(*icons));
+	Slop_WriteLayout(&icons->far, t, 2, nu * 2, nv * 2, tu, tv);
+	Slop_WriteLayout(&icons->middle, t, 1, nu * 2, nv * 2, tu, tv);
+	Slop_WriteLayout(&icons->near, t, 0, nu * 2, nv * 2, tu, tv);
+	icons->mosaic = icons->near;
+	s_slopArt.flow[s_slopArt.flowCount++] =
+	    (struct SlopArtFlow){.icons = icons, .texture = (u8)texture, .nu = (u8)nu, .nv = (u8)nv, .tu = (u8)tu, .tv = (u8)tv};
+	return icons;
+}
+
+// Where in its picture a window's corner is. Each corner of the tiles strays on its own, the
+// same one the same way wherever it is seen, so that windows next to each other stay joined.
+internal void Slop_FlowLayout(struct TextureLayout *layout, const struct SlopArtFlow *f, const struct SlopFlowPlan *plan, s32 mip, float seconds)
+{
+	const struct SlopArtTexture *t = &s_slopArt.textures[f->texture];
+	const float tile = (float)(t->size[0] >> (mip + 1)), turn = 6.2831853f;
+	const float wide = tile / (float)f->nu, high = tile / (float)f->nv;
+	float u = (float)f->tu * wide + tile * (seconds * plan->u - floorf(seconds * plan->u)),
+	      v = (float)f->tv * high + tile * (seconds * plan->v - floorf(seconds * plan->v));
+	// Not so near its edge that a corner could stray over it.
+	const float margin = tile * plan->sway + 1.0f;
+	const b32 sways = (f->nu > 1) && (f->nv > 1);
+	u = fmodf(u, tile);
+	v = fmodf(v, tile);
+	u += (sways && (u < margin)) ? tile : 0.0f;
+	v += (sways && (v < margin)) ? tile : 0.0f;
+	u8 *at[4][2] = {{&layout->u0, &layout->v0}, {&layout->u1, &layout->v1}, {&layout->u2, &layout->v2}, {&layout->u3, &layout->v3}};
+	for (s32 k = 0; k < 4; k++)
+	{
+		const s32 right = k & 1, low = k >> 1;
+		float x = u + (float)right * wide, y = v + (float)low * high;
+		if (sways)
+		{
+			const float cu = (float)((f->tu + right) % f->nu) / (float)f->nu, cv = (float)((f->tv + low) % f->nv) / (float)f->nv;
+			x += tile * plan->sway * sinf(turn * (seconds * plan->pace + cv + 0.37f * cu));
+			y += tile * plan->sway * sinf(turn * (seconds * plan->pace * 0.83f + cu + 0.61f * cv));
+		}
+		const s32 most = (s32)(tile * 2.0f) - 1;
+		*at[k][0] = (u8)(t->u[mip] + SLOP_MIN(SLOP_MAX((s32)(x + 0.5f) - right, 0), most));
+		*at[k][1] = (u8)(t->v[mip] + SLOP_MIN(SLOP_MAX((s32)(y + 0.5f) - low, 0), most));
+	}
+}
+
+void SlopCup_MoveTextures(float seconds)
+{
+	for (s32 i = 0; i < s_slopArt.flowCount; i++)
+	{
+		const struct SlopArtFlow *f = &s_slopArt.flow[i];
+		const struct SlopFlowPlan *plan = Slop_FlowOf(f->texture);
+		Slop_FlowLayout(&f->icons->far, f, plan, 2, seconds);
+		Slop_FlowLayout(&f->icons->middle, f, plan, 1, seconds);
+		Slop_FlowLayout(&f->icons->near, f, plan, 0, seconds);
+		f->icons->mosaic = f->icons->near;
+	}
+}
+
+struct TextureLayout *SlopCup_ShinePicture(void)
+{
+	Slop_WriteLayout(&s_slopArt.shine, &s_slopArt.textures[SLOP_TEX_SHINE], 0, 1, 1, 0, 0);
+	return &s_slopArt.shine;
+}
+
+const struct TextureLayout *SlopCup_DropPicture(s32 tile)
+{
+	struct TextureLayout *layout = &s_slopArt.drops[tile];
+	if (layout->clut == 0)
+	{
+		const struct SlopArtTexture *t = &s_slopArt.textures[SLOP_TEX_DROPS];
+		if (tile < SLOP_DROP_TILE_RING)
+		{
+			Slop_WriteLayout(layout, t, 0, 4, 4, tile & 1, tile >> 1);
+		}
+		else
+		{
+			Slop_WriteLayout(layout, t, 0, 2, 2, 1, tile - SLOP_DROP_TILE_RING);
+		}
+	}
+	return layout;
 }
 
 struct AnimTex *SlopCup_AnimationList(void)

@@ -10,6 +10,7 @@
 #define SYNTH_STRINGS    10
 #define SYNTH_LOOP       1024
 #define SYNTH_THUNDERS   3
+#define SYNTH_SPLASHES   5
 #define SYNTH_RAIN_LASTS (NATIVE_AUDIO_SAMPLE_RATE / 8) // frames after the last call
 
 struct SynthString
@@ -33,6 +34,16 @@ struct SynthThunder
 	float roll, rollTo;
 };
 
+// Something heavy falls into something wet: a slap, a hollow gulp, and what comes down again.
+struct SynthSplash
+{
+	float age; // seconds
+	float loud, thick;
+	float left, right;
+	float low, lower, high; // of the noise
+	float turn;             // of the gulp
+};
+
 global_variable struct
 {
 	struct SynthString string[SYNTH_STRINGS];
@@ -42,6 +53,9 @@ global_variable struct
 
 	struct SynthThunder thunder[SYNTH_THUNDERS];
 	int nextThunder;
+
+	struct SynthSplash splash[SYNTH_SPLASHES];
+	int nextSplash;
 
 	float rain, rainTo;
 	int rainFor;
@@ -108,6 +122,24 @@ void NativeSynth_Thunder(float loud, float delay)
 	t->wait = (int)(SDL_clamp(delay, 0.0f, 8.0f) * (float)NATIVE_AUDIO_SAMPLE_RATE);
 	t->loud = SDL_clamp(loud, 0.0f, 1.0f);
 	t->roll = 1.0f;
+	NativeAudio_UnlockOutput();
+}
+
+void NativeSynth_Splash(float loud, float pan, float thick)
+{
+	if (loud <= 0.01f)
+	{
+		return;
+	}
+	NativeAudio_LockOutput();
+	struct SynthSplash *s = &s_synth.splash[s_synth.nextSplash];
+	s_synth.nextSplash = (s_synth.nextSplash + 1) % SYNTH_SPLASHES;
+	memset(s, 0, sizeof(*s));
+	s->loud = SDL_clamp(loud, 0.0f, 1.0f);
+	s->thick = SDL_clamp(thick, 0.0f, 1.0f);
+	pan = SDL_clamp(pan, -1.0f, 1.0f);
+	s->left = sqrtf(0.5f - 0.42f * pan);
+	s->right = sqrtf(0.5f + 0.42f * pan);
 	NativeAudio_UnlockOutput();
 }
 
@@ -207,6 +239,36 @@ internal void NativeSynth_AddThunder(float *left, float *right)
 	}
 }
 
+internal void NativeSynth_AddSplashes(float *left, float *right)
+{
+	for (int i = 0; i < SYNTH_SPLASHES; i++)
+	{
+		struct SynthSplash *s = &s_synth.splash[i];
+		if (s->loud <= 0.0f)
+		{
+			continue;
+		}
+		const float noise = NativeSynth_Noise();
+		s->age += 1.0f / (float)NATIVE_AUDIO_SAMPLE_RATE;
+		// Thick things sound lower, and nothing of them sprays.
+		const float slap = expf(-s->age * 26.0f), spray = SDL_min(s->age * 14.0f, 1.0f) * expf(-s->age * 4.6f) * (1.0f - 0.72f * s->thick);
+		const float bright = (0.10f + 0.34f * slap + 0.22f * spray) * (1.0f - 0.55f * s->thick);
+		s->low += (noise - s->low) * bright;
+		s->lower += (s->low - s->lower) * 0.05f;
+		s->high += (s->low - s->lower - s->high) * 0.8f;
+		// The hole it makes closes: a tone that rises.
+		const float gulp = SDL_min(SDL_max(s->age - 0.045f, 0.0f) * 60.0f, 1.0f) * expf(-SDL_max(s->age - 0.045f, 0.0f) * (9.0f + 3.0f * s->thick));
+		s->turn += (62.0f + 190.0f * SDL_min(s->age, 0.5f) * (1.0f - 0.45f * s->thick)) / (float)NATIVE_AUDIO_SAMPLE_RATE;
+		const float out = (s->lower * slap * 3.2f + s->high * (slap * 1.1f + spray * 0.95f) + sinf(s->turn * 6.2831853f) * gulp * 0.62f) * s->loud * 7600.0f;
+		*left += out * s->left;
+		*right += out * s->right;
+		if (s->age > 1.6f)
+		{
+			s->loud = 0.0f;
+		}
+	}
+}
+
 internal void NativeSynth_AddRain(float *left, float *right)
 {
 	if (s_synth.rainFor > 0)
@@ -252,6 +314,7 @@ void NativeSynth_MixNoLock(int *left, int *right)
 	NativeSynth_AddStrings(&mix[0], &mix[1]);
 	NativeSynth_AddThunder(&mix[0], &mix[1]);
 	NativeSynth_AddRain(&mix[0], &mix[1]);
+	NativeSynth_AddSplashes(&mix[0], &mix[1]);
 	*left += (int)mix[0];
 	*right += (int)mix[1];
 }

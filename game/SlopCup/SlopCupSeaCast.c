@@ -8,10 +8,10 @@
 // everywhere, each has one simple habit:
 //
 //   Olga      sits outside the dome and keeps an eye on whoever leads.
-//   her arms  come up out of the pool in the dome, as high as its roof, and thrash about: one
-//             between the two ramps, the others along the deck behind them.
+//   her arms  come up out of the pool in the dome, as high as its roof: one between the two ramps,
+//             the others along the deck behind them. They hold their place where karts fly, and
+//             thrash about above that.
 //   saws      hang in the pipes, in red rings, and go round and round.
-//   crab      lives in the broken pipe, behind the gap, and crosses it with a torch in one claw.
 //   pumps     go up and down.
 
 #if defined(CTR_NATIVE)
@@ -23,7 +23,6 @@ enum SlopSeaRole
 	SLOP_ROLE_OLGA,
 	SLOP_ROLE_ARM,
 	SLOP_ROLE_SAW,
-	SLOP_ROLE_CRAB,
 	SLOP_ROLE_PUMP,
 };
 
@@ -32,8 +31,7 @@ enum SlopSeaRole
 
 global_variable const struct SlopActor s_slopSeaCast[] = {
     {.role = SLOP_ROLE_OLGA, .node = 13.5f, .landmark = true},
-    SLOP_ARMS(ARM) SLOP_SAWS(SAW){.role = SLOP_ROLE_CRAB, .node = SLOP_ON_SIDE_ROAD(SLOP_CONDUIT_WAY, 0.78f)},
-    {.role = SLOP_ROLE_PUMP, .node = 20.60f, .side = 1.0f, .phase = 0.0f},
+    SLOP_ARMS(ARM) SLOP_SAWS(SAW){.role = SLOP_ROLE_PUMP, .node = 20.60f, .side = 1.0f, .phase = 0.0f},
     {.role = SLOP_ROLE_PUMP, .node = 23.60f, .side = -1.0f, .phase = 0.35f},
     {.role = SLOP_ROLE_PUMP, .node = 35.55f, .side = 1.0f, .phase = 0.7f},
 };
@@ -45,7 +43,6 @@ global_variable const struct SlopSitter s_slopSeaSitters[] = {
     {"olga", Slop_ShapeOlga, SLOP_OLGA_FRAMES, false, SLOP_ROLE_OLGA, {0.92f, 1.0f, 1.0f}},
     {"arm", Slop_ShapeArm, SLOP_THRASH_FRAMES, false, SLOP_ROLE_ARM, {1.0f, 1.0f, 1.0f}},
     {"saw", Slop_ShapeSaw, 1, false, SLOP_ROLE_SAW, {1.0f, 1.0f, 1.0f}},
-    {"crab", Slop_ShapeCrab, SLOP_CRAB_FRAMES, true, SLOP_ROLE_CRAB, {1.0f, 1.0f, 1.0f}},
     {"pump", Slop_ShapePump, 1, false, SLOP_ROLE_PUMP, {1.0f, 1.0f, 1.0f}},
 };
 
@@ -79,6 +76,25 @@ internal s32 Slop_FrameOf(float at, float whole, s32 frames)
 	return SLOP_MIN((s32)(at / whole * (float)frames), frames - 1);
 }
 
+// Where it stands at a kart's height, and how thick it is there: 0 above the part that holds its
+// place. Always the same, whatever the rest of it is up to.
+internal float Slop_ArmAt(s32 which, float height, struct SlopV3 *middle)
+{
+	struct SlopV3 line[SLOP_ARM_ROWS];
+	float fat[SLOP_ARM_ROWS];
+	Slop_ArmLine(0, line, fat);
+	*middle = Slop_ArmFoot(which);
+	const float up = SLOP_MAX(height - middle->y, 0.0f);
+	for (s32 k = 0; (k + 1 < SLOP_ARM_ROWS) && (up < SLOP_ARM_HOLDS); k++)
+	{
+		if (up < line[k + 1].y)
+		{
+			return Slop_Lerp(fat[k], fat[k + 1], Slop_Clamp((up - line[k].y) / (line[k + 1].y - line[k].y), 0.0f, 1.0f));
+		}
+	}
+	return 0.0f;
+}
+
 internal void Slop_PlayArm(struct SlopActor *a, float ms)
 {
 	const s32 which = (s32)a->phase;
@@ -87,37 +103,19 @@ internal void Slop_PlayArm(struct SlopActor *a, float ms)
 	const struct SlopV3 out = (a->side == 0.0f) ? Slop_Mul(home.forward, -1.0f) : Slop_Mul(home.right, (a->side < 0.0f) ? 1.0f : -1.0f);
 	// Each at its own pace, and it turns as it goes.
 	const float clock = s_slopStage.clock, round = SLOP_ARM_ROUND * (1.0f + 0.13f * (float)which);
-	const s32 frame = Slop_FrameOf(fmodf(clock + 700.0f * (float)which, round), round, SLOP_THRASH_FRAMES);
-	a->yaw = atan2f(out.x, out.z) + 0.80f * sinf(clock * (0.00085f + 0.00013f * (float)which) + 1.9f * (float)which);
+	a->yaw = atan2f(out.x, out.z) + 0.60f * sinf(clock * (0.00085f + 0.00013f * (float)which) + 1.9f * (float)which);
 	a->pos = Slop_ArmFoot(which);
 	a->size = 1.0f;
-	a->inst->animFrame = (u16)frame;
+	a->inst->animFrame = (u16)Slop_FrameOf(fmodf(clock + 700.0f * (float)which, round), round, SLOP_THRASH_FRAMES);
 	Slop_SetStage(a, 0.0f, 0.0f);
-	struct SlopV3 line[SLOP_ARM_ROWS];
-	float fat[SLOP_ARM_ROWS];
-	const struct SlopPose stands = Slop_Joint(Slop_Ground(), 0.0f, 0.0f, 0.0f, a->yaw * 57.29578f, 0.0f, 0.0f);
-	b32 made = false;
 	for (s32 i = 0; i < 8; i++)
 	{
-		struct SlopV3 p;
+		struct SlopV3 p, middle;
 		b32 touching = false;
-		if (Slop_DriverAt(i, &p) && (hypotf(p.x - a->pos.x, p.z - a->pos.z) < 1700.0f))
+		if (Slop_DriverAt(i, &p) && (hypotf(p.x - a->pos.x, p.z - a->pos.z) < 600.0f))
 		{
-			if (!made)
-			{
-				made = true;
-				Slop_ArmLine(frame, line, fat);
-				for (s32 k = 0; k < SLOP_ARM_ROWS; k++)
-				{
-					line[k] = Slop_Add(a->pos, Slop_Placed(&stands, line[k]));
-				}
-			}
-			for (s32 k = 0; (k < SLOP_ARM_ROWS) && !touching; k++)
-			{
-				// As wide as it is at the kart's height.
-				const float reach = 0.90f * fat[k], off = SLOP_MAX(fabsf(p.y + 30.0f - line[k].y) - 26.0f, 0.0f);
-				touching = (off < reach) && Slop_KartTouches(i, Slop_V3(line[k].x, p.y, line[k].z), sqrtf(reach * reach - off * off), 1.0f, 1.0f);
-			}
+			const float reach = 0.90f * Slop_ArmAt(which, p.y + 30.0f, &middle);
+			touching = (reach > 0.0f) && Slop_KartTouches(i, Slop_V3(middle.x, p.y, middle.z), reach, 1.0f, 1.0f);
 		}
 		if (Slop_Bump(a, i, touching, 1))
 		{
@@ -164,40 +162,6 @@ internal void Slop_PlaySaw(struct SlopActor *a, float ms)
 	(void)ms;
 }
 
-// ------------------------------------------------------------------ crabs
-
-#define SLOP_CRAB_SIZE  1.10f
-#define SLOP_CRAB_SPEED 0.34f
-
-internal void Slop_PlayCrab(struct SlopActor *a, float ms)
-{
-	if (a->aloft)
-	{
-		Slop_PlayFlight(a, SLOP_CRAB_SIZE, ms);
-		return;
-	}
-	const struct SlopSpot home = SlopCup_SpotAt(a->node, 0.0f);
-	const float reach = home.half - 120.0f, trip = 2.0f * reach / SLOP_CRAB_SPEED, rest = 700.0f, whole = 2.0f * (trip + rest);
-	const float at = fmodf(s_slopStage.clock + a->phase * whole, whole);
-	const b32 back = at >= trip + rest;
-	const float way = SLOP_MIN(back ? (at - trip - rest) : at, trip) * SLOP_CRAB_SPEED - reach;
-	const b32 walks = (back ? (at - trip - rest) : at) < trip;
-	a->pos = Slop_Across(a->node, back ? -way : way);
-	const struct SlopV3 face = Slop_Mul(Slop_Flatten(home.forward), -1.0f);
-	a->yaw = atan2f(face.x, face.z);
-	a->size = SLOP_CRAB_SIZE;
-	const s32 frame = (s32)(s_slopStage.clock / 62.0f) % SLOP_CRAB_FRAMES;
-	a->inst->animFrame = (u16)(walks ? (back ? (SLOP_CRAB_FRAMES - 1 - frame) : frame) : 0);
-	Slop_SetStage(a, -asinf(Slop_Clamp(-home.forward.y, -0.5f, 0.5f)), 0.0f);
-	for (s32 i = 0; i < 8; i++)
-	{
-		if (Slop_Bump(a, i, Slop_KartTouches(i, a->pos, 88.0f * SLOP_CRAB_SIZE, 80.0f, 110.0f), 1) && !a->aloft)
-		{
-			Slop_SendOff(a, i);
-		}
-	}
-}
-
 // ------------------------------------------------------------------ pumps
 
 internal void Slop_PlayPump(struct SlopActor *a, float ms)
@@ -226,9 +190,6 @@ internal void Slop_SeaPlay(struct SlopActor *a, float ms)
 		break;
 	case SLOP_ROLE_SAW:
 		Slop_PlaySaw(a, ms);
-		break;
-	case SLOP_ROLE_CRAB:
-		Slop_PlayCrab(a, ms);
 		break;
 	default:
 		Slop_PlayPump(a, ms);

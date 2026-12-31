@@ -459,9 +459,12 @@ internal void Slop_FineLake(const u16 *lake, s32 segment)
 		void *tex[4];
 		for (s32 f = 0; f < 4; f++)
 		{
-			tex[f] = SlopCup_AnimatedTexture(SLOP_ANIM_SLOP, PARTS, PARTS, ((k % PARTS) * 2 + (f & 1)) % PARTS, ((k / PARTS) * 2 + (f >> 1)) % PARTS);
+			// As the lake's own pieces have it, two of them each way.
+			tex[f] = SlopCup_FlowingTexture(SLOP_TEX_GOOP, PARTS, PARTS, ((k % PARTS) * 2 + (f & 1)) % PARTS, ((k / PARTS) * 2 + (f >> 1)) % PARTS);
 		}
-		SlopCup_AddBlock(v, tex, 0, TERRAIN_NONE, segment, SLOP_BLOCK_GLOW | SLOP_BLOCK_LANDMARK | SLOP_BLOCK_NO_SHADOW)->sort = -1;
+		struct SlopBlock *b = SlopCup_AddBlock(v, tex, 0, TERRAIN_NONE, segment, SLOP_BLOCK_GLOW | SLOP_BLOCK_LANDMARK | SLOP_BLOCK_NO_SHADOW);
+		b->sort = -2;
+		SlopCup_Pour(b, SLOP_LIQUID_SLOP, 0);
 	}
 }
 
@@ -498,13 +501,7 @@ internal void Slop_Lake(void)
 			// Top left as seen from above, looking along +z (+x is on the left).
 			const u16 v[9] = {index[z + 2][x + 2], index[z + 2][x],     index[z][x + 2], index[z][x],    index[z + 2][x + 1],
 			                  index[z + 1][x + 2], index[z + 1][x + 1], index[z + 1][x], index[z][x + 1]};
-			void *tex[4];
-			for (s32 f = 0; f < 4; f++)
-			{
-				tex[f] = SlopCup_AnimatedTexture(SLOP_ANIM_SLOP, 1, 1, 0, 0);
-			}
-			SlopCup_AddBlock(v, tex, 0, TERRAIN_NONE, home, SLOP_BLOCK_GLOW | SLOP_BLOCK_LANDMARK);
-			SlopCup_AddCatcher(v, home);
+			Slop_PourSheet(v, 2, SLOP_TEX_GOOP, SLOP_LIQUID_SLOP, SLOP_POUR_CATCHES, home, SLOP_BLOCK_GLOW | SLOP_BLOCK_LANDMARK, 0);
 			Slop_FineLake(v, home);
 		}
 	}
@@ -604,8 +601,8 @@ internal void Slop_Stream(void)
 	for (s32 f = 0; f < 4; f++)
 	{
 		// The near half of a picture is its lower half.
-		left[f] = ((f & 1) == 0) ? SlopCup_AnimatedTexture(SLOP_ANIM_SHORE, 1, 2, 0, f >> 1) : SlopCup_AnimatedTexture(SLOP_ANIM_SLOP, 2, 1, 0, 0);
-		right[f] = ((f & 1) == 1) ? SlopCup_AnimatedTexture(SLOP_ANIM_SHORE, -1, 2, 0, f >> 1) : SlopCup_AnimatedTexture(SLOP_ANIM_SLOP, 2, 1, 1, 0);
+		left[f] = ((f & 1) == 0) ? SlopCup_AnimatedTexture(SLOP_ANIM_SHORE, 1, 2, 0, f >> 1) : SlopCup_AnimatedTexture(SLOP_ANIM_STREAM, 2, 1, 0, 0);
+		right[f] = ((f & 1) == 1) ? SlopCup_AnimatedTexture(SLOP_ANIM_SHORE, -1, 2, 0, f >> 1) : SlopCup_AnimatedTexture(SLOP_ANIM_STREAM, 2, 1, 1, 0);
 	}
 	u16 far[5], middle[5], near[5];
 	s32 rows = 0;

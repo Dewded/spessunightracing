@@ -301,7 +301,7 @@ internal void Slop_Cup(struct SlopSculpt *s, const struct SlopCupLook *l)
 		                                 SLICE(8.0f * sinf(a), 430.0f + 3.0f * cosf(a), 4.0f, 142.0f, 136.0f, 146.0f, 1.0f, bright, bright),
 		                                 SLICE(14.0f * sinf(a), 456.0f + 6.0f * cosf(a), 4.0f, 92.0f, 98.0f, 88.0f, 1.0f, bright, bright),
 		                                 SLICE(20.0f * sinf(a), 470.0f + 9.0f * cosf(a), 4.0f, 34.0f, 34.0f, 34.0f, 1.0f, bright, bright)};
-		Slop_Brush(s, SLOP_TEX_SLOP_0, 0.0f);
+		Slop_Brush(s, SLOP_TEX_SLOP, 0.0f);
 		s->plain = true;
 		Slop_Body(s, top, 4, 12, false, true);
 		for (s32 k = 0; k < 4; k++)
@@ -1051,7 +1051,7 @@ internal void Slop_ShapeStream(struct SlopSculpt *s, s32 frame)
 		const float f = (float)i / 7.0f, fat = 44.0f + 9.0f * sinf(a + (float)i * 1.9f) + ((i == 7) ? 34.0f : 0.0f);
 		r[i] = Slop_RibAt(Slop_V3(6.0f * sinf(a + (float)i * 1.3f), SLOP_STREAM_HIGH * (1.0f - f), 6.0f * cosf(a + (float)i * 1.1f)), fat, fat);
 	}
-	Slop_Brush(s, SLOP_TEX_SLOP_0, 0.0f);
+	Slop_Brush(s, SLOP_TEX_SLOP, 0.0f);
 	s->plain = true;
 	Slop_Limb(s, r, 8, 8, Slop_V3(0.0f, 0.0f, 1.0f), bright, bright, true, true);
 }

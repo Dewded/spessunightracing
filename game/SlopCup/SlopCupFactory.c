@@ -213,7 +213,7 @@ internal void Slop_Lathe(struct SlopV3 c, const float (*ring)[2], s32 rings, s32
 }
 
 // A round pool, seen from above.
-internal void Slop_Pool(struct SlopV3 c, float radius, s32 pieces, enum SlopTexture still, b32 slop, u8 flags, s32 segment)
+internal void Slop_Pool(struct SlopV3 c, float radius, s32 pieces, enum SlopTexture still, b32 slop, u16 flags, s32 segment)
 {
 	const s32 n = pieces * 2 + 1;
 	u16 index[17][17];
@@ -240,9 +240,13 @@ internal void Slop_Pool(struct SlopV3 c, float radius, s32 pieces, enum SlopText
 			void *tex[4];
 			for (s32 f = 0; f < 4; f++)
 			{
-				tex[f] = slop ? SlopCup_AnimatedTexture(SLOP_ANIM_SLOP, 1, 1, 0, 0) : SlopCup_Texture(still, 1, 1, 0, 0);
+				tex[f] = slop ? SlopCup_FlowingTexture(SLOP_TEX_GOOP, 1, 1, 0, 0) : SlopCup_Texture(still, 1, 1, 0, 0);
 			}
-			SlopCup_AddBlock(v, tex, 0, TERRAIN_NONE, segment, flags);
+			struct SlopBlock *b = SlopCup_AddBlock(v, tex, 0, TERRAIN_NONE, segment, flags);
+			if (slop)
+			{
+				SlopCup_Pour(b, SLOP_LIQUID_SLOP, 0);
+			}
 		}
 	}
 }
@@ -398,15 +402,18 @@ internal void Slop_SlagSea(void)
 			const u16 v[9] = {index[z + 2][x + 2], index[z + 2][x],     index[z][x + 2], index[z][x],    index[z + 2][x + 1],
 			                  index[z + 1][x + 2], index[z + 1][x + 1], index[z + 1][x], index[z][x + 1]};
 			const b32 glows = (abs(x + 1 - PIECES) <= GLOWING * 2) && (abs(z + 1 - PIECES) <= GLOWING * 2);
+			const u16 flags = SLOP_BLOCK_LANDMARK | (glows ? SLOP_BLOCK_GLOW : 0);
+			if (glows)
+			{
+				Slop_PourSheet(v, 2, SLOP_TEX_MOLTEN, SLOP_LIQUID_LAVA, SLOP_POUR_CATCHES, home, flags, 0);
+				continue;
+			}
 			void *tex[4];
 			for (s32 f = 0; f < 4; f++)
 			{
-				// Turned over at random: each of its edges is the same as the one across.
-				const s32 pick = (s32)(Slop_Hash(x + (f & 1), z + (f >> 1), 713) * 4.0f);
-				tex[f] = SlopCup_Texture(SLOP_TEX_MOLTEN, (pick & 1) ? -1 : 1, (pick & 2) ? -1 : 1, 0, 0);
+				tex[f] = SlopCup_FlowingTexture(SLOP_TEX_MOLTEN, 1, 1, 0, 0);
 			}
-			SlopCup_AddBlock(v, tex, 0, TERRAIN_NONE, home, SLOP_BLOCK_LANDMARK | (glows ? SLOP_BLOCK_GLOW : 0));
-			SlopCup_AddCatcher(v, home);
+			SlopCup_Pour(SlopCup_AddBlock(v, tex, 0, TERRAIN_NONE, home, flags), SLOP_LIQUID_LAVA, SLOP_POUR_CATCHES | SLOP_POUR_FAR);
 		}
 	}
 }

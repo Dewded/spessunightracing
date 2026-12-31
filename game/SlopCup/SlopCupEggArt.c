@@ -1206,15 +1206,14 @@ internal void Slop_PaintEgg(enum SlopTexture texture)
 		Slop_Letters("SHORT CUT", 10.0f, 8.0f, 108.0f, 20.0f, white, cream, ink);
 		Slop_Letters("IT BITES", 16.0f, 33.0f, 96.0f, 23.0f, Slop_Rgb(1.0f, 0.62f, 0.24f), Slop_Rgb(0.92f, 0.26f, 0.12f), ink);
 		break;
-	default:
-		if ((texture >= SLOP_TEX_WATER_0) && (texture < SLOP_TEX_WATER_0 + 8))
+	case SLOP_TEX_WATER:
+		SLOP_PAINT(256, 256)
 		{
-			SLOP_PAINT(128, 128)
-			{
-				SLOP_UV;
-				Slop_Put(ix, iy, Slop_SeaColor(u, v, (float)(texture - SLOP_TEX_WATER_0) * 0.125f));
-			}
+			SLOP_UV;
+			Slop_Put(ix, iy, Slop_SeaColor(u * 2.0f, v * 2.0f, 0.15f));
 		}
+		break;
+	default:
 		break;
 	}
 }

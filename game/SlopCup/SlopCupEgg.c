@@ -373,11 +373,12 @@ internal void Slop_EggLake(void)
 			void *tex[4];
 			for (s32 f = 0; f < 4; f++)
 			{
-				tex[f] = SlopCup_AnimatedTexture(SLOP_ANIM_WATER, 2, 2, f & 1, f >> 1);
+				tex[f] = SlopCup_FlowingTexture(SLOP_TEX_WATER, 2, 2, f & 1, f >> 1);
 			}
 			// Nothing is ever below it, so everything goes before it.
-			SlopCup_AddBlock(v, tex, 0, TERRAIN_NONE, home[z + 1][x + 1], SLOP_BLOCK_LANDMARK | SLOP_BLOCK_NO_SHADOW)->sort = 127;
-			SlopCup_AddCatcher(v, home[z + 1][x + 1]);
+			struct SlopBlock *b = SlopCup_AddBlock(v, tex, 0, TERRAIN_NONE, home[z + 1][x + 1], SLOP_BLOCK_LANDMARK | SLOP_BLOCK_NO_SHADOW);
+			b->sort = 127;
+			SlopCup_Pour(b, SLOP_LIQUID_WATER, SLOP_POUR_CATCHES);
 		}
 	}
 }

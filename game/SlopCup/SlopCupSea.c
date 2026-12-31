@@ -18,7 +18,8 @@
 #define SLOP_POOL_NODE           12.12f // with a hole in its floor
 #define SLOP_TUBE_FROM           14.45f
 #define SLOP_HALL_FROM           19.05f
-#define SLOP_LEAP_FROM           26.85f // before the last bend of the works
+#define SLOP_LEAP_FROM           26.75f // before the last bend of the works
+#define SLOP_LEAP_TO             27.05f
 #define SLOP_PIPE_FROM           39.45f
 #define SLOP_PIPE_TO             56.15f
 #define SLOP_HOME_FROM           56.55f
@@ -44,11 +45,11 @@ global_variable const struct SlopPlace s_slopSeaLap[] = {
     PLACE(-6350, -4500, 370),                                                       // the works: one island,
     PLACE(-7700, -5650, 370), PLACE(-8000, -7400, 360),                             // two,
     PLACE(-7250, -9050, 360), PLACE(-5650, -10100, 360), PLACE(-3900, -10300, 350), // three,
-    PLACE(-2300, -9800, 360), PLACE(-1050, -8750, 380),  PLACE(-780, -7600, 410),   // and round the last bend,
-    PLACE(-730, -6720, 460),                                                        // or straight across to where
-    PLACE(-170, -6210, 470),                                                        // it comes down again
-    PLACE(500, -6470, 430),   PLACE(1100, -7550, 450),   PLACE(1750, -8900, 410),   PLACE(3100, -9800, 370),  PLACE(4700, -9850, 360),
-    PLACE(6050, -8950, 360),  PLACE(6650, -7450, 370),   PLACE(6350, -5850, 380),   PLACE(5790, -4460, 430),  PLACE(5380, -3240, 440),
+    PLACE(-2050, -9950, 370), PLACE(-1130, -8950, 430),  PLACE(-980, -7950, 500),   // and round the last bend,
+    PLACE(-600, -7130, 550),                                                        // or straight across to where
+    PLACE(80, -6780, 570),                                                          // it comes down again
+    PLACE(760, -7130, 550),   PLACE(1120, -7950, 470),   PLACE(1040, -8980, 430),   PLACE(2250, -9900, 430),  PLACE(4600, -9700, 440),
+    PLACE(5950, -8850, 460),  PLACE(6500, -7400, 460),   PLACE(6300, -5850, 440),   PLACE(5790, -4460, 440),  PLACE(5380, -3240, 440),
     PLACE(5000, -2040, 440),  PLACE(4920, -810, 440),    PLACE(5290, 310, 440),                                                        // the pipe
     PLACE(6330, 860, 440),    PLACE(7500, 360, 440),     PLACE(8020, -880, 440),    PLACE(7500, -2130, 440),  PLACE(6260, -2650, 440), // round Olga
     PLACE(5020, -2140, 440),  PLACE(4500, -840, 440),    PLACE(4730, 600, 440),     PLACE(5640, 1670, 440),   PLACE(6910, 2170, 440),
@@ -61,11 +62,11 @@ global_variable const struct SlopHeight s_slopSeaHeights[] = {
     {1.00f, 300, 0.00f},   {2.50f, 300, 0.00f},    {3.35f, 350, 0.14f},    {3.74f, 520, 0.30f},   {3.94f, 360, -0.05f},   {4.60f, 380, 0.03f},
     {5.60f, 420, -0.02f},  {6.80f, 380, 0.00f},    {7.60f, 430, 0.10f},    {8.15f, 590, 0.32f},   {8.42f, 340, -0.24f},   {9.60f, 120, -0.02f},
     {13.90f, 120, 0.00f},  {14.45f, 70, -0.09f},   {15.80f, -330, -0.08f}, {17.00f, -390, 0.05f}, {17.60f, -190, 0.30f},  {17.86f, -360, 0.05f},
-    {18.35f, -170, 0.24f}, {19.05f, 150, 0.32f},   {19.36f, 40, -0.04f},   {20.30f, 110, 0.08f},  {21.00f, 170, 0.02f},   {21.55f, 170, 0.06f},
-    {22.05f, 300, 0.30f},  {22.32f, 170, -0.04f},  {23.20f, 170, 0.04f},   {23.90f, 240, 0.06f},  {24.50f, 380, 0.30f},   {24.77f, 250, -0.04f},
-    {25.60f, 270, 0.04f},  {26.30f, 330, 0.12f},   {26.85f, 490, 0.30f},   {27.25f, 380, 0.02f},  {28.20f, 470, 0.10f},   {29.50f, 600, 0.08f},
+    {18.35f, -170, 0.24f}, {19.05f, 150, 0.32f},   {19.36f, 0, -0.02f},    {20.30f, 110, 0.08f},  {21.00f, 170, 0.02f},   {21.55f, 170, 0.06f},
+    {22.05f, 300, 0.30f},  {22.32f, 125, -0.02f},  {23.00f, 160, 0.05f},   {23.45f, 240, 0.06f},  {24.05f, 380, 0.30f},   {24.32f, 200, -0.02f},
+    {25.60f, 270, 0.04f},  {26.20f, 330, 0.12f},   {26.75f, 490, 0.30f},   {27.05f, 380, 0.02f},  {28.20f, 470, 0.10f},   {29.50f, 600, 0.08f},
     {30.30f, 600, -0.08f}, {31.50f, 400, -0.16f},  {32.50f, 200, -0.12f},  {33.50f, 70, -0.04f},  {34.20f, 90, 0.10f},    {34.62f, 220, 0.30f},
-    {34.90f, 90, -0.04f},  {36.00f, 90, 0.04f},    {37.20f, 200, 0.08f},   {38.40f, 380, 0.14f},  {39.10f, 640, 0.36f},   {39.45f, 410, -0.24f},
+    {34.90f, 20, -0.02f},  {36.00f, 70, 0.05f},    {37.20f, 200, 0.08f},   {38.40f, 380, 0.14f},  {39.10f, 640, 0.36f},   {39.45f, 410, -0.24f},
     {40.50f, 150, -0.04f}, {41.40f, 170, 0.11f},   {49.20f, 1880, 0.14f},  {50.90f, 2090, 0.03f}, {52.20f, 2060, -0.05f}, {53.95f, 1760, -0.05f},
     {54.35f, 1810, 0.24f}, {54.60f, 1660, -0.04f}, {55.50f, 1640, 0.08f},  {56.15f, 1800, 0.34f}, {56.55f, 1020, -0.38f}, {57.30f, 700, -0.17f},
     {57.65f, 640, 0.08f},  {57.92f, 440, -0.10f},  {58.90f, 320, -0.05f},  {60.00f, 300, 0.00f},
@@ -78,9 +79,9 @@ global_variable const struct SlopPit s_slopSeaPits[] = {
     {17.60f, 17.86f, -640, -640, SLOP_PIT_OPEN},
     {SLOP_HALL_FROM, 19.36f, 0, 0, SLOP_PIT_OPEN},
     {22.05f, 22.32f, 0, 0, SLOP_PIT_OPEN},
-    {24.50f, 24.77f, 0, 0, SLOP_PIT_OPEN},
-    {SLOP_LEAP_FROM, 27.25f, 0, 0, SLOP_PIT_OPEN},
-    {34.62f, 34.90f, 0, 0, SLOP_PIT_OPEN},
+    {24.05f, 24.32f, 0, 0, SLOP_PIT_OPEN},
+    {SLOP_LEAP_FROM, SLOP_LEAP_TO, 0, 0, SLOP_PIT_OPEN},
+    {34.62f, 34.82f, 0, 0, SLOP_PIT_OPEN},
     {39.10f, SLOP_PIPE_FROM, 0, 0, SLOP_PIT_OPEN},
     {54.35f, 54.60f, 1200, 1200, SLOP_PIT_OPEN},
     {SLOP_PIPE_TO, SLOP_HOME_FROM, 660, 660, SLOP_PIT_WATER},
@@ -93,15 +94,27 @@ global_variable const struct SlopLook s_slopSeaLooks[] = {
     LOOK(1.00f, GROTTO, SAND, SEA_ROCK),
     LOOK(SLOP_CAVERN_FROM, ISLE, SAND, EMBER_ROCK),
     // Rocks on both sides lead on round the bend. The short way is a break in them.
-    {4.10f, SLOP_SIDE_RIDGE, SLOP_SIDE_RIDGE, SLOP_ROAD_SAND, 0.60f, SLOP_TEX_EMBER_ROCK},
+    {3.96f, SLOP_SIDE_RIDGE, SLOP_SIDE_ISLE, SLOP_ROAD_SAND, 0.15f, SLOP_TEX_EMBER_ROCK},
+    {4.12f, SLOP_SIDE_RIDGE, SLOP_SIDE_RIDGE, SLOP_ROAD_SAND, 0.60f, SLOP_TEX_EMBER_ROCK},
     {5.75f, SLOP_SIDE_ISLE, SLOP_SIDE_RIDGE, SLOP_ROAD_SAND, 0.60f, SLOP_TEX_EMBER_ROCK},
-    {7.70f, SLOP_SIDE_ISLE, SLOP_SIDE_ISLE, SLOP_ROAD_SAND, 0.35f, SLOP_TEX_EMBER_ROCK},
+    {7.95f, SLOP_SIDE_ISLE, SLOP_SIDE_ISLE, SLOP_ROAD_SAND, 0.35f, SLOP_TEX_EMBER_ROCK},
     LOOK(SLOP_DOME_FROM, DOME, TILES, COPPER),
     LOOK(SLOP_TUBE_FROM, TUBE, TROUGH, COPPER),
     LOOK(SLOP_HALL_FROM, ISLE, CLAY, EMBER_ROCK),
-    // Rocks along the outside of the last bend, for whoever is too fast for it.
-    {27.25f, SLOP_SIDE_RIDGE, SLOP_SIDE_ISLE, SLOP_ROAD_CLAY, 0.70f, SLOP_TEX_EMBER_ROCK},
-    {31.90f, SLOP_SIDE_ISLE, SLOP_SIDE_ISLE, SLOP_ROAD_CLAY, 0.70f, SLOP_TEX_EMBER_ROCK},
+    // The last bend has rocks along the outside, for whoever drives round it, and nothing to see
+    // behind them. Whoever flies across leaves through the break in them and comes down where
+    // there are none, except those that stand before the pipe's mouth.
+    {24.75f, SLOP_SIDE_ISLE, SLOP_SIDE_RIDGE, SLOP_ROAD_CLAY, 0.45f, SLOP_TEX_EMBER_ROCK},
+    {26.20f, SLOP_SIDE_ISLE, SLOP_SIDE_ISLE, SLOP_ROAD_CLAY, 0.25f, SLOP_TEX_EMBER_ROCK},
+    {27.20f, SLOP_SIDE_RIDGE, SLOP_SIDE_ISLE, SLOP_ROAD_CLAY, 0.70f, SLOP_TEX_EMBER_ROCK},
+    {27.62f, SLOP_SIDE_RIDGE, SLOP_SIDE_RIDGE, SLOP_ROAD_CLAY, 0.45f, SLOP_TEX_EMBER_ROCK},
+    {31.60f, SLOP_SIDE_ISLE, SLOP_SIDE_ISLE, SLOP_ROAD_CLAY, 0.70f, SLOP_TEX_EMBER_ROCK},
+    {33.27f, SLOP_SIDE_RIDGE, SLOP_SIDE_RIDGE, SLOP_ROAD_CLAY, 0.25f, SLOP_TEX_EMBER_ROCK},
+    {33.65f, SLOP_SIDE_ISLE, SLOP_SIDE_RIDGE, SLOP_ROAD_CLAY, 0.15f, SLOP_TEX_EMBER_ROCK},
+    {34.30f, SLOP_SIDE_ISLE, SLOP_SIDE_ISLE, SLOP_ROAD_CLAY, 0.70f, SLOP_TEX_EMBER_ROCK},
+    // And along the outside of the bend round the broken pipe, up to where it comes out.
+    {35.05f, SLOP_SIDE_ISLE, SLOP_SIDE_RIDGE, SLOP_ROAD_CLAY, 0.60f, SLOP_TEX_EMBER_ROCK},
+    {37.00f, SLOP_SIDE_ISLE, SLOP_SIDE_ISLE, SLOP_ROAD_CLAY, 0.70f, SLOP_TEX_EMBER_ROCK},
     LOOK(SLOP_PIPE_FROM, PIPE, PIPE, EMBER_ROCK),
     LOOK(SLOP_PIPE_TO, GROTTO, SAND, SEA_ROCK),
 };
@@ -114,9 +127,9 @@ global_variable const struct SlopLook s_slopSeaLooks[] = {
 global_variable const struct SlopHole s_slopMoonPool = {SLOP_POOL_NODE, SLOP_POOL_ROWS, 0.60f, 300, 950};
 
 // A pipe across the inside of the wide bend, with a piece of it missing.
-#define SLOP_CONDUIT_PARTS 14
-#define SLOP_CONDUIT_FROM  6 // of them: the piece
-#define SLOP_CONDUIT_TO    8
+#define SLOP_CONDUIT_PARTS 12
+#define SLOP_CONDUIT_FROM  5 // of them: the piece. Right behind it there is a tight bend
+#define SLOP_CONDUIT_TO    7
 
 global_variable const struct SlopHeight s_slopConduitHeights[] = {{0.20f, 210, 0.08f},
                                                                   {(float)SLOP_CONDUIT_FROM / SLOP_CONDUIT_PARTS, 330, 0.30f},
@@ -135,8 +148,8 @@ global_variable const struct SlopHeight s_slopBridgeHeights[] = {{0.18f, 390, 0.
                                                                  {0.85f, 390, 0.02f}};
 
 global_variable const struct SlopBranchPlan s_slopSeaBranches[] = {
-    {32.95f, 37.25f, -1, 3, SLOP_CONDUIT_PARTS, false, 250, SLOP_SIDE_CONDUIT, SLOP_ROAD_GRATE, s_slopConduitHeights, len(s_slopConduitHeights),
-     (float)SLOP_CONDUIT_FROM / SLOP_CONDUIT_PARTS, (float)SLOP_CONDUIT_TO / SLOP_CONDUIT_PARTS, 0.70f, false},
+    {33.75f, 37.25f, -1, 3, SLOP_CONDUIT_PARTS, false, 250, SLOP_SIDE_CONDUIT, SLOP_ROAD_GRATE, s_slopConduitHeights, len(s_slopConduitHeights),
+     (float)SLOP_CONDUIT_FROM / SLOP_CONDUIT_PARTS, (float)SLOP_CONDUIT_TO / SLOP_CONDUIT_PARTS, 0.35f, false},
     {4.40f, 7.50f, -1, 2, SLOP_BRIDGE_PARTS, false, 260, SLOP_SIDE_ISLE, SLOP_ROAD_GRAVEL, s_slopBridgeHeights, len(s_slopBridgeHeights),
      (float)SLOP_BRIDGE_FROM / SLOP_BRIDGE_PARTS, (float)SLOP_BRIDGE_TO / SLOP_BRIDGE_PARTS, 0.80f, false},
 };
@@ -186,7 +199,10 @@ global_variable const struct SlopItemPlan s_slopSeaItems[] = {
     {SLOP_ITEM_WEAPON, 0, 12.10f, -0.74f, 0},
     {SLOP_ITEM_WEAPON, 0, 12.10f, 0.74f, 0},
     {SLOP_ITEM_WEAPON, 0, 12.10f, 0.88f, 0},
-    ROW_OF_FOUR(25.75f),
+    // In the air over it, one for each ramp: where to aim.
+    {SLOP_ITEM_FRUIT_CRATE, 0, 11.45f, -0.13f, 355},
+    {SLOP_ITEM_FRUIT_CRATE, 0, 11.45f, 0.17f, 355},
+    ROW_OF_FOUR(23.25f),
     ROW_OF_FOUR(38.35f),
     ROW_OF_FOUR(51.90f),
     {SLOP_ITEM_FRUIT_CRATE, 1, 0.26f, 0.0f, 0},
@@ -830,7 +846,7 @@ internal struct SlopV3 Slop_ArmFoot(s32 which)
 }
 
 // Water that something is thrashing about in.
-internal void Slop_Foam(struct SlopV3 middle, float from, float to, s32 segment)
+internal void Slop_Foam(struct SlopV3 middle, float from, float to, enum SlopTexture texture, s32 segment)
 {
 	enum
 	{
@@ -855,9 +871,9 @@ internal void Slop_Foam(struct SlopV3 middle, float from, float to, s32 segment)
 		void *tex[4];
 		for (s32 f = 0; f < 4; f++)
 		{
-			tex[f] = SlopCup_AnimatedTexture(SLOP_ANIM_POOL, 2, 2, f & 1, f >> 1);
+			tex[f] = SlopCup_FlowingTexture(texture, 2, 2, f & 1, f >> 1);
 		}
-		SlopCup_AddBlock(v, tex, 0, TERRAIN_NONE, segment, SLOP_BLOCK_NO_SHADOW | SLOP_BLOCK_GLOW | SLOP_BLOCK_DOUBLE_SIDED)->sort = 9;
+		SlopCup_AddBlock(v, tex, 0, TERRAIN_NONE, segment, SLOP_BLOCK_NO_SHADOW | SLOP_BLOCK_GLOW | SLOP_BLOCK_DOUBLE_SIDED)->sort = 1;
 	}
 }
 
@@ -942,6 +958,28 @@ internal void Slop_PoolRamp(float side)
 	pad.right = right;
 	pad.along = Slop_Unit(Slop_Sub(top[1], top[4 * 3 + 1]));
 	Slop_LayPad(pad);
+}
+
+// An iron plate on the ground from one ramp to the other. The road there is drawn behind the
+// ramps, and so behind the arm in the water as well; this is in front of it.
+internal void Slop_RampPlate(void)
+{
+	const struct SlopRow *edge = &SlopCup_Track()->ribbon[0].row[s_slopHole - SLOP_POOL_ROWS];
+	const struct SlopV3 on = Slop_Flatten(edge->forward), over = Slop_Flatten(edge->right);
+	struct SlopMaterial plate = Slop_Material(SLOP_TEX_GRATE_A, 1, 1, 0.95f);
+	struct SlopV3 p[5 * 3];
+	for (s32 j = 0; j < 5; j++)
+	{
+		const float back = (float)j * 0.25f * (SLOP_RAMP_LONG - SLOP_RAMP_OVER);
+		for (s32 i = 0; i < 3; i++)
+		{
+			// Up to the sides of the ramps, which stand wider apart further back.
+			const float side = (float)(i - 1), wide = SLOP_RAMP_SIDE - SLOP_RAMP_HALF + (back + SLOP_RAMP_OVER) * tanf(SLOP_RAMP_TURN(side) * 0.0174533f);
+			p[j * 3 + i] = Slop_Add(edge->center, Slop_Add(Slop_Mul(on, -back), Slop_Mul(over, wide * side)));
+			p[j * 3 + i].y += 3.0f;
+		}
+	}
+	Slop_Sheet(p, 3, 5, &plate, (s_slopHole - SLOP_POOL_ROWS) / 2 - 1);
 }
 
 // The landing in the middle of the pool, and the deck from there to the far edge: narrow, bending
@@ -1065,23 +1103,23 @@ internal void Slop_MoonPool(void)
 				const s32 g = s_slopCorner[n], x = c + g % 3, y = i + g / 3;
 				const float in = 0.75f + 0.35f * Slop_Hash(x, y, 957);
 				v[n] = (u16)SlopCup_AddVertex(water[y * 5 + x], Slop_Rgb(in, in, in));
-				// Karts are caught by these corners, so they stay where they are.
-				SlopCup_AddRipple(v[n], 0.45f * (float)x + 0.31f * (float)y, false);
 			}
 			for (s32 f = 0; f < 4; f++)
 			{
-				tex[f] = SlopCup_AnimatedTexture(SLOP_ANIM_POOL, 2, 2, f & 1, f >> 1);
+				tex[f] = SlopCup_FlowingTexture(SLOP_TEX_POOL, 2, 2, f & 1, f >> 1);
 			}
-			SlopCup_AddBlock(v, tex, 0, TERRAIN_NONE, (last - i) / 2 - 1, SLOP_BLOCK_NO_SHADOW)->sort = 14;
-			SlopCup_AddCatcher(v, (last - i) / 2 - 1);
+			struct SlopBlock *b = SlopCup_AddBlock(v, tex, 0, TERRAIN_NONE, (last - i) / 2 - 1, SLOP_BLOCK_NO_SHADOW);
+			b->sort = 14;
+			SlopCup_Pour(b, SLOP_LIQUID_POOL, SLOP_POUR_CATCHES);
 		}
 	}
 	for (s32 i = 0; i < (s32)len(s_slopArmSpot); i++)
 	{
-		Slop_Foam(Slop_Add(Slop_ArmFoot(i), Slop_V3(0.0f, 4.0f, 0.0f)), 150.0f, 430.0f, home);
+		Slop_Foam(Slop_Add(Slop_ArmFoot(i), Slop_V3(0.0f, 4.0f, 0.0f)), 150.0f, 430.0f, SLOP_TEX_POOL, home);
 	}
 	Slop_PoolRamp(-1.0f);
 	Slop_PoolRamp(1.0f);
+	Slop_RampPlate();
 	Slop_PoolDeck();
 	for (s32 i = first + 2; i <= last; i += 4)
 	{
@@ -1262,7 +1300,7 @@ internal void Slop_Leak(float node)
 		Slop_Fall(mouth, out, (float)SLOP_LEAK_FLOOR, radius, s.segment);
 		struct SlopV3 foot = Slop_Add(mouth, Slop_Mul(out, 210.0f * sqrtf(2.0f * (mouth.y - (float)SLOP_LEAK_FLOOR) / 3160.0f)));
 		foot.y = (float)SLOP_LEAK_FLOOR;
-		Slop_Foam(foot, radius * 0.9f, radius * 2.7f, s.segment);
+		Slop_Foam(foot, radius * 0.9f, radius * 2.7f, SLOP_TEX_POOL, s.segment);
 		SlopCup_AddLamp(Slop_Add(foot, Slop_V3(0.0f, 420.0f, 0.0f)), Slop_Rgb(0.30f, 0.95f, 1.35f), 1100.0f);
 	}
 }
@@ -1438,12 +1476,16 @@ internal void Slop_HallLevel(enum SlopHallName name, b32 roof)
 			{
 				v[k] = index[(z + at[k][0]) * wide + x + at[k][1]];
 			}
+			const s32 segment = Slop_DepthAt(plan->startX + step * (float)(x + 1), plan->startZ + step * (float)(z + 1)).segment;
+			if (!roof && plan->works)
+			{
+				Slop_PourSheet(v, 2, SLOP_TEX_ACID, SLOP_LIQUID_ACID, SLOP_POUR_CATCHES, segment, SLOP_BLOCK_GLOW, 3);
+				continue;
+			}
 			for (s32 f = 0; f < 4; f++)
 			{
-				tex[f] = (!roof && plan->works) ? SlopCup_AnimatedTexture(SLOP_ANIM_SLOP, 2, 2, f & 1, f >> 1)
-				                                : (void *)SlopCup_Texture(roof ? SLOP_TEX_SEA_ROCK : SLOP_TEX_EMBER_ROOF, 2, 2, f & 1, f >> 1);
+				tex[f] = SlopCup_Texture(roof ? SLOP_TEX_SEA_ROCK : SLOP_TEX_EMBER_ROOF, 2, 2, f & 1, f >> 1);
 			}
-			const s32 segment = Slop_DepthAt(plan->startX + step * (float)(x + 1), plan->startZ + step * (float)(z + 1)).segment;
 			struct SlopBlock *b = SlopCup_AddBlock(v, tex, 0, TERRAIN_NONE, segment, roof ? SLOP_BLOCK_DOUBLE_SIDED : SLOP_BLOCK_GLOW);
 			b->sort = 3;
 			if (!roof)
@@ -1677,10 +1719,11 @@ internal void Slop_WorksPillar(float x, float z, float radius)
 	                          {radius * 0.80f, 400.0f},
 	                          {radius * 0.92f, -150.0f},
 	                          {radius * 1.20f, -600.0f},
-	                          {radius * 1.75f, SLOP_WORKS_FLOOR - 40.0f}};
+	                          {radius * 1.75f, SLOP_WORKS_FLOOR - 4.0f}};
 	const s32 first = SlopCup_Track()->vertCount;
 	Slop_Lathe(Slop_V3(x, 0.0f, z), ring, 7, 10, false, &rock, Slop_DepthAt(x, z).segment);
 	Slop_HallTint(SLOP_WORKS, first);
+	Slop_Foam(Slop_V3(x, SLOP_WORKS_FLOOR + 4.0f, z), radius * 1.62f, radius * 2.3f, SLOP_TEX_ACID, Slop_DepthAt(x, z).segment);
 }
 
 // What an island stands on.
@@ -1688,14 +1731,20 @@ internal void Slop_IsleLeg(enum SlopHallName name, float node, float side)
 {
 	const struct SlopSpot s = SlopCup_SpotAt(node, 0.0f);
 	struct SlopMaterial rock = Slop_Material(SLOP_TEX_EMBER_ROCK, 2, 2, 1.0f);
-	const float top = s.pos.y - 330.0f, low = s_slopHallPlan[name].floor - 40.0f,
+	const float top = s.pos.y - 330.0f, low = s_slopHallPlan[name].floor - (s_slopHallPlan[name].works ? 4.0f : 40.0f),
 	            wide = 0.62f * s.half * (0.85f + 0.3f * Slop_Hash((s32)(node * 10.0f), 1, 965));
 	const float ring[5][2] = {{wide * 1.15f, top},
 	                          {wide * 0.80f, Slop_Lerp(top, low, 0.25f)},
 	                          {wide * 0.62f, Slop_Lerp(top, low, 0.55f)},
 	                          {wide * 0.80f, Slop_Lerp(top, low, 0.8f)},
 	                          {wide * 1.40f, low}};
-	Slop_Lathe(Slop_V3(s.pos.x + s.right.x * side * s.half, 0.0f, s.pos.z + s.right.z * side * s.half), ring, 5, 8, false, &rock, s.segment);
+	const struct SlopV3 foot = {s.pos.x + s.right.x * side * s.half, 0.0f, s.pos.z + s.right.z * side * s.half};
+	Slop_Lathe(foot, ring, 5, 8, false, &rock, s.segment);
+	if (s_slopHallPlan[name].works)
+	{
+		// It seethes where it eats into the rock.
+		Slop_Foam(Slop_V3(foot.x, low + 8.0f, foot.z), wide * 1.24f, wide * 2.1f, SLOP_TEX_ACID, s.segment);
+	}
 }
 
 // The end of what a short way runs on, where a piece of it is gone: way is 1 or -1.
@@ -1772,7 +1821,7 @@ internal void Slop_Works(void)
 		SlopCup_AddLamp(Slop_V3(s.pos.x - s.right.x * (s.half + 520.0f), SLOP_WORKS_FLOOR + 260.0f, s.pos.z - s.right.z * (s.half + 520.0f)),
 		                Slop_Rgb(0.42f, 1.55f, 0.62f), 1900.0f);
 	}
-	Slop_HangingBoiler(Slop_V3(250.0f, 620.0f, -7900.0f), SlopCup_SpotAt(SLOP_LEAP_FROM, 0.0f).segment);
+	Slop_HangingBoiler(Slop_V3(2450.0f, 760.0f, -7650.0f), SlopCup_SpotAt(SLOP_LEAP_FROM, 0.0f).segment); // lights the way round the bend
 
 	// Her pipes.
 	local_persist const struct
@@ -2011,8 +2060,8 @@ internal void Slop_SeaScenery(void)
 	Slop_SignOver(&s, 0.0f, 640.0f, 260.0f, 10.0f, SLOP_TEX_SIGN_KNOCK, false);
 	s = SlopCup_SpotAt(40.75f, 0.0f);
 	Slop_SignOver(&s, 0.0f, 900.0f, 320.0f, 12.0f, SLOP_TEX_SIGN_TIPS, false);
-	s = SlopCup_SpotAt(25.45f, 0.0f);
-	Slop_SignPost(&s, s.half + 60.0f, s.half - 40.0f, 430.0f, 210.0f, 0.40f, SLOP_TEX_SIGN_GAP);
+	s = SlopCup_SpotAt(23.50f, 0.0f);
+	Slop_SignPost(&s, -s.half - 60.0f, -s.half + 40.0f, 430.0f, 210.0f, -0.40f, SLOP_TEX_SIGN_GAP);
 	s = SlopCup_SpotAt(37.85f, 0.0f);
 	Slop_SignPost(&s, -s.half - 60.0f, -s.half + 40.0f, 430.0f, 210.0f, -0.40f, SLOP_TEX_SIGN_VALVE);
 
@@ -2020,15 +2069,17 @@ internal void Slop_SeaScenery(void)
 	Slop_BoostPads(7.93f, 1);
 	Slop_BoostPads(18.86f, 1);
 	Slop_BoostPads(21.87f, 1);
-	Slop_BoostPads(24.32f, 1);
-	Slop_BoostPads(SLOP_LEAP_FROM - 0.18f, 2);
+	// A pad gives a second of fire. These lie more than that from the edge: it has gone out by
+	// then, except for whoever brought some of their own along. They can make it across the bend.
+	Slop_BoostPads(24.95f, 1);
 	Slop_BoostPads(34.43f, 1);
+	Slop_BoostPads(36.60f, 1);
 	Slop_BoostPads(38.90f, 2);
 	Slop_BoostPad(41.60f, 0.0f, 2);
-	Slop_BoostPad(44.10f, 0.45f, 2);
-	Slop_BoostPad(46.90f, -0.45f, 2);
-	Slop_BoostPad(49.60f, 0.45f, 2);
-	Slop_BoostPad(52.20f, -0.45f, 2);
+	Slop_BoostPad(44.10f, 0.0f, 2);
+	Slop_BoostPad(46.90f, 0.0f, 2);
+	Slop_BoostPad(49.60f, 0.0f, 2);
+	Slop_BoostPad(52.20f, 0.0f, 2);
 	Slop_BoostPads(55.96f, 2);
 	Slop_SortFlat();
 }

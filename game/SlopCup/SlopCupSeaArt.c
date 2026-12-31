@@ -714,6 +714,23 @@ internal void Slop_PaintSeaSign(enum SlopTexture texture)
 	}
 }
 
+// What her works leave behind. It is lit from below: deep green where it is thick, and in
+// between it is stirred, in long curls that nearly glow white where they are thinnest.
+internal struct SlopRgb Slop_AcidColor(float u, float v)
+{
+	local_persist const struct SlopRgb ramp[6] = {{0.02f, 0.20f, 0.07f}, {0.05f, 0.37f, 0.07f}, {0.13f, 0.58f, 0.07f},
+	                                              {0.33f, 0.82f, 0.09f}, {0.67f, 0.97f, 0.20f}, {0.95f, 1.00f, 0.62f}};
+	const float broad = Slop_Swirl(u, v, 1, 0.3f), small = Slop_Swirl(v, u, 2, 1.9f), deep = Slop_Cloud(u, v, 2, 2, 3, 1909);
+	const float curl = 1.0f - fabsf(broad), fine = 1.0f - fabsf(small);
+	float lit = 0.10f + 0.42f * deep + 0.22f * broad + 0.34f * curl * curl * curl * curl + 0.17f * fine * fine * fine * fine;
+	lit += 0.22f * Slop_Step(0.88f, 1.0f, curl) * Slop_Step(0.35f, 0.65f, deep);
+	// Bubbles that have not come up yet.
+	float shade = 0.0f;
+	const float bubble = Slop_Pebble(u, v, 7, 0.24f, 1911, 1911, &shade);
+	lit = Slop_Lerp(lit, 0.38f + 0.55f * shade, 0.45f * bubble);
+	return Slop_Ramp(ramp, 6, Slop_Clamp(lit, 0.0f, 1.0f));
+}
+
 internal void Slop_PaintSea(enum SlopTexture texture)
 {
 	switch ((s32)texture)
@@ -814,23 +831,28 @@ internal void Slop_PaintSea(enum SlopTexture texture)
 			}
 		}
 		break;
+	case SLOP_TEX_POOL:
+		// The bay's water, where hardly any light gets to it.
+		SLOP_PAINT(256, 256)
+		{
+			SLOP_UV;
+			const struct SlopRgb c = Slop_SeaColor(u * 2.0f, v * 2.0f, 0.15f);
+			Slop_Put(ix, iy, Slop_Rgb(0.06f + 0.42f * c.r * c.r, 0.10f + 0.74f * c.g * c.g, 0.18f + 0.80f * c.b * c.b));
+		}
+		break;
+	case SLOP_TEX_ACID:
+		SLOP_PAINT(256, 256)
+		{
+			SLOP_UV;
+			Slop_Put(ix, iy, Slop_AcidColor(u * 2.0f, v * 2.0f));
+		}
+		break;
 	case SLOP_TEX_KELP:
 	case SLOP_TEX_SEA_FAN:
 	case SLOP_TEX_ANEMONE:
 		Slop_PaintGrowth(texture);
 		break;
 	default:
-		if ((texture >= SLOP_TEX_POOL_0) && (texture < SLOP_TEX_POOL_0 + 8))
-		{
-			// The bay's water, where hardly any light gets to it.
-			SLOP_PAINT(128, 128)
-			{
-				SLOP_UV;
-				const struct SlopRgb c = Slop_SeaColor(u, v, (float)(texture - SLOP_TEX_POOL_0) * 0.125f);
-				Slop_Put(ix, iy, Slop_Rgb(0.06f + 0.42f * c.r * c.r, 0.10f + 0.74f * c.g * c.g, 0.18f + 0.80f * c.b * c.b));
-			}
-			break;
-		}
 		if ((texture >= SLOP_TEX_FALL_0) && (texture < SLOP_TEX_FALL_0 + 8))
 		{
 			Slop_PaintFall((float)(texture - SLOP_TEX_FALL_0) * 0.125f);

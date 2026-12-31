@@ -22,6 +22,9 @@ void ParsePrimitivesLinkedList(u32 *p, int singlePrimitive);
 int NativeGpu_GetStateSize(void);
 int NativeGpu_CaptureState(void *dst, int dstSize);
 int NativeGpu_RestoreState(const void *src, int srcSize);
+// The palette of a picture that is only ever added to what is behind it and has no solid
+// texels, 0 for none: its polygons are drawn together and in one go.
+void NativeGpu_SetLightPicture(int clut);
 // Logs every textured polygon of the next frame (tpage, CLUT, UVs, screen XY).
 void NativeGpu_RequestPolyTrace(void);
 void NativeGpu_PolyTraceEndFrame(void);

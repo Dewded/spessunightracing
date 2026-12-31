@@ -15,7 +15,7 @@ struct SlopMaterial
 	s32 nu, nv;
 	struct SlopRgb tint;
 	u16 quadFlags;
-	u8 flags;
+	u16 flags;
 	s8 sort;
 };
 
@@ -25,11 +25,35 @@ internal struct SlopMaterial Slop_Material(enum SlopTexture texture, s32 nu, s32
 	return m;
 }
 
+// What gives way when a kart comes: plants, cloth, liquids, and boards with something on them.
+internal b32 Slop_IsSoft(enum SlopTexture texture)
+{
+	local_persist const struct
+	{
+		s16 first, last;
+	} soft[] = {
+	    {SLOP_TEX_FLUFF, SLOP_TEX_FLUFF},           {SLOP_TEX_BANNER, SLOP_TEX_BANNER},      {SLOP_TEX_SLOP, SLOP_TEX_SHADE},
+	    {SLOP_TEX_FOOTPRINT, SLOP_TEX_FOOTPRINT},   {SLOP_TEX_GRASS_LIP, SLOP_TEX_PEEK},     {SLOP_TEX_FEATHER, SLOP_TEX_FEATHER},
+	    {SLOP_TEX_LEAF, SLOP_TEX_SHORE_0 + 15},     {SLOP_TEX_MOLTEN, SLOP_TEX_SPILL},       {SLOP_TEX_CURTAIN, SLOP_TEX_CURTAIN},
+	    {SLOP_TEX_SIGN_WORKS, SLOP_TEX_LINE_0 + 7}, {SLOP_TEX_STRING, SLOP_TEX_STRING_LIVE}, {SLOP_TEX_INLAY, SLOP_TEX_WATER},
+	    {SLOP_TEX_BLUE_PAD_0, SLOP_TEX_BLUE_PAD_1}, {SLOP_TEX_NEON, SLOP_TEX_SPRAY_0 + 7},   {SLOP_TEX_KELP, SLOP_TEX_SIGN_VALVE},
+	};
+	for (s32 i = 0; i < (s32)len(soft); i++)
+	{
+		if (((s32)texture >= soft[i].first) && ((s32)texture <= soft[i].last))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 // A sheet of quadblocks over a grid of points (odd counts both ways), seen
 // with the first point at the top left.
 internal void Slop_Sheet(const struct SlopV3 *points, s32 columns, s32 rows, const struct SlopMaterial *m, s32 segment)
 {
 	u16 index[25 * 25];
+	const u16 flags = m->flags | (Slop_IsSoft(m->texture) ? 0 : SLOP_BLOCK_HARD);
 	for (s32 i = 0; i < columns * rows; i++)
 	{
 		index[i] = (u16)SlopCup_AddVertex(points[i], m->tint);
@@ -47,7 +71,7 @@ internal void Slop_Sheet(const struct SlopV3 *points, s32 columns, s32 rows, con
 				const s32 across = (m->nu < 0) ? (-m->nu - 1 - (x + (f & 1)) % -m->nu) : ((x + (f & 1)) % m->nu);
 				tex[f] = SlopCup_Texture(m->texture, m->nu, m->nv, across, (y + (f >> 1)) % m->nv);
 			}
-			SlopCup_AddBlock(v, tex, m->quadFlags, TERRAIN_NONE, segment, m->flags)->sort = m->sort;
+			SlopCup_AddBlock(v, tex, m->quadFlags, TERRAIN_NONE, segment, flags)->sort = m->sort;
 		}
 	}
 }
@@ -312,7 +336,7 @@ internal void Slop_SortFlat(void)
 
 // Something painted on the road: it bends with the road under it.
 internal struct SlopBlock *Slop_Decal(float node, float side, float halfWidth, float halfLength, float lift, void *const *tex, u16 quadFlags, u8 terrain,
-                                      u8 flags)
+                                      u16 flags)
 {
 	u16 v[9];
 	node = Slop_PieceMiddle(node);
@@ -344,7 +368,7 @@ struct SlopV3 SlopCup_PadSurface(const struct SlopPad *pad, float across, float 
 }
 
 // One layer of a pad, on the road or on whatever it stands on.
-internal void Slop_PadLayer(const struct SlopPad *pad, float halfWidth, float lift, void *const *tex, u16 quadFlags, u8 terrain, u8 flags)
+internal void Slop_PadLayer(const struct SlopPad *pad, float halfWidth, float lift, void *const *tex, u16 quadFlags, u8 terrain, u16 flags)
 {
 	u16 v[9];
 	for (s32 i = 0; i < 9; i++)

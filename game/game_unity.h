@@ -315,6 +315,7 @@
 #include "SlopCup/SlopCupShapes.c"
 #include "SlopCup/SlopCupFactoryShapes.c"
 #include "SlopCup/SlopCupStage.c"
+#include "SlopCup/SlopCupLiquid.c"
 #include "SlopCup/SlopCupCast.c"
 #include "SlopCup/SlopCupFactoryCast.c"
 #include "SlopCup/SlopCupEggShapes.c"

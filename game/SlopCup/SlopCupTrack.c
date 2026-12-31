@@ -113,7 +113,7 @@ void SlopCup_AddRipple(s32 vertex, float turns, b32 sways)
 	r->flags = (u16)(0x4000 | ((sways && room) ? 0x8000 : 0) | ((s32)floorf(turns * 4096.0f) & 0xfff));
 }
 
-struct SlopBlock *SlopCup_AddBlock(const u16 *index, void *const *tex, u16 quadFlags, u8 terrain, s32 segment, u8 flags)
+struct SlopBlock *SlopCup_AddBlock(const u16 *index, void *const *tex, u16 quadFlags, u8 terrain, s32 segment, u16 flags)
 {
 	struct SlopTrack *t = &s_slopTrack;
 	struct SlopBlock *b = &t->block[SLOP_MIN(t->blockCount, SLOP_MAX_BLOCKS - 1)];
@@ -132,20 +132,59 @@ struct SlopBlock *SlopCup_AddBlock(const u16 *index, void *const *tex, u16 quadF
 	return b;
 }
 
-// Under slop that has no bottom: karts sink into what is drawn, and the mask gets
-// them from here. At height 0 the game cuts them off at the surface and keeps the
-// camera above it. Elsewhere the camera goes by this floor, so it can't lie deep.
+// Under the bottom of a hole. (Liquids have their own, see SlopCup_Pour.)
 void SlopCup_AddCatcher(const u16 *surface, s32 segment)
 {
-	const b32 cut = fabsf(s_slopTrack.pos[surface[0]].y) < 1.0f;
-	const struct SlopV3 down = {0.0f, cut ? SLOP_DROWN_DEPTH : SLOP_WADE_DEPTH, 0.0f};
 	u16 v[9];
 	for (s32 i = 0; i < 9; i++)
 	{
-		v[i] = (u16)SlopCup_AddVertex(Slop_Sub(s_slopTrack.pos[surface[i]], down), Slop_Rgb(1.0f, 1.0f, 1.0f));
+		v[i] = (u16)SlopCup_AddVertex(Slop_Sub(s_slopTrack.pos[surface[i]], Slop_V3(0.0f, 26.0f, 0.0f)), Slop_Rgb(1.0f, 1.0f, 1.0f));
 	}
-	SlopCup_AddBlock(v, NULL, QUADBLOCK_FLAG_GROUND | QUADBLOCK_FLAG_KILL_PLANE | QUADBLOCK_FLAG_NO_CAMERA_RESPAWN_PROBE, cut ? TERRAIN_MUD : TERRAIN_NONE,
-	                 segment, SLOP_BLOCK_HIDDEN | SLOP_BLOCK_NO_SHADOW);
+	SlopCup_AddBlock(v, NULL, QUADBLOCK_FLAG_GROUND | QUADBLOCK_FLAG_KILL_PLANE | QUADBLOCK_FLAG_NO_CAMERA_RESPAWN_PROBE, TERRAIN_NONE, segment,
+	                 SLOP_BLOCK_HIDDEN | SLOP_BLOCK_NO_SHADOW);
+}
+
+// A piece of liquid, cut into parts by parts of its own size: the finer, the better it rolls.
+internal void Slop_PourSheet(const u16 *v, s32 parts, enum SlopTexture texture, enum SlopLiquid kind, u32 how, s32 segment, u16 flags, s32 sort)
+{
+	enum
+	{
+		MOST = 4
+	};
+	// The surface's corners from the far left, row by row.
+	local_persist const u8 grid[9] = {0, 4, 1, 5, 6, 7, 2, 8, 3};
+	local_persist const u8 corner[9][2] = {{0, 0}, {2, 0}, {0, 2}, {2, 2}, {1, 0}, {0, 1}, {1, 1}, {2, 1}, {1, 2}};
+	struct SlopTrack *t = &s_slopTrack;
+	u16 index[MOST * 2 + 1][MOST * 2 + 1];
+	const s32 n = parts * 2;
+	for (s32 y = 0; y <= n; y++)
+	{
+		for (s32 x = 0; x <= n; x++)
+		{
+			const s32 left = SLOP_MIN(x / parts, 1), top = SLOP_MIN(y / parts, 1);
+			const float fx = (float)(x - left * parts) / (float)parts, fy = (float)(y - top * parts) / (float)parts;
+			const u16 a = v[grid[top * 3 + left]], b = v[grid[top * 3 + left + 1]], c = v[grid[top * 3 + left + 3]], d = v[grid[top * 3 + left + 4]];
+			index[y][x] = (u16)SlopCup_AddVertex(Slop_LerpV3(Slop_LerpV3(t->pos[a], t->pos[b], fx), Slop_LerpV3(t->pos[c], t->pos[d], fx), fy),
+			                                     Slop_Mix(Slop_Mix(t->tint[a], t->tint[b], fx), Slop_Mix(t->tint[c], t->tint[d], fx), fy));
+		}
+	}
+	for (s32 k = 0; k < parts * parts; k++)
+	{
+		const s32 px = k % parts, py = k / parts;
+		u16 own[9];
+		void *tex[4];
+		for (s32 i = 0; i < 9; i++)
+		{
+			own[i] = index[py * 2 + corner[i][1]][px * 2 + corner[i][0]];
+		}
+		for (s32 f = 0; f < 4; f++)
+		{
+			tex[f] = SlopCup_FlowingTexture(texture, 2, 2, f & 1, f >> 1);
+		}
+		struct SlopBlock *b = SlopCup_AddBlock(own, tex, 0, TERRAIN_NONE, segment, flags);
+		b->sort = (s8)sort;
+		SlopCup_Pour(b, kind, how);
+	}
 }
 
 void SlopCup_AddLamp(struct SlopV3 pos, struct SlopRgb color, float radius)
@@ -1260,7 +1299,90 @@ internal void Slop_SideSurface(enum SlopSide side, s32 band, s32 segment, b32 ri
 	}
 	if ((side == SLOP_SIDE_ISLE) || (side == SLOP_SIDE_CONDUIT))
 	{
-		*quadFlags = 0; // over the edge is over the edge
+		*quadFlags = 0; // nothing to lean on at the edge of the road, see Slop_HardenScenery
+	}
+}
+
+// ------------------------------------------------------------------ what stops a kart
+
+#define SLOP_LANE_BESIDE 30.0f  // from its edge inward: a wall may reach this far
+#define SLOP_LANE_LOW    8.0f   // over it, in a gap and where the road begins again: who jumps too short hits what is there
+#define SLOP_LANE_UNDER  -46.0f // and elsewhere: what ends right under the road would catch their wheels
+#define SLOP_LANE_HIGH   420.0f // as high as karts jump on it
+#define SLOP_THIN        60.0f  // posts and cables: karts go past
+
+internal b32 Slop_NoRoadAt(const struct SlopRibbon *r, s32 row)
+{
+	return (row >= 0) && ((r->row[row].pit != NULL) || ((row > r->goneFrom) && (row < r->goneTo)));
+}
+
+// Where karts drive: nothing that was not in the way when it was put there gets in it here.
+internal b32 Slop_InLane(const struct SlopBlock *b)
+{
+	const struct SlopTrack *t = &s_slopTrack;
+	const struct SlopV3 middle = t->pos[b->v[6]];
+	float reach = 0.0f;
+	for (s32 c = 0; c < 4; c++)
+	{
+		reach = SLOP_MAX(reach, Slop_Length(Slop_Sub(t->pos[b->v[c]], middle)));
+	}
+	for (s32 i = 0; i < t->ribbonCount; i++)
+	{
+		const struct SlopRibbon *r = &t->ribbon[i];
+		for (s32 k = 0; k < r->rows; k++)
+		{
+			const struct SlopRow *row = &r->row[k];
+			const float near = row->half + reach + 260.0f;
+			if ((fabsf(row->center.x - middle.x) > near) || (fabsf(row->center.z - middle.z) > near) || (fabsf(row->center.y - middle.y) > reach + 700.0f))
+			{
+				continue;
+			}
+			const struct SlopV3 on = Slop_Unit(Slop_V3(row->forward.x, 0.0f, row->forward.z)), over = Slop_Unit(Slop_V3(row->right.x, 0.0f, row->right.z));
+			const float low = (Slop_NoRoadAt(r, k) || Slop_NoRoadAt(r, k - 1) || Slop_NoRoadAt(r, k - 2)) ? SLOP_LANE_LOW : SLOP_LANE_UNDER;
+			for (s32 c = 0; c < 9; c++)
+			{
+				const struct SlopV3 d = Slop_Sub(t->pos[b->v[c]], row->center);
+				const float across = Slop_Dot(d, over), up = d.y - (row->right.y * across);
+				if ((fabsf(Slop_Dot(d, on)) < 125.0f) && (fabsf(across) < row->half - SLOP_LANE_BESIDE) && (up > low) && (up < SLOP_LANE_HIGH))
+				{
+					return true;
+				}
+			}
+		}
+	}
+	return false;
+}
+
+// Whoever falls off the road and hits something that looks solid bounces off it, and whoever
+// comes down on top of it is out, as in the water.
+internal void Slop_HardenScenery(void)
+{
+	struct SlopTrack *t = &s_slopTrack;
+	for (s32 i = 0; i < t->blockCount; i++)
+	{
+		struct SlopBlock *b = &t->block[i];
+		if (b->quadFlags == QUADBLOCK_FLAG_COLLISION_SURFACE)
+		{
+			// The flat top of an edge: whoever lands up there can drive off it again.
+			const struct SlopV3 up = Slop_Unit(Slop_Cross(Slop_Sub(t->pos[b->v[2]], t->pos[b->v[1]]), Slop_Sub(t->pos[b->v[3]], t->pos[b->v[0]])));
+			b->quadFlags |= (fabsf(up.y) > 0.80f) ? QUADBLOCK_FLAG_GROUND : 0;
+		}
+		if (((b->flags & SLOP_BLOCK_HARD) == 0) || (b->quadFlags != 0) || (b->sort < 0) ||
+		    ((b->flags & (SLOP_BLOCK_HIDDEN | SLOP_BLOCK_GLOW | SLOP_BLOCK_FLAT)) != 0))
+		{
+			continue;
+		}
+		const struct SlopV3 *p = t->pos;
+		const u16 *v = b->v;
+		const struct SlopV3 one = Slop_Sub(p[v[3]], p[v[0]]), other = Slop_Sub(p[v[2]], p[v[1]]), out = Slop_Unit(Slop_Cross(other, one));
+		const float wide = SLOP_MIN(Slop_Length(Slop_Sub(p[v[7]], p[v[5]])), Slop_Length(Slop_Sub(p[v[8]], p[v[4]])));
+		// Nobody gets at what looks down.
+		if ((wide < SLOP_THIN) || (out.y < -0.6f) || Slop_InLane(b))
+		{
+			continue;
+		}
+		b->quadFlags =
+		    (out.y > 0.6f) ? (QUADBLOCK_FLAG_GROUND | QUADBLOCK_FLAG_KILL_PLANE | QUADBLOCK_FLAG_NO_CAMERA_RESPAWN_PROBE) : QUADBLOCK_FLAG_COLLISION_SURFACE;
 	}
 }
 
@@ -1369,7 +1491,7 @@ internal void Slop_UprightPiece(const struct SlopRibbon *r, s32 segment, const s
 		{
 			tex[f] = Slop_Face((enum SlopTexture)row->face, k * 2 + (f & 1), f >> 1);
 		}
-		struct SlopBlock *block = SlopCup_AddBlock(v, tex, (band < 2) ? QUADBLOCK_FLAG_COLLISION_SURFACE : 0, TERRAIN_NONE, segment, 0);
+		struct SlopBlock *block = SlopCup_AddBlock(v, tex, (band < 2) ? QUADBLOCK_FLAG_COLLISION_SURFACE : 0, TERRAIN_NONE, segment, SLOP_BLOCK_HARD);
 		block->ribbon = (u8)(r - s_slopTrack.ribbon);
 	}
 }
@@ -1433,6 +1555,13 @@ internal void Slop_RibbonBlocks(const struct SlopRibbon *r, const struct SlopCut
 				}
 				Slop_StripIndex(r, rowAt, k * 2, leftWall ? -1 : 1, v);
 				Slop_SideSurface(side, band, segment, rightWall, pit, tex, &quadFlags, &terrain);
+				const struct SlopV3 *p = s_slopTrack.pos;
+				if ((band == 0) && !pit && (quadFlags == 0) && (Slop_Unit(Slop_Cross(Slop_Sub(p[v[2]], p[v[1]]), Slop_Sub(p[v[3]], p[v[0]]))).y > 0.6f))
+				{
+					// The round shoulder of a road without rails still is road.
+					quadFlags = QUADBLOCK_FLAG_GROUND | QUADBLOCK_FLAG_COLLISION_SURFACE | QUADBLOCK_FLAG_NO_CAMERA_RESPAWN_PROBE;
+					terrain = TERRAIN_ASPHALT;
+				}
 				if ((band == 0) && (look->road == SLOP_ROAD_MEADOW))
 				{
 					// Grass from wall to wall.
@@ -1454,10 +1583,9 @@ internal void Slop_RibbonBlocks(const struct SlopRibbon *r, const struct SlopCut
 				{
 					for (s32 f = 0; f < 4; f++)
 					{
-						tex[f] = SlopCup_AnimatedTexture((row->pit->filled == SLOP_PIT_WATER) ? SLOP_ANIM_POOL : SLOP_ANIM_SLOP, 2, 2,
-						                                 (strip * 2 + (f & 1)) & 1, (segment * 2 + (f >> 1)) & 1);
+						tex[f] = SlopCup_FlowingTexture((row->pit->filled == SLOP_PIT_WATER) ? SLOP_TEX_POOL : SLOP_TEX_GOOP, 2, 2, f & 1, f >> 1);
 					}
-					// Karts go through it, see SlopCup_AddCatcher.
+					// Karts go through it, see SlopCup_Pour.
 					quadFlags = 0;
 					terrain = TERRAIN_NONE;
 					flags = (row->pit->filled == SLOP_PIT_WATER) ? SLOP_BLOCK_NO_SHADOW : SLOP_BLOCK_GLOW;
@@ -1469,7 +1597,7 @@ internal void Slop_RibbonBlocks(const struct SlopRibbon *r, const struct SlopCut
 			}
 			if (leftWall || rightWall)
 			{
-				flags = Slop_SeaSide(r, k, (enum SlopSide)(leftWall ? look->left : look->right));
+				flags = Slop_SeaSide(r, k, (enum SlopSide)(leftWall ? look->left : look->right)) | SLOP_BLOCK_HARD;
 			}
 			else if (look->road == SLOP_ROAD_PIPE)
 			{
@@ -1480,7 +1608,7 @@ internal void Slop_RibbonBlocks(const struct SlopRibbon *r, const struct SlopCut
 			if (pit && !leftWall && !rightWall)
 			{
 				block->sort = -3;
-				SlopCup_AddCatcher(v, segment);
+				SlopCup_Pour(block, (row->pit->filled == SLOP_PIT_WATER) ? SLOP_LIQUID_POOL : SLOP_LIQUID_SLOP, SLOP_POUR_CATCHES);
 			}
 			if (mainRoad && !leftWall && !rightWall && !pit && Slop_StreamPiece(segment, 0.0f))
 			{
@@ -1999,6 +2127,8 @@ internal void Slop_BuildBranch(const struct SlopBranchPlan *plan, struct SlopRib
 		const s32 segments = (r->rows - 1) / 2;
 		const s32 across = r->width + SLOP_SIDE_POINTS;
 		s32 kept = firstBlock;
+		r->goneFrom = (s32)(plan->gapFrom * (float)segments + 0.5f) * 2;
+		r->goneTo = (s32)(plan->gapTo * (float)segments + 0.5f) * 2;
 		for (s32 b = firstBlock; b < t->blockCount; b++)
 		{
 			const float place = ((float)((b - firstBlock) / across) + 0.5f) / (float)segments;
@@ -2187,6 +2317,7 @@ b32 SlopCup_BuildMesh(void)
 	memset(t, 0, sizeof(*t));
 	memset(&s_slopCuts, 0, sizeof(s_slopCuts));
 	s_slopHole = -1;
+	SlopCup_DrainLiquids();
 
 	if (!Slop_PlanMainRibbon())
 	{
@@ -2214,6 +2345,8 @@ b32 SlopCup_BuildMesh(void)
 		Slop_BuildShutter();
 	}
 	course->scenery();
+	Slop_HardenScenery();
+	SlopCup_SettleLiquids();
 
 	if ((t->vertCount >= SLOP_MAX_VERTS) || (t->blockCount >= SLOP_MAX_BLOCKS))
 	{

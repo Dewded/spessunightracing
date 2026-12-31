@@ -281,6 +281,7 @@ internal void Slop_PlayGrass(float ms)
 
 internal void Slop_Stir(float ms)
 {
+	SlopCup_StirLiquids(ms);
 	if (SlopCup_Course()->stir != NULL)
 	{
 		SlopCup_Course()->stir(ms);
@@ -388,6 +389,7 @@ internal struct Thread *Slop_SetTheStage(void (*tick)(struct Thread *t))
 	s_slopStage.luck = 0;
 	SlopCup_MoveShutter(0.0f);
 	SlopCup_SetWeather(0.0f);
+	SlopCup_StillLiquids();
 	for (s32 i = 0; i < SLOP_MAX_ROLES; i++)
 	{
 		Slop_SetModelReach(s_slopStage.model[i], GAME_TRACKER->numPlyrCurrGame);

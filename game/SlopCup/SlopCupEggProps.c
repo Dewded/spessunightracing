@@ -133,7 +133,7 @@ internal void Slop_Flame(struct SlopV3 at, float size, s32 segment)
 
 internal void Slop_Torch(struct SlopV3 foot, s32 segment)
 {
-	const u8 also = SlopCup_Track()->also;
+	const u16 also = SlopCup_Track()->also;
 	SlopCup_Track()->also = SLOP_BLOCK_SMALL;
 	const struct SlopMaterial pole = Slop_Material(SLOP_TEX_CANE, 2, 1, 0.95f), cup = Slop_Material(SLOP_TEX_WOVEN, 2, 2, 1.0f);
 	const struct SlopV3 x = {1.0f, 0.0f, 0.0f}, z = {0.0f, 0.0f, 1.0f};
@@ -154,7 +154,7 @@ internal void Slop_YardTorch(float node, float side, float out)
 // Pennants over the road from roof to roof, and two lanterns like eggs.
 internal void Slop_Garland(float node, float height)
 {
-	const u8 also = SlopCup_Track()->also;
+	const u16 also = SlopCup_Track()->also;
 	SlopCup_Track()->also = SLOP_BLOCK_SMALL;
 	const struct SlopSpot s = SlopCup_SpotAt(node, 0.0f);
 	const struct SlopV3 forward = Slop_Flatten(s.forward);
@@ -226,7 +226,7 @@ internal void Slop_Canoe(struct SlopV3 at, float turn, s32 segment)
 // Under a roof of straw: what everybody has brought. It is mostly eggs.
 internal void Slop_GiftTable(float node, float side, float out)
 {
-	const u8 also = SlopCup_Track()->also;
+	const u16 also = SlopCup_Track()->also;
 	SlopCup_Track()->also = SLOP_BLOCK_SMALL;
 	const struct SlopSpot s = Slop_Yard(node, side, out);
 	const struct SlopMaterial wood = Slop_Material(SLOP_TEX_PLANK, 2, 2, 1.0f), leg = Slop_Material(SLOP_TEX_CANE, 2, 2, 1.0f);
@@ -326,7 +326,7 @@ internal void Slop_Eggplant(struct SlopV3 top, float size, s32 segment)
 
 internal void Slop_EggplantField(void)
 {
-	const u8 also = SlopCup_Track()->also;
+	const u16 also = SlopCup_Track()->also;
 	SlopCup_Track()->also = SLOP_BLOCK_SMALL;
 	s32 segment;
 	for (s32 row = 0; row < 4; row++)
@@ -382,7 +382,7 @@ internal b32 Slop_UnderJetty(struct SlopV3 p, float room)
 
 internal void Slop_Reeds(float from, float to, float side, float step)
 {
-	const u8 also = SlopCup_Track()->also;
+	const u16 also = SlopCup_Track()->also;
 	SlopCup_Track()->also = SLOP_BLOCK_SMALL;
 	struct SlopMaterial reed = Slop_Material(SLOP_TEX_REED, 2, 2, 1.0f);
 	reed.flags = SLOP_BLOCK_NO_SHADOW | SLOP_BLOCK_DOUBLE_SIDED;
