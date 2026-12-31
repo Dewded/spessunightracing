@@ -40,6 +40,18 @@ struct SlopArtAnimHeader
 	struct IconGroup4 *frames[8];
 };
 
+// One picture of a moving texture in blue. The game only takes textures that lie in the
+// level's own memory, so these do too.
+#define SLOP_ART_PIECES 16
+
+struct SlopArtBlue
+{
+	struct IconGroup4 icons;
+	// What it is made of right in front of the camera, if there is more to see there.
+	struct TextureLayout piece[SLOP_ART_PIECES];
+	b32 pieces;
+};
+
 struct SlopArtRoom
 {
 	s16 page, x, y, w, h;
@@ -48,7 +60,7 @@ struct SlopArtRoom
 #define SLOP_ART_ROOMS            384
 #define SLOP_ART_MAX_ANIM_WINDOWS 48
 #define SLOP_ART_MAX_GUESTS       40
-#define SLOP_ART_BLUE_FRAMES      160
+#define SLOP_ART_BLUE_FRAMES      512
 #define SLOP_ART_GUEST_BYTES      (SLOP_ART_MAX_GUESTS * (12 + 4 * 32))
 
 global_variable struct
@@ -69,7 +81,7 @@ global_variable struct
 	const struct AnimTex *guests[SLOP_ART_MAX_GUESTS];
 	struct AnimTex *guestPtrs[SLOP_ART_MAX_GUESTS];
 	s32 guestCount;
-	struct IconGroup4 blue[SLOP_ART_BLUE_FRAMES]; // the same in another colour
+	struct SlopArtBlue *blue; // the same in another colour, or NULL on a track without it
 	s32 blueCount;
 
 	// Free rectangles of the bank, in texels of their page.
@@ -2097,6 +2109,10 @@ void *SlopCup_AnimatedTexture(enum SlopAnimation animation, s32 nu, s32 nv, s32 
 	{
 		s_slopArt.animList = SlopCup_Alloc(SLOP_ART_MAX_ANIM_WINDOWS * sizeof(struct SlopArtAnimHeader) + SLOP_ART_GUEST_BYTES + sizeof(u32));
 	}
+	if ((animation == SLOP_ANIM_BLUE_PAD) && (s_slopArt.blue == NULL))
+	{
+		s_slopArt.blue = SlopCup_Alloc(SLOP_ART_BLUE_FRAMES * sizeof(struct SlopArtBlue));
+	}
 	if (s_slopArt.animCount >= SLOP_ART_MAX_ANIM_WINDOWS)
 	{
 		return (void *)((u32)s_slopArt.animPtrs[0] | 1u);
@@ -2166,6 +2182,60 @@ void *SlopCup_GuestAnimation(const void *tex)
 	return (void *)((u32)to | 1u);
 }
 
+internal struct TextureLayout Slop_Bluer(struct TextureLayout layout)
+{
+	layout.tpage |= NATIVE_TPAGE_FLAG_TINT_BLUE;
+	return layout;
+}
+
+// A picture in blue, with everything it consists of. NULL when there is no room.
+internal struct IconGroup4 *Slop_BlueIcons(const struct IconGroup4 *own)
+{
+	if ((own == NULL) || (s_slopArt.blue == NULL) || (s_slopArt.blueCount >= SLOP_ART_BLUE_FRAMES))
+	{
+		return NULL;
+	}
+	struct SlopArtBlue *blue = &s_slopArt.blue[s_slopArt.blueCount++];
+	blue->icons.far = Slop_Bluer(own->far);
+	blue->icons.middle = Slop_Bluer(own->middle);
+	blue->icons.near = Slop_Bluer(own->near);
+	// The last one is a texture or, at its start, the address of the pieces.
+	const struct TextureLayout *piece = DrawLevelOvr1P_PiecesOf(&own->far);
+	blue->pieces = piece != NULL;
+	if (piece == NULL)
+	{
+		blue->icons.mosaic = Slop_Bluer(own->mosaic);
+		return &blue->icons;
+	}
+	for (s32 i = 0; i < SLOP_ART_PIECES; i++)
+	{
+		blue->piece[i] = Slop_Bluer(piece[i]);
+	}
+	const u32 first = (u32)&blue->piece[0];
+	memcpy(&blue->icons.mosaic, &first, sizeof(first));
+	return &blue->icons;
+}
+
+// The last word of a texture of ours is never an address, but for the blue ones made of
+// pieces. Without this it can be taken for one, and the texture for something else.
+b32 SlopCup_IsPlainTexture(const void *slot)
+{
+	if (!SlopCup_OwnsSpan((u32)slot, sizeof(u32)))
+	{
+		return false;
+	}
+	const u32 at = (u32)slot - (u32)s_slopArt.blue;
+	return (s_slopArt.blue == NULL) || ((u32)slot < (u32)s_slopArt.blue) || (at >= SLOP_ART_BLUE_FRAMES * sizeof(struct SlopArtBlue)) ||
+	       !s_slopArt.blue[at / sizeof(struct SlopArtBlue)].pieces;
+}
+
+// The picture that stands for a texture from afar. There the game does not look whether it moves.
+const void *SlopCup_StillTexture(const void *tex)
+{
+	const struct AnimTex *anim = (const struct AnimTex *)((u32)tex & ~1u);
+	return (((u32)tex & 1u) == 0) ? tex : (const void *)(ANIMTEX_GETARRAY(anim))[0];
+}
+
 // The same moving texture, but blue. NULL when there is no room.
 void *SlopCup_BlueGuest(const void *tex)
 {
@@ -2183,18 +2253,11 @@ void *SlopCup_BlueGuest(const void *tex)
 	struct IconGroup4 **frames = ANIMTEX_GETARRAY(to), **was = ANIMTEX_GETARRAY(from);
 	for (s32 i = 0; i < to->numFrames; i++)
 	{
-		if (s_slopArt.blueCount >= SLOP_ART_BLUE_FRAMES)
+		frames[i] = Slop_BlueIcons(was[i]);
+		if (frames[i] == NULL)
 		{
-			frames[i] = frames[0];
-			continue;
+			return NULL;
 		}
-		struct IconGroup4 *blue = &s_slopArt.blue[s_slopArt.blueCount++];
-		*blue = *was[i];
-		for (s32 k = 0; k < (s32)(sizeof(*blue) / sizeof(struct TextureLayout)); k++)
-		{
-			((struct TextureLayout *)blue)[k].tpage |= NATIVE_TPAGE_FLAG_TINT_BLUE;
-		}
-		frames[i] = blue;
 	}
 	to->ptrActiveTex = (int *)frames[0];
 	return (void *)((u32)to | 1u);

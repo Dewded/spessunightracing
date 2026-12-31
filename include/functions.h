@@ -610,6 +610,7 @@ s32 SlopCup_MapShrink(const struct Icon *icon);
 s32 SlopCup_Requested(void);
 void SlopCup_Request(s32 levelID);
 b32 SlopCup_OwnsSpan(u32 ptr, u32 size);
+b32 SlopCup_IsPlainTexture(const void *slot);
 s32 SlopCup_ModelLift(const struct ModelHeader *mh, const struct Instance *inst);
 void SlopCup_LevelLoaded(struct GameTracker *gGT);
 void SlopCup_SwapInstanceLists(void);

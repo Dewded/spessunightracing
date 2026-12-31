@@ -625,7 +625,9 @@ struct SlopPad
 {
 	float node, side;
 	s32 firstBlock;
-	b32 blue; // a super turbo pad
+	b32 blue;                       // a super turbo pad
+	b32 stands;                     // on something of its own instead of the road:
+	struct SlopV3 at, right, along; // its middle and which way it lies
 };
 
 #define SLOP_BANNER_NODE 1.02f
@@ -691,6 +693,8 @@ void SlopCup_BendTuft(struct SlopTuft *tuft);
 // A point on the main road, across and along from a place, following its bumps.
 struct SlopV3 SlopCup_Drape(float node, float side, float across, float along, float lift);
 struct SlopV3 SlopCup_PadPoint(const struct SlopPad *pad, s32 corner);
+// The same for any place on a pad.
+struct SlopV3 SlopCup_PadSurface(const struct SlopPad *pad, float across, float along, float lift);
 // What the stock level underneath lends (SlopCupItems.c).
 void SlopCup_Borrow(struct Level *lev);
 s32 SlopCup_RespawnNode(s32 node);
@@ -761,6 +765,7 @@ struct AnimTex *SlopCup_AnimationList(void);
 // Runs a moving texture of the loaded level along with ours; NULL when there is no room.
 void *SlopCup_GuestAnimation(const void *tex);
 void *SlopCup_BlueGuest(const void *tex);
+const void *SlopCup_StillTexture(const void *tex);
 void SlopCup_ForgetGuestAnimations(void);
 
 // The menu's pictures (SlopCupPreview.c), and what the race draws of the map.

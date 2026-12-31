@@ -586,6 +586,19 @@ internal b32 Slop_BorrowPad(const struct Level *lev, struct SlopGuestPad *pad)
 	return false;
 }
 
+internal b32 Slop_AnyBluePad(void)
+{
+	const struct SlopTrack *t = SlopCup_Track();
+	for (s32 i = 0; i < t->padCount; i++)
+	{
+		if (t->pad[i].blue)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 // Lays the pads: the donor's moving picture if it could be had, else ours.
 internal void Slop_LayPads(struct SlopGuestPad *guest)
 {
@@ -599,20 +612,17 @@ internal void Slop_LayPads(struct SlopGuestPad *guest)
 			guest->pane[k].tex[f] = SlopCup_GuestAnimation(guest->pane[k].tex[f]);
 			borrowed = borrowed && (guest->pane[k].tex[f] != NULL);
 		}
-		if (Slop_IsMoving(guest->pane[k].texLow))
-		{
-			guest->pane[k].texLow = SlopCup_GuestAnimation(guest->pane[k].texLow);
-		}
 		guest->pane[k].texLow = (guest->pane[k].texLow != NULL) ? guest->pane[k].texLow : guest->pane[k].tex[0];
 	}
 	// Super turbo pads are the same in blue.
 	void *blue[SLOP_PAD_PANES][4] = {{NULL}};
-	for (s32 k = 0; borrowed && (k < guest->panes); k++)
+	b32 bluer = borrowed && Slop_AnyBluePad();
+	for (s32 k = 0; bluer && (k < guest->panes); k++)
 	{
 		for (s32 f = 0; f < 4; f++)
 		{
 			blue[k][f] = SlopCup_BlueGuest(guest->pane[k].tex[f]);
-			blue[k][f] = (blue[k][f] != NULL) ? blue[k][f] : guest->pane[k].tex[f];
+			bluer = bluer && (blue[k][f] != NULL);
 		}
 	}
 	if (!borrowed)
@@ -622,34 +632,43 @@ internal void Slop_LayPads(struct SlopGuestPad *guest)
 	for (s32 i = 0; i < t->padCount; i++)
 	{
 		const struct SlopPad *pad = &t->pad[i];
+		// All of a pad is the disc's, or none of it.
+		const b32 theirs = borrowed && (!pad->blue || bluer);
 		for (s32 k = 0; k < SLOP_PAD_PANES; k++)
 		{
 			const struct SlopBlock *b = &t->block[pad->firstBlock + k];
 			struct QuadBlock *q = &s_slopLevel.quads[s_slopLevel.newIndex[pad->firstBlock + k]];
-			const b32 used = k < (borrowed ? guest->panes : 1);
+			const b32 used = k < (theirs ? guest->panes : 1);
 			for (s32 c = 0; c < 9; c++)
 			{
-				struct SlopV3 p = SlopCup_Drape(pad->node, pad->side, 0.0f, 0.0f, -40.0f);
-				if (used)
+				struct SlopV3 p = SlopCup_PadSurface(pad, 0.0f, 0.0f, -40.0f);
+				struct SlopRgb light = Slop_Rgb(1.0f, 1.0f, 1.0f);
+				if (used && theirs)
 				{
-					p = borrowed ? SlopCup_Drape(pad->node, pad->side, guest->pane[k].u[c] * SLOP_PAD_HALF_WIDTH, guest->pane[k].v[c] * SLOP_PAD_HALF_LENGTH,
-					                             SLOP_PAD_LIFT)
-					             : SlopCup_PadPoint(pad, c);
+					p = SlopCup_PadSurface(pad, guest->pane[k].u[c] * SLOP_PAD_HALF_WIDTH, guest->pane[k].v[c] * SLOP_PAD_HALF_LENGTH, SLOP_PAD_LIFT);
+					light = guest->pane[k].light[c];
+					// Theirs may be lit in the colour of their fire.
+					const float most = SLOP_MAX(SLOP_MAX(light.r, light.g), SLOP_MAX(light.b, 1.0f));
+					light = pad->blue ? Slop_Rgb(most, most, most) : light;
+				}
+				else if (used)
+				{
+					p = SlopCup_PadPoint(pad, c);
 				}
 				t->pos[b->v[c]] = p;
-				SlopCup_SetCornerLight(b->v[c], borrowed ? guest->pane[k].light[c] : Slop_Rgb(1.0f, 1.0f, 1.0f));
+				SlopCup_SetCornerLight(b->v[c], light);
 				Slop_WriteVertexPos(b->v[c]);
 			}
 			for (s32 f = 0; f < 4; f++)
 			{
-				q->ptr_texture_mid[f] = (borrowed && used) ? (pad->blue ? blue[k][f] : guest->pane[k].tex[f]) : b->tex[f];
+				q->ptr_texture_mid[f] = (theirs && used) ? (pad->blue ? blue[k][f] : guest->pane[k].tex[f]) : b->tex[f];
 			}
-			q->ptr_texture_low = (borrowed && used) ? (pad->blue ? blue[k][0] : guest->pane[k].texLow) : b->texLow;
-			q->draw_order_low = (q->draw_order_low & 0xffu) | ((borrowed && used) ? guest->pane[k].faces : 0u);
+			q->ptr_texture_low = (void *)SlopCup_StillTexture((theirs && used) ? (pad->blue ? blue[k][0] : guest->pane[k].texLow) : b->texLow);
+			q->draw_order_low = (q->draw_order_low & 0xffu) | ((theirs && used) ? guest->pane[k].faces : 0u);
 			Slop_WriteBox(q);
 		}
 	}
-	Platform_LogWarn("[Slop Cup] Boost pads: %s\n", borrowed ? "the disc's own" : "painted ones");
+	Platform_LogWarn("[Slop Cup] Boost pads: %s, blue ones %s\n", borrowed ? "the disc's own" : "painted ones", bluer ? "in blue" : "painted");
 }
 
 // ------------------------------------------------------------------ all of it

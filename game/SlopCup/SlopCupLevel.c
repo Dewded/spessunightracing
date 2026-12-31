@@ -162,7 +162,7 @@ internal void Slop_WriteQuad(s32 to, s32 from)
 	{
 		q->ptr_texture_mid[f] = hidden ? NULL : b->tex[f];
 	}
-	q->ptr_texture_low = hidden ? NULL : b->texLow;
+	q->ptr_texture_low = hidden ? NULL : (void *)SlopCup_StillTexture(b->texLow);
 	q->terrain_type = b->terrain;
 	// the drawer walks the bits of its list of visible blocks downwards from here
 	q->blockID = (s16)(to ^ 31);

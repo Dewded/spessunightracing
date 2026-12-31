@@ -331,7 +331,16 @@ internal struct SlopBlock *Slop_Decal(float node, float side, float halfWidth, f
 struct SlopV3 SlopCup_PadPoint(const struct SlopPad *pad, s32 corner)
 {
 	const float x = (float)(s_slopCorner[corner] % 3 - 1), y = (float)(1 - s_slopCorner[corner] / 3);
-	return SlopCup_Drape(pad->node, pad->side, x * SLOP_PAD_HALF_WIDTH, y * SLOP_PAD_HALF_LENGTH, SLOP_PAD_LIFT);
+	return SlopCup_PadSurface(pad, x * SLOP_PAD_HALF_WIDTH, y * SLOP_PAD_HALF_LENGTH, SLOP_PAD_LIFT);
+}
+
+struct SlopV3 SlopCup_PadSurface(const struct SlopPad *pad, float across, float along, float lift)
+{
+	if (!pad->stands)
+	{
+		return SlopCup_Drape(pad->node, pad->side, across, along, lift);
+	}
+	return Slop_Add(Slop_Add(pad->at, Slop_V3(0.0f, lift, 0.0f)), Slop_Add(Slop_Mul(pad->right, across), Slop_Mul(pad->along, along)));
 }
 
 // Boost pad: hot chevrons on the road, and the trigger above them. (Karts only

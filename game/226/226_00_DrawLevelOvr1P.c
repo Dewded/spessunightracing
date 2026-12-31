@@ -377,7 +377,7 @@ static int DrawLevelOvr1P_IsPlausibleTextureLayout(const struct TextureLayout *t
 	}
 
 #ifdef CTR_NATIVE
-	return (texture->tpage & 0xfe00 & ~NATIVE_TPAGE_BANK_MASK) == 0;
+	return ((texture->tpage & 0xfe00 & ~NATIVE_TPAGE_BANK_MASK) == 0) || NATIVE_TPAGE_IS_TINTED(texture->tpage);
 #else
 	return (texture->tpage & 0xfe00) == 0;
 #endif
@@ -513,13 +513,22 @@ static u32 DrawLevelOvr1P_ReadMosaicWord(const struct TextureLayout *texture)
 	// Texture coordinates and a palette can look like an address in the game's
 	// memory. Followed as one, they cover the ground right in front of the
 	// camera with squares of random graphics.
-	if (Platform_IsPlainWord(slot) && DrawLevelOvr1P_IsNativeLevelTexturePointer(mosaicWord))
+	if ((Platform_IsPlainWord(slot) || SlopCup_IsPlainTexture(slot)) && DrawLevelOvr1P_IsNativeLevelTexturePointer(mosaicWord))
 	{
 		return 0;
 	}
 #endif
 	return mosaicWord;
 }
+
+#ifdef CTR_NATIVE
+// The pieces a texture is made of right in front of the camera, or NULL.
+static const struct TextureLayout *DrawLevelOvr1P_PiecesOf(const struct TextureLayout *texture)
+{
+	const u32 word = DrawLevelOvr1P_ReadMosaicWord(texture);
+	return DrawLevelOvr1P_IsNativeLevelTexturePointer(word) ? (const struct TextureLayout *)word : NULL;
+}
+#endif
 
 static int DrawLevelOvr1P_IsRetailOtActiveSlotWord(u32 slotWord)
 {
