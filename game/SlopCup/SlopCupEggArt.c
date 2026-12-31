@@ -26,8 +26,10 @@ global_variable const struct SlopRgb s_slopSands[5] = {
     {0.50f, 0.31f, 0.18f}, {0.70f, 0.48f, 0.27f}, {0.86f, 0.66f, 0.40f}, {0.96f, 0.80f, 0.54f}, {1.00f, 0.92f, 0.72f}};
 global_variable const struct SlopRgb s_slopPurples[5] = {
     {0.09f, 0.04f, 0.14f}, {0.22f, 0.08f, 0.31f}, {0.40f, 0.15f, 0.50f}, {0.62f, 0.32f, 0.72f}, {0.92f, 0.76f, 0.98f}};
-global_variable const struct SlopRgb s_slopWaters[6] = {{0.02f, 0.26f, 0.42f}, {0.04f, 0.40f, 0.54f}, {0.09f, 0.56f, 0.64f},
-                                                        {0.24f, 0.72f, 0.74f}, {0.60f, 0.90f, 0.86f}, {1.00f, 1.00f, 0.96f}};
+
+// Shallow water over white sand, with a bright sky in it.
+global_variable const struct SlopRgb s_slopBay[5] = {
+    {0.13f, 0.46f, 0.57f}, {0.23f, 0.57f, 0.66f}, {0.38f, 0.66f, 0.73f}, {0.56f, 0.73f, 0.79f}, {0.78f, 0.80f, 0.84f}};
 
 // How far inside an egg-shaped thing a point is: 1 in the middle, 0 at the rim.
 internal float Slop_PlumpAt(float dx, float dy, float wide, float high)
@@ -755,18 +757,6 @@ internal void Slop_PaintReed(void)
 	}
 }
 
-// The sea: it repeats, and so does its moment.
-internal struct SlopRgb Slop_SeaColor(float u, float v, float moment)
-{
-	const float turn = 6.2832f, m = moment * turn;
-	const float a = sinf(turn * (u + 2.0f * v) + m) + sinf(turn * (3.0f * u - v) - m) + sinf(turn * (-2.0f * u + 3.0f * v) + 2.0f * m);
-	const float bu = u + 0.022f * sinf(turn * 2.0f * v + m), bv = v + 0.022f * cosf(turn * 2.0f * u - m);
-	const float fine = sinf(turn * (5.0f * bu + 2.0f * bv) + m) + sinf(turn * (-3.0f * bu + 6.0f * bv) - m) + sinf(turn * (2.0f * bu + 7.0f * bv) + 2.0f * m);
-	const float wave = 0.5f + 0.09f * a + 0.10f * fine;
-	struct SlopRgb c = Slop_Ramp(s_slopWaters, 6, 0.04f + 0.62f * wave);
-	return Slop_Mix(c, s_slopWaters[5], 0.8f * Slop_Step(0.88f, 0.99f, wave));
-}
-
 // Emerald, with dark diamonds down the back. Small or huge, they are one family.
 internal void Slop_PaintViperSkin(void)
 {
@@ -1210,7 +1200,7 @@ internal void Slop_PaintEgg(enum SlopTexture texture)
 		SLOP_PAINT(256, 256)
 		{
 			SLOP_UV;
-			Slop_Put(ix, iy, Slop_SeaColor(u * 2.0f, v * 2.0f, 0.15f));
+			Slop_Put(ix, iy, Slop_WaterColor(u * 2.0f, v * 2.0f, s_slopBay, len(s_slopBay)));
 		}
 		break;
 	default:

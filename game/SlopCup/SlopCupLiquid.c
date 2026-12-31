@@ -28,7 +28,10 @@ struct SlopLiquidLook
 	struct SlopRgb shine;
 	float gleam[2];             // how strong that is, at least and at most
 	float swim;                 // rounds the shine's picture makes in a second
+	float glide;                // how far that reaches, there and back
 	struct SlopRgb lamp;        // what it lights up around it, black for nothing
+	float wide, high;           // how far that gets, to the side and up
+	float foot;                 // how strong it is right where something stands in it
 	float bubbles;              // how many come up around each camera
 	struct SlopRgb drop, froth; // what a splash is made of, and the ring it leaves
 	float thick;                // 0 water, 1 lava: how soon it stops a kart
@@ -39,21 +42,23 @@ global_variable const struct SlopLiquidLook s_slopLiquidLook[SLOP_LIQUID_COUNT] 
     [SLOP_LIQUID_WATER] = {.swell = 17.0f,
                            .length = 2400.0f,
                            .pace = 0.24f,
-                           .light = 0.16f,
+                           .light = 0.10f,
                            .shine = {0.92f, 1.00f, 1.05f},
-                           .gleam = {0.10f, 0.62f},
-                           .swim = 0.17f,
+                           .gleam = {0.10f, 0.60f},
+                           .swim = 0.13f,
+                           .glide = 5200.0f,
                            .drop = {0.95f, 1.35f, 1.55f},
                            .froth = {1.35f, 1.60f, 1.70f},
                            .thick = 0.0f,
                            .floats = 46.0f},
     [SLOP_LIQUID_POOL] = {.swell = 13.0f,
-                          .length = 1050.0f,
+                          .length = 1500.0f,
                           .pace = 0.28f,
-                          .light = 0.20f,
-                          .shine = {0.42f, 0.95f, 1.15f},
-                          .gleam = {0.16f, 0.80f},
-                          .swim = 0.21f,
+                          .light = 0.12f,
+                          .shine = {0.62f, 0.95f, 1.05f},
+                          .gleam = {0.10f, 0.60f},
+                          .swim = 0.14f,
+                          .glide = 3600.0f,
                           .drop = {0.55f, 1.10f, 1.40f},
                           .froth = {0.90f, 1.35f, 1.55f},
                           .thick = 0.0f,
@@ -65,6 +70,11 @@ global_variable const struct SlopLiquidLook s_slopLiquidLook[SLOP_LIQUID_COUNT] 
                           .shine = {0.80f, 1.00f, 0.52f},
                           .gleam = {0.10f, 0.70f},
                           .swim = 0.10f,
+                          .glide = 4200.0f,
+                          .lamp = {0.40f, 1.45f, 0.26f},
+                          .wide = 620.0f,
+                          .high = 1300.0f,
+                          .foot = 0.75f,
                           .bubbles = 9.0f,
                           .drop = {0.62f, 1.25f, 0.30f},
                           .froth = {0.95f, 1.45f, 0.50f},
@@ -75,9 +85,13 @@ global_variable const struct SlopLiquidLook s_slopLiquidLook[SLOP_LIQUID_COUNT] 
                           .pace = 0.20f,
                           .light = 0.30f,
                           .shine = {0.90f, 1.10f, 0.42f},
-                          .gleam = {0.18f, 1.00f},
-                          .swim = 0.16f,
+                          .gleam = {0.16f, 0.90f},
+                          .swim = 0.14f,
+                          .glide = 3600.0f,
                           .lamp = {0.62f, 1.75f, 0.28f},
+                          .wide = 420.0f,
+                          .high = 1500.0f,
+                          .foot = 0.55f,
                           .bubbles = 14.0f,
                           .drop = {0.70f, 1.75f, 0.22f},
                           .froth = {1.15f, 1.90f, 0.50f},
@@ -85,15 +99,19 @@ global_variable const struct SlopLiquidLook s_slopLiquidLook[SLOP_LIQUID_COUNT] 
                           .floats = 66.0f},
     [SLOP_LIQUID_LAVA] = {.swell = 12.0f,
                           .length = 2500.0f,
-                          .pace = 0.09f,
-                          .light = 0.34f,
-                          .shine = {1.10f, 0.62f, 0.20f},
-                          .gleam = {0.08f, 0.95f},
-                          .swim = 0.08f,
-                          .lamp = {1.70f, 0.62f, 0.14f},
+                          .pace = 0.14f,
+                          .light = 0.16f,
+                          .shine = {1.00f, 0.80f, 0.34f},
+                          .gleam = {0.05f, 0.60f},
+                          .swim = 0.10f,
+                          .glide = 4800.0f,
+                          .lamp = {1.90f, 1.34f, 0.24f},
+                          .wide = 950.0f,
+                          .high = 1700.0f,
+                          .foot = 1.15f,
                           .bubbles = 10.0f,
-                          .drop = {1.85f, 0.75f, 0.12f},
-                          .froth = {1.95f, 1.15f, 0.28f},
+                          .drop = {1.95f, 1.10f, 0.16f},
+                          .froth = {1.99f, 1.55f, 0.40f},
                           .thick = 1.0f,
                           .floats = 54.0f},
 };
@@ -292,23 +310,20 @@ internal u16 Slop_WaveAt(struct SlopV3 p, float x, float z, float length)
 	return (u16)(s32)((turns - floorf(turns)) * 65535.0f);
 }
 
-#define SLOP_GLOW_HIGH 1500.0f
-#define SLOP_GLOW_WIDE 420.0f
-
 struct SlopRgb SlopCup_LiquidGlow(struct SlopV3 pos, struct SlopV3 n)
 {
 	const struct SlopBasin *under = NULL;
-	float nearest = SLOP_GLOW_WIDE;
+	float nearest = 1.0f; // as a part of how far it gets
 	for (s32 i = 0; i < s_slopLiquid.basins; i++)
 	{
 		const struct SlopBasin *b = &s_slopLiquid.basin[i];
-		const struct SlopRgb lamp = s_slopLiquidLook[b->kind].lamp;
-		if ((lamp.r + lamp.g + lamp.b <= 0.0f) || (pos.y < b->level - 90.0f) || (pos.y > b->level + SLOP_GLOW_HIGH))
+		const struct SlopLiquidLook *look = &s_slopLiquidLook[b->kind];
+		if ((look->wide <= 0.0f) || (pos.y < b->level - 400.0f) || (pos.y > b->level + look->high))
 		{
 			continue;
 		}
 		const float dx = SLOP_MAX(SLOP_MAX(b->x0 - pos.x, pos.x - b->x1), 0.0f), dz = SLOP_MAX(SLOP_MAX(b->z0 - pos.z, pos.z - b->z1), 0.0f);
-		const float away = SLOP_MAX(dx, dz);
+		const float away = SLOP_MAX(dx, dz) / look->wide;
 		if (away < nearest)
 		{
 			nearest = away;
@@ -320,16 +335,17 @@ struct SlopRgb SlopCup_LiquidGlow(struct SlopV3 pos, struct SlopV3 n)
 		return Slop_Rgb(0.0f, 0.0f, 0.0f);
 	}
 	// It comes from below: least for what looks up.
-	const float up = SLOP_MAX(pos.y - under->level, 0.0f) / SLOP_GLOW_HIGH, close = Slop_Step(0.14f, 0.0f, up);
+	const struct SlopLiquidLook *look = &s_slopLiquidLook[under->kind];
+	const float up = SLOP_MAX(pos.y - under->level, 0.0f) / look->high, close = Slop_Step(0.22f, 0.0f, up);
 	const float facing = Slop_Clamp(0.60f - 0.60f * n.y, 0.0f, 1.0f);
-	float amount = facing * (1.0f - up) * (1.0f - up) * (1.0f - nearest / SLOP_GLOW_WIDE);
-	amount = SLOP_MAX(amount, 0.55f * close * (1.0f - nearest / SLOP_GLOW_WIDE) * Slop_Clamp(1.2f - n.y, 0.0f, 1.0f));
+	float amount = facing * (1.0f - up) * (1.0f - up) * (1.0f - nearest);
+	amount = SLOP_MAX(amount, look->foot * close * (1.0f - nearest) * Slop_Clamp(1.2f - n.y, 0.0f, 1.0f));
 	if ((amount > 0.02f) && (up > 0.03f))
 	{
 		const struct SlopV3 from = Slop_Add(pos, Slop_Mul(n, 16.0f));
 		amount *= SlopCup_RayBlocked(from, Slop_V3(from.x + n.x * 240.0f, under->level + 24.0f, from.z + n.z * 240.0f)) ? 0.25f : 1.0f;
 	}
-	return Slop_Scale(s_slopLiquidLook[under->kind].lamp, amount);
+	return Slop_Scale(look->lamp, amount);
 }
 
 // Once everything stands: which corners move, and how.
@@ -385,8 +401,8 @@ void SlopCup_SettleLiquids(void)
 				w->vertex = v[k];
 				w->at[0] = Slop_WaveAt(p, 0.86f, 0.51f, length);
 				w->at[1] = Slop_WaveAt(p, -0.36f, 0.93f, length * 0.71f);
-				w->at[2] = Slop_WaveAt(p, 0.97f, 0.24f, length * 1.05f);
-				w->at[3] = Slop_WaveAt(p, -0.31f, 0.95f, length * 0.92f);
+				w->at[2] = Slop_WaveAt(p, 0.97f, 0.24f, look->glide);
+				w->at[3] = Slop_WaveAt(p, -0.31f, 0.95f, look->glide * 0.88f);
 				w->rest = Slop_ToS16(p.y);
 				w->kind = basin->kind;
 				w->shine = (u8)layer;
@@ -449,6 +465,7 @@ internal void Slop_RollLiquids(void)
 		s_slopLiquid.picture = SlopCup_ShinePicture();
 	}
 	const struct TextureLayout *picture = s_slopLiquid.picture;
+	const float halfU = (float)(picture->u1 - picture->u0) * 0.5f, halfV = (float)(picture->v2 - picture->v0) * 0.5f;
 	for (s32 i = 0; i < s_slopLiquid.waves; i++)
 	{
 		const struct SlopWave *w = &s_slopLiquid.wave[i];
@@ -476,8 +493,8 @@ internal void Slop_RollLiquids(void)
 		v->color_hi[0] = Slop_ToColor(look->shine.r * bright);
 		v->color_hi[1] = Slop_ToColor(look->shine.g * bright);
 		v->color_hi[2] = Slop_ToColor(look->shine.b * bright);
-		v->color_lo[0] = (u8)(picture->u0 + (s32)(31.5f + 31.0f * Slop_Sine(w->at[2] + t[2])));
-		v->color_lo[1] = (u8)(picture->v0 + (s32)(31.5f + 31.0f * Slop_Sine(w->at[3] - t[3])));
+		v->color_lo[0] = (u8)(picture->u0 + (s32)(halfU + (halfU - 0.5f) * Slop_Sine(w->at[2] + t[2]) + 0.5f));
+		v->color_lo[1] = (u8)(picture->v0 + (s32)(halfV + (halfV - 0.5f) * Slop_Sine(w->at[3] - t[3]) + 0.5f));
 	}
 }
 

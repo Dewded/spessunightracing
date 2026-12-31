@@ -36,8 +36,9 @@ typedef struct
 enum GrVertexMode
 {
 	GRVERTEX_TEXTURED,
-	GRVERTEX_BLUE,  // NATIVE_TPAGE_FLAG_TINT_BLUE
-	GRVERTEX_PLAIN, // no texture: the corners' own colours. Can share a draw with textured ones
+	GRVERTEX_BLUE,   // NATIVE_TPAGE_FLAG_TINT_BLUE
+	GRVERTEX_PLAIN,  // no texture: the corners' own colours. Can share a draw with textured ones
+	GRVERTEX_SMOOTH, // NativeGpu_AddSmoothPicture
 };
 
 CTR_STATIC_ASSERT(sizeof(GrVertex) == 20);

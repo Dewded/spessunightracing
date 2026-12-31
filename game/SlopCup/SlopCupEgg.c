@@ -351,7 +351,7 @@ internal void Slop_EggLake(void)
 			const float deep = Slop_Step(0.0f, 330.0f, depth[z][x]);
 			const float tone = 0.90f + 0.24f * Slop_Noise((float)x / 3.1f + 10.0f, (float)z / 3.1f + 10.0f, 32, 32, 851);
 			index[z][x] = (u16)SlopCup_AddVertex(Slop_V3(px, SLOP_WATER_Y, pz),
-			                                     Slop_Scale(Slop_Mix(Slop_Rgb(1.90f, 1.44f, 0.90f), Slop_Rgb(0.90f, 1.10f, 0.86f), deep), tone));
+			                                     Slop_Scale(Slop_Mix(Slop_Rgb(1.90f, 1.44f, 0.90f), Slop_Rgb(0.92f, 1.00f, 0.92f), deep), tone));
 		}
 	}
 	for (s32 z = 0; z + 2 < DEEP; z += 2)

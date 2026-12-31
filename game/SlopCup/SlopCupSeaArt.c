@@ -832,12 +832,20 @@ internal void Slop_PaintSea(enum SlopTexture texture)
 		}
 		break;
 	case SLOP_TEX_POOL:
-		// The bay's water, where hardly any light gets to it.
+		// The bay's water, further from the sky.
 		SLOP_PAINT(256, 256)
 		{
 			SLOP_UV;
-			const struct SlopRgb c = Slop_SeaColor(u * 2.0f, v * 2.0f, 0.15f);
-			Slop_Put(ix, iy, Slop_Rgb(0.06f + 0.42f * c.r * c.r, 0.10f + 0.74f * c.g * c.g, 0.18f + 0.80f * c.b * c.b));
+			local_persist const struct SlopRgb ramp[5] = {
+			    {0.12f, 0.38f, 0.47f}, {0.21f, 0.50f, 0.58f}, {0.36f, 0.64f, 0.70f}, {0.56f, 0.79f, 0.83f}, {0.82f, 0.94f, 0.97f}};
+			Slop_Put(ix, iy, Slop_WaterColor(u * 2.0f, v * 2.0f, ramp, 5));
+		}
+		break;
+	case SLOP_TEX_LAVA:
+		SLOP_PAINT(256, 256)
+		{
+			SLOP_UV;
+			Slop_Put(ix, iy, Slop_LavaColor(u * 2.0f, v * 2.0f));
 		}
 		break;
 	case SLOP_TEX_ACID:

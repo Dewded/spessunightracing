@@ -201,6 +201,7 @@ enum SlopTexture
 	SLOP_TEX_LANTERN,
 	SLOP_TEX_POOL,
 	SLOP_TEX_ACID,
+	SLOP_TEX_LAVA,
 	SLOP_TEX_FALL_0,                        // water that comes down, eight of it
 	SLOP_TEX_SPRAY_0 = SLOP_TEX_FALL_0 + 8, // white in front of it, cut out
 	SLOP_TEX_GLASS = SLOP_TEX_SPRAY_0 + 8,  // cut out from here on
@@ -260,13 +261,12 @@ enum SlopSide
 	SLOP_SIDE_NECK, // of a guitar
 	SLOP_SIDE_BODY, // and the rest of it
 	SLOP_SIDE_PIER,
-	SLOP_SIDE_GROTTO,  // a cave under the sea, high enough to jump in
-	SLOP_SIDE_DOME,    // glass
-	SLOP_SIDE_TUBE,    // the same, just wide enough
-	SLOP_SIDE_PIPE,    // karts can drive up its sides
-	SLOP_SIDE_ISLE,    // the edge of an island: no rail, and a long way down
-	SLOP_SIDE_RIDGE,   // the same with rocks along it
-	SLOP_SIDE_CONDUIT, // the road is the top of a pipe
+	SLOP_SIDE_GROTTO, // a cave under the sea, high enough to jump in
+	SLOP_SIDE_DOME,   // glass
+	SLOP_SIDE_TUBE,   // the same, just wide enough
+	SLOP_SIDE_PIPE,   // karts can drive up its sides
+	SLOP_SIDE_ISLE,   // the edge of an island: no rail, and a long way down
+	SLOP_SIDE_RIDGE,  // the same with rocks along it
 	SLOP_SIDE_COUNT,
 };
 
@@ -289,8 +289,7 @@ enum SlopRoad
 	SLOP_ROAD_CLAY,
 	SLOP_ROAD_GRAVEL, // loose: slows whoever has no turbo left
 	SLOP_ROAD_TILES,
-	SLOP_ROAD_GRATE,
-	SLOP_ROAD_TROUGH, // the same, curled up
+	SLOP_ROAD_TROUGH, // steel grating, curled up
 	SLOP_ROAD_PIPE,   // round
 };
 
@@ -730,6 +729,7 @@ enum SlopPour
 {
 	SLOP_POUR_CATCHES = 1, // karts that fall in sink, and the mask comes
 	SLOP_POUR_FAR = 2,     // lies so far out that nobody sees it roll
+	SLOP_POUR_WIDE = 4,    // Slop_PourSheet: its picture is there once on all of it, not on each part
 };
 // Makes a liquid of a piece that has just been added.
 void SlopCup_Pour(struct SlopBlock *surface, enum SlopLiquid kind, u32 how);

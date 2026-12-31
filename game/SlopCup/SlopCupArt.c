@@ -4,6 +4,7 @@
 
 #include <math.h>
 #include <stdlib.h>
+#include <platform/native_gpu.h>
 #include <platform/native_jobs.h>
 
 // Slop Cup art: every texture is painted here, at load, in the way the disc's
@@ -603,7 +604,7 @@ internal struct SlopRgb Slop_FleshColor(float u, float v)
 
 // The slop: thick and glowing. It flows towards the top of the picture.
 global_variable const struct SlopRgb s_slopGreens[5] = {
-    {0.05f, 0.24f, 0.11f}, {0.15f, 0.44f, 0.13f}, {0.34f, 0.66f, 0.17f}, {0.61f, 0.86f, 0.27f}, {0.93f, 1.00f, 0.64f}};
+    {0.05f, 0.33f, 0.09f}, {0.15f, 0.58f, 0.09f}, {0.35f, 0.82f, 0.12f}, {0.64f, 0.97f, 0.22f}, {0.94f, 1.00f, 0.62f}};
 
 internal float Slop_SlopHeight(float u, float v)
 {
@@ -640,10 +641,19 @@ internal struct SlopRgb Slop_Dollop(struct SlopRgb under, struct SlopRgb slop, f
 	return Slop_Mix(c, Slop_Rgb(0.05f, 0.19f, 0.09f), 0.9f * Slop_Step(0.20f, 0.04f, in));
 }
 
-// The light inside Derek is red: slop on his walls needs more green to look green.
-internal struct SlopRgb Slop_SickLight(struct SlopRgb c)
+// Slop on Derek's insides, as above: it is the brightest thing in there, and what it sits on
+// is green all round it. (His own light is red: it needs less of that itself to look green.)
+internal struct SlopRgb Slop_GlowingDollop(struct SlopRgb under, struct SlopRgb slop, float in, float top)
 {
-	return Slop_Rgb(c.r * 0.62f, c.g * 1.10f, c.b * 0.90f);
+	const struct SlopRgb light = {0.30f, 1.00f, 0.16f};
+	if (in < 0.0f)
+	{
+		const float near = Slop_Step(-1.9f, 0.0f, in);
+		return Slop_Mix(Slop_Scale(under, 0.86f), Slop_Rgb(0.20f + 0.30f * under.r, 0.72f, 0.10f), 0.66f * near * near);
+	}
+	const float lip = Slop_Step(0.0f, 0.30f, in) * Slop_Step(0.95f, 0.40f, in);
+	struct SlopRgb c = Slop_Mix(Slop_Rgb(slop.r * 0.62f, SLOP_MIN(slop.g * 1.12f, 1.0f), slop.b * 0.90f), light, 0.45f);
+	return Slop_Mix(c, Slop_Rgb(0.70f, 1.00f, 0.42f), Slop_Clamp(lip * (0.45f + 0.9f * top), 0.0f, 1.0f));
 }
 
 // Where the stream ends on its left, at one of the moments of its going by.
@@ -687,22 +697,45 @@ internal float Slop_Swirl(float u, float v, s32 times, float at)
 	return sinf(turn * (k * (u + v) + at)) * cosf(turn * (k * (2.0f * v - u) - at));
 }
 
-// Light on something wet, as it lies in the game's own water picture: a net of bright
-// lines with nothing in between, and a few places where they run together.
+// Light on something wet, as it lies in the game's own water picture: a loose net that
+// has no edges anywhere, only places where there is more of it and places without any.
 internal void Slop_PaintShine(void)
 {
-	SLOP_PAINT(64, 64)
+	SLOP_PAINT(128, 128)
 	{
 		SLOP_UV;
 		const float broad = Slop_Swirl(u, v, 1, 0.8f), small = Slop_Swirl(v, u, 2, 0.2f), net = 1.0f - fabsf(broad), fine = 1.0f - fabsf(small);
-		const float lit =
-		    0.75f * Slop_Step(0.76f, 1.0f, net) + 0.32f * Slop_Step(0.80f, 1.0f, fine) * Slop_Step(0.35f, 0.8f, net) + 0.60f * Slop_Step(0.25f, 0.95f, broad);
-		const float c = Slop_Clamp(lit, 0.0f, 1.0f);
-		if (c > 0.045f)
+		const float lit = 0.62f * Slop_Step(0.45f, 1.0f, net) * net + 0.22f * Slop_Step(0.50f, 1.0f, fine) * net + 0.42f * Slop_Step(0.05f, 1.0f, broad);
+		const float c = Slop_Clamp(lit - 0.03f, 0.0f, 1.0f);
+		if (c > 0.02f)
 		{
 			Slop_Put(ix, iy, Slop_Rgb(c, c, c));
 		}
 	}
+}
+
+// Lava, hot enough that no crust forms: yellow all over, with slow orange places that have
+// no edge. In both tracks that have any.
+internal struct SlopRgb Slop_LavaColor(float u, float v)
+{
+	local_persist const struct SlopRgb ramp[6] = {{0.80f, 0.22f, 0.02f}, {0.95f, 0.40f, 0.02f}, {1.00f, 0.60f, 0.04f},
+	                                              {1.00f, 0.77f, 0.08f}, {1.00f, 0.90f, 0.18f}, {1.00f, 0.98f, 0.46f}};
+	const float stir = Slop_Swirl(u, v, 1, 0.55f), bend = 0.050f * stir, sway = 0.050f * Slop_Swirl(v, u, 1, 1.15f);
+	const float broad = Slop_Cloud(u + bend, v + sway, 2, 2, 2, 2257), small = Slop_Cloud(u - sway, v + bend, 5, 5, 2, 2259);
+	const float vein = 1.0f - fabsf(Slop_Swirl(v + sway, u, 1, 2.3f));
+	return Slop_Ramp(ramp, 6, 0.10f + 0.78f * broad + 0.34f * (small - 0.5f) + 0.11f * stir + 0.20f * vein * vein * vein);
+}
+
+// Water with the sky in it: wide soft streaks that lie across, pale ones on turquoise, and
+// nothing that has an edge.
+internal struct SlopRgb Slop_WaterColor(float u, float v, const struct SlopRgb *ramp, s32 colors)
+{
+	const float turn = 6.2831853f;
+	const float bu = u + 0.060f * sinf(turn * (v + 0.3f)) + 0.026f * sinf(turn * (2.0f * v - u)),
+	            bv = v + 0.040f * sinf(turn * (u + 0.1f)) + 0.018f * sinf(turn * (2.0f * u + v));
+	const float broad = Slop_Cloud(bu, bv, 2, 3, 2, 3301), streaks = Slop_Cloud(bu, bv, 2, 9, 2, 3303);
+	const float swell = 0.5f + 0.5f * sinf(turn * (2.0f * bv + bu) + 2.2f * broad);
+	return Slop_Ramp(ramp, colors, 0.02f + 0.42f * broad + 0.40f * streaks + 0.20f * swell);
 }
 
 // Four small pictures at the top left, and two rings; what colour they are comes later.
@@ -1234,8 +1267,8 @@ internal void Slop_PaintPicture(enum SlopTexture texture)
 			c = Slop_Mix(c, Slop_Rgb(0.46f, 0.12f, 0.40f), vein * 0.45f);
 			// What runs down the walls.
 			const float run = Slop_Cloud(u, v, 9, 3, 2, 527);
-			c = Slop_Dollop(c, Slop_SickLight(Slop_Ramp(s_slopGreens, 5, 0.62f + 0.30f * Slop_Cloud(u, v, 12, 6, 2, 529))), (run - 0.665f) * 11.0f,
-			                (run - Slop_Cloud(u + 0.014f, v - 0.010f, 9, 3, 2, 527)) * 7.0f + 0.2f);
+			c = Slop_GlowingDollop(c, Slop_Ramp(s_slopGreens, 5, 0.62f + 0.30f * Slop_Cloud(u, v, 12, 6, 2, 529)), (run - 0.665f) * 11.0f,
+			                       (run - Slop_Cloud(u + 0.014f, v - 0.010f, 9, 3, 2, 527)) * 7.0f + 0.2f);
 			Slop_Put(ix, iy, c);
 		}
 		break;
@@ -1273,8 +1306,8 @@ internal void Slop_PaintPicture(enum SlopTexture texture)
 			struct SlopRgb c = Slop_Mix(Slop_Rgb(0.26f, 0.07f, 0.24f), Slop_FleshColor(u, v), 0.18f + ridge * 0.95f);
 			c = Slop_Mix(c, Slop_Rgb(1.0f, 0.76f, 0.80f), Slop_Step(0.86f, 0.98f, ridge) * 0.45f);
 			const float pool = Slop_Cloud(u, v, 6, 5, 2, 539);
-			c = Slop_Dollop(c, Slop_SickLight(Slop_Mix(Slop_SlopColor(u * 3.0f, v * 3.0f, 0.0f), s_slopGreens[3], 0.45f)), (pool - 0.680f) * 10.0f,
-			                (pool - Slop_Cloud(u + 0.010f, v + 0.012f, 6, 5, 2, 539)) * 7.0f + 0.2f);
+			c = Slop_GlowingDollop(c, Slop_Mix(Slop_SlopColor(u * 3.0f, v * 3.0f, 0.0f), s_slopGreens[3], 0.45f), (pool - 0.680f) * 10.0f,
+			                       (pool - Slop_Cloud(u + 0.010f, v + 0.012f, 6, 5, 2, 539)) * 7.0f + 0.2f);
 			Slop_Put(ix, iy, c);
 		}
 		break;
@@ -2072,8 +2105,32 @@ internal b32 Slop_StorePicture(struct SlopArtTexture *t, const struct SlopPictur
 	return true;
 }
 
-internal void Slop_StoreColors(struct SlopArtTexture *t, const struct SlopPicture *p)
+// They are stretched wide, and texels as large as that make it look like tiles.
+internal b32 Slop_IsLiquid(s32 texture)
 {
+	switch (texture)
+	{
+	case SLOP_TEX_SLOP:
+	case SLOP_TEX_GOOP:
+	case SLOP_TEX_SHINE:
+	case SLOP_TEX_DROPS:
+	case SLOP_TEX_MOLTEN:
+	case SLOP_TEX_HOT:
+	case SLOP_TEX_SPILL:
+	case SLOP_TEX_WATER:
+	case SLOP_TEX_POOL:
+	case SLOP_TEX_ACID:
+	case SLOP_TEX_LAVA:
+		return true;
+	default:
+		break;
+	}
+	return ((texture >= SLOP_TEX_STREAM_0) && (texture < SLOP_TEX_DEREK_END)) || ((texture >= SLOP_TEX_FALL_0) && (texture < SLOP_TEX_GLASS));
+}
+
+internal void Slop_StoreColors(s32 texture, const struct SlopPicture *p)
+{
+	struct SlopArtTexture *t = &s_slopArt.textures[texture];
 	const s32 clutX = SLOP_ART_CLUT_COLUMN + (s_slopArt.clutCount & 3) * SLOP_ART_COLORS;
 	const s32 clutY = s_slopArt.clutCount >> 2;
 	s_slopArt.clutCount++;
@@ -2081,6 +2138,10 @@ internal void Slop_StoreColors(struct SlopArtTexture *t, const struct SlopPictur
 	t->size[1] = (s16)p->h;
 	t->clut = (u16)((clutY << 6) | (clutX >> 4));
 	memcpy(&NativeRenderer_LockTextureBank()[clutY * VRAM_WIDTH + clutX], p->clut, sizeof(p->clut));
+	if (Slop_IsLiquid(texture))
+	{
+		NativeGpu_AddSmoothPicture(t->clut);
+	}
 }
 
 // Before another track is built.
@@ -2102,11 +2163,13 @@ b32 SlopCup_PaintTextures(void)
 	}
 	Platform_RunJobs(Slop_PaintJob, pictures, SLOP_TEX_COUNT);
 	b32 fits = SLOP_TEX_COUNT <= SLOP_ART_CLUT_ROWS * 4;
+	NativeRenderer_LockTextureBank(); // nothing is being drawn from here on
+	NativeGpu_ForgetSmoothPictures();
 	for (s32 i = 0; i < SLOP_TEX_COUNT; i++)
 	{
 		if (pictures[i].index[0] != NULL)
 		{
-			Slop_StoreColors(&s_slopArt.textures[i], &pictures[i]);
+			Slop_StoreColors(i, &pictures[i]);
 		}
 	}
 	const s32 pages = SLOP_ART_PAGES - ((SlopCup_Course()->mirror != NULL) ? SLOP_MIRROR_PAGES : 0);
@@ -2267,8 +2330,8 @@ struct SlopFlowPlan
 };
 
 global_variable const struct SlopFlowPlan s_slopFlow[] = {
-    {SLOP_TEX_GOOP, 0.013f, 0.047f, 0.035f, 0.11f},  {SLOP_TEX_MOLTEN, 0.006f, 0.021f, 0.022f, 0.07f}, {SLOP_TEX_WATER, 0.031f, 0.043f, 0.040f, 0.19f},
-    {SLOP_TEX_POOL, -0.022f, 0.030f, 0.045f, 0.21f}, {SLOP_TEX_ACID, 0.019f, 0.052f, 0.045f, 0.17f},
+    {SLOP_TEX_GOOP, 0.013f, 0.047f, 0.035f, 0.11f},  {SLOP_TEX_MOLTEN, 0.018f, 0.055f, 0.045f, 0.13f}, {SLOP_TEX_WATER, 0.031f, 0.043f, 0.040f, 0.19f},
+    {SLOP_TEX_POOL, -0.022f, 0.030f, 0.045f, 0.21f}, {SLOP_TEX_ACID, 0.019f, 0.052f, 0.045f, 0.17f},   {SLOP_TEX_LAVA, 0.018f, 0.055f, 0.045f, 0.13f},
 };
 
 internal const struct SlopFlowPlan *Slop_FlowOf(s32 texture)
@@ -2336,8 +2399,10 @@ internal void Slop_FlowLayout(struct TextureLayout *layout, const struct SlopArt
 			y += tile * plan->sway * sinf(turn * (seconds * plan->pace * 0.83f + cu + 0.61f * cv));
 		}
 		const s32 most = (s32)(tile * 2.0f) - 1;
-		*at[k][0] = (u8)(t->u[mip] + SLOP_MIN(SLOP_MAX((s32)(x + 0.5f) - right, 0), most));
-		*at[k][1] = (u8)(t->v[mip] + SLOP_MIN(SLOP_MAX((s32)(y + 0.5f) - low, 0), most));
+		// (Nothing that flows shows its texels: what lies between two of them is mixed, and
+		// one window ends exactly where the next one begins.)
+		*at[k][0] = (u8)(t->u[mip] + SLOP_MIN(SLOP_MAX((s32)(x + 0.5f), 0), most));
+		*at[k][1] = (u8)(t->v[mip] + SLOP_MIN(SLOP_MAX((s32)(y + 0.5f), 0), most));
 	}
 }
 

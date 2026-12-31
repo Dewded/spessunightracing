@@ -145,6 +145,8 @@ void SlopCup_AddCatcher(const u16 *surface, s32 segment)
 }
 
 // A piece of liquid, cut into parts by parts of its own size: the finer, the better it rolls.
+// Its picture is there once on each part or, for a sheet that shall not repeat so soon, once
+// on all of it.
 internal void Slop_PourSheet(const u16 *v, s32 parts, enum SlopTexture texture, enum SlopLiquid kind, u32 how, s32 segment, u16 flags, s32 sort)
 {
 	enum
@@ -179,7 +181,8 @@ internal void Slop_PourSheet(const u16 *v, s32 parts, enum SlopTexture texture, 
 		}
 		for (s32 f = 0; f < 4; f++)
 		{
-			tex[f] = SlopCup_FlowingTexture(texture, 2, 2, f & 1, f >> 1);
+			tex[f] = ((how & SLOP_POUR_WIDE) != 0) ? SlopCup_FlowingTexture(texture, n, n, px * 2 + (f & 1), py * 2 + (f >> 1))
+			                                       : SlopCup_FlowingTexture(texture, 2, 2, f & 1, f >> 1);
 		}
 		struct SlopBlock *b = SlopCup_AddBlock(own, tex, 0, TERRAIN_NONE, segment, flags);
 		b->sort = (s8)sort;
@@ -244,7 +247,6 @@ internal void Slop_SideShape(enum SlopSide side, float half, struct SlopSidePoin
 	    [SLOP_SIDE_GROTTO] = {{80, 180, 270, 0, 0, 0}, {30, 130, 600, 1080, 1430, 1540}, {8, 34, 90, 110, 90, 60}},
 	    // Out over the edge, down, and back in under the road.
 	    [SLOP_SIDE_ISLE] = {{26, 66, 96, 0, 0, 0}, {-12, -74, -210, -350, -440, -470}, {0, 10, 26, 34, 30, 20}},
-	    [SLOP_SIDE_CONDUIT] = {{44, 104, 108, 10, 0, 0}, {-16, -104, -250, -390, -450, -470}, {0, 0, 0, 0, 0, 0}},
 	    [SLOP_SIDE_RIDGE] = {{40, 110, 170, 320, 430, 520}, {24, 240, 560, 600, 60, -760}, {4, 24, 50, 60, 50, 40}},
 	};
 
@@ -255,10 +257,10 @@ internal void Slop_SideShape(enum SlopSide side, float half, struct SlopSidePoin
 		s->out[4] = -0.45f * half;
 		s->out[5] = -half;
 	}
-	else if ((side == SLOP_SIDE_ISLE) || (side == SLOP_SIDE_CONDUIT))
+	else if (side == SLOP_SIDE_ISLE)
 	{
 		// The last points of both sides meet under the middle of the road.
-		s->out[3] = (side == SLOP_SIDE_ISLE) ? -0.26f * half : s->out[3];
+		s->out[3] = -0.26f * half;
 		s->out[4] = -0.66f * half;
 		s->out[5] = -half;
 	}
@@ -1005,7 +1007,6 @@ internal u8 Slop_RoadTerrain(enum SlopRoad road)
 	{
 	case SLOP_ROAD_FLOOR:
 	case SLOP_ROAD_DECK:
-	case SLOP_ROAD_GRATE:
 	case SLOP_ROAD_TROUGH:
 	case SLOP_ROAD_PIPE:
 		return TERRAIN_ASPHALT;
@@ -1109,7 +1110,6 @@ internal void Slop_RoadSurface(enum SlopRoad road, const struct SlopRow *row, s3
 	case SLOP_ROAD_TILES:
 		texture = (pick < 0.5f) ? SLOP_TEX_TILES_A : SLOP_TEX_TILES_B;
 		break;
-	case SLOP_ROAD_GRATE:
 	case SLOP_ROAD_TROUGH:
 		texture = (pick < 0.5f) ? SLOP_TEX_GRATE_A : SLOP_TEX_GRATE_B;
 		break;
@@ -1271,9 +1271,6 @@ internal void Slop_SideSurface(enum SlopSide side, s32 band, s32 segment, b32 ri
 		case SLOP_SIDE_PIPE:
 			texture = (band == 0) ? SLOP_TEX_PIPE_BED : SLOP_TEX_GLASS;
 			break;
-		case SLOP_SIDE_CONDUIT:
-			texture = SLOP_TEX_COPPER;
-			break;
 		case SLOP_SIDE_OPEN:
 		case SLOP_SIDE_COUNT:
 			break;
@@ -1297,7 +1294,7 @@ internal void Slop_SideSurface(enum SlopSide side, s32 band, s32 segment, b32 ri
 	{
 		*quadFlags = 0;
 	}
-	if ((side == SLOP_SIDE_ISLE) || (side == SLOP_SIDE_CONDUIT))
+	if (side == SLOP_SIDE_ISLE)
 	{
 		*quadFlags = 0; // nothing to lean on at the edge of the road, see Slop_HardenScenery
 	}
@@ -1608,6 +1605,10 @@ internal void Slop_RibbonBlocks(const struct SlopRibbon *r, const struct SlopCut
 			if (pit && !leftWall && !rightWall)
 			{
 				block->sort = -3;
+				for (s32 c = 0; (c < 9) && (row->pit->filled != SLOP_PIT_WATER); c++)
+				{
+					s_slopTrack.tint[v[c]] = Slop_Rgb(1.45f, 1.45f, 1.45f); // its own light
+				}
 				SlopCup_Pour(block, (row->pit->filled == SLOP_PIT_WATER) ? SLOP_LIQUID_POOL : SLOP_LIQUID_SLOP, SLOP_POUR_CATCHES);
 			}
 			if (mainRoad && !leftWall && !rightWall && !pit && Slop_StreamPiece(segment, 0.0f))
@@ -1617,6 +1618,12 @@ internal void Slop_RibbonBlocks(const struct SlopRibbon *r, const struct SlopCut
 			}
 		}
 
+		if (mainRoad && (look->left == SLOP_SIDE_STOMACH) && ((segment & 1) != 0))
+		{
+			// What lies about in there glows.
+			const struct SlopV3 p = s_slopTrack.pos[Slop_RowVertex(r, rowAt + 1, r->perRow / 2)];
+			SlopCup_AddLamp(Slop_Add(p, Slop_V3(0.0f, 190.0f, 0.0f)), Slop_Rgb(0.30f, 1.12f, 0.17f), 1500.0f);
+		}
 		// Light where the furnaces glow, and a little of it from the slop.
 		for (s32 side = 0; side < 2; side++)
 		{
@@ -1774,7 +1781,6 @@ internal u8 Slop_BreakFace(float t)
 	case SLOP_SIDE_DOME:
 	case SLOP_SIDE_TUBE:
 	case SLOP_SIDE_PIPE:
-	case SLOP_SIDE_CONDUIT:
 		return SLOP_TEX_COPPER;
 	default:
 		return SLOP_TEX_STRATA;

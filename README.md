@@ -354,17 +354,16 @@ test: `--track "Olga's Plumbing"` or `--track olga`.
   the top of the pipe, and before the finish, where two pipes have burst and the water has taken the floor with it.
 - **Blue boost pads** give blue fire. They lie in the middle of the pipe, all the way up.
 - **The islands** are narrow, have no rails, and end in ramps with boost pads. Below them there is only acid.
-- **The wide bend** after the islands is easy: the boost pads point along it. It can also be cut. Come with a turbo that
-  already burns, aim far off to the side of where the pads point, and hop right at the edge. The pads alone never carry you
-  across, and where you land the road turns at once and has no rails.
-- **The broken pipe** (left, in the bend after that) is the short way across. Its mouth hides behind a rock, and only a
-  powerslide much tighter than the bend gets you in. Then a piece of it is missing: it takes a turbo or a well-timed hop.
+- **The wide bend** after the islands goes over a hump to the left, down into a valley and back round to the right. There
+  is room for one long powerslide all the way, and the boost pads lie on the left and point along it. It can also be cut.
+  Come with a turbo that already burns, stay to the right of where the pads point, and hop right at the edge: you fly
+  over the acid and come down far ahead, on a road without rails. The pads alone never carry you that far.
 
 ### What is wet in the Slop Cup
 
-The slop, the slag, the water and the acid move: they roll in slow waves, flow, and shine. Bubbles come up in the thick
-ones, and the slag and the acid light the walls and the rocks around them. Whoever falls in goes under with a splash and
-sinks before the mask comes.
+The slop, the lava, the water and the acid move: they roll in slow waves, flow, and shine. Bubbles come up in the thick
+ones, and the slop, the lava and the acid light the walls and the rocks around them. Their pictures are drawn smoothly,
+without visible texels, unlike everything solid. Whoever falls in goes under with a splash and sinks before the mask comes.
 
 ### Ray-traced lighting and the LIGHTING editor
 

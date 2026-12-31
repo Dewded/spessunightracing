@@ -968,7 +968,7 @@ GLint u_psxTextureOutputStpLoc;
 	                                   "	vec4 lut(vec2 rg) { return texture2D(s_rgLut, rg - c_LUTTexel * 0.0001); }\n" GPU_STP_PASS_FUNC      \
 	                                   "	vec4 bilinearTextureSample(vec2 P) {\n"                                                                 \
 	                                   "		vec2 frac = fract(P);\n"                                                                               \
-	                                   "		vec2 pixel = floor(P);\n"                                                                              \
+	                                   "		vec2 pixel = floor(P) + 0.5;\n"                                                                        \
 	                                   "		vec2 C11 = samplePSX(pixel);\n"                                                                        \
 	                                   "		vec2 C21 = samplePSX(pixel + vec2(1.0, 0.0));\n"                                                       \
 	                                   "		vec2 C12 = samplePSX(pixel + vec2(0.0, 1.0));\n"                                                       \
@@ -1014,10 +1014,10 @@ GLint u_psxTextureOutputStpLoc;
 	                                   "	}\n"                                                                                                    \
 	                                   "	void main() {\n"                                                                                        \
 	                                   "		vec4 color;\n"                                                                                         \
-	                                   "		if (v_mode > 1.5) {\n"                                                                                 \
+	                                   "		if (v_mode > 1.5 && v_mode < 2.5) {\n"                                                                 \
 	                                   "			// No texture (GRVERTEX_PLAIN): white, as bright as 5 bits get.\n"                                    \
 	                                   "			color = vec4(vec3(248.0 / 255.0), 1.0);\n"                                                            \
-	                                   "		} else if (bilinearFilter > 0) {\n"                                                                    \
+	                                   "		} else if (bilinearFilter > 0 || v_mode > 2.5) {\n"                                                    \
 	                                   "			color = bilinearTextureSample(v_texcoord.xy);\n"                                                      \
 	                                   "		} else {\n"                                                                                            \
 	                                   "			color = nearestTextureSample(v_texcoord.xy);\n"                                                       \

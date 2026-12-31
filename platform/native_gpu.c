@@ -72,6 +72,32 @@ internal s16 NativeGpu_BankClut(int tpage, s16 clut)
 	return (NATIVE_TPAGE_BANK_OF(tpage) != 0) ? (s16)((u16)clut | 0x8000u) : clut;
 }
 
+global_variable u32 s_gpuSmooth[0x8000 / 32]; // a bit for each palette of the bank
+
+void NativeGpu_AddSmoothPicture(int clut)
+{
+	s_gpuSmooth[(clut & 0x7fff) >> 5] |= 1u << (clut & 31);
+}
+
+void NativeGpu_ForgetSmoothPictures(void)
+{
+	memset(s_gpuSmooth, 0, sizeof(s_gpuSmooth));
+}
+
+// How the graphics card shall read a picture; the clut as NativeGpu_BankClut has it.
+internal s8 NativeGpu_PictureMode(int tpage, s16 clut)
+{
+	// Native tint flag (Special Nights blue flames).
+	if (NATIVE_TPAGE_IS_TINTED(tpage))
+	{
+		return GRVERTEX_BLUE;
+	}
+	// (The part after the last is a guest's, whose palettes are not ours.)
+	const int bank = NATIVE_TPAGE_BANK_OF(tpage);
+	const b32 smooth = (bank != 0) && (bank <= NATIVE_TEXTURE_BANK_PARTS) && ((s_gpuSmooth[(clut & 0x7fff) >> 5] & (1u << (clut & 31))) != 0);
+	return smooth ? GRVERTEX_SMOOTH : GRVERTEX_TEXTURED;
+}
+
 internal s16 NativeGpu_SignExtend11(u32 value)
 {
 	value &= 0x7ff;
@@ -544,8 +570,7 @@ void MakeTexcoordQuad(GrVertex *vertex, u8 *uv0, u8 *uv1, u8 *uv2, u8 *uv3, s16 
 	    vertex[3].tcx = -1;
 	    vertex[3].tcy = -1;
 	}*/
-	// Native tint flag (Special Nights blue flames) rides in the spare vertex byte.
-	const s8 mode = NATIVE_TPAGE_IS_TINTED(page) ? GRVERTEX_BLUE : GRVERTEX_TEXTURED;
+	const s8 mode = NativeGpu_PictureMode(page, clut);
 	vertex[0].mode = mode;
 	vertex[1].mode = mode;
 	vertex[2].mode = mode;
@@ -597,8 +622,7 @@ void MakeTexcoordTriangle(GrVertex *vertex, u8 *uv0, u8 *uv1, u8 *uv2, s16 page,
 	    vertex[3].tcx = -1;
 	    vertex[3].tcy = -1;
 	}*/
-	// Native tint flag (Special Nights blue flames) rides in the spare vertex byte.
-	const s8 mode = NATIVE_TPAGE_IS_TINTED(page) ? GRVERTEX_BLUE : GRVERTEX_TEXTURED;
+	const s8 mode = NativeGpu_PictureMode(page, clut);
 	vertex[0].mode = mode;
 	vertex[1].mode = mode;
 	vertex[2].mode = mode;
@@ -665,8 +689,7 @@ void MakeTexcoordRect(GrVertex *vertex, u8 *uv, s16 page, s16 clut, s16 w, s16 h
 		vertex[3].tcx = -1;
 		vertex[3].tcy = -1;
 	}
-	// Native tint flag (Special Nights blue flames) rides in the spare vertex byte.
-	const s8 mode = NATIVE_TPAGE_IS_TINTED(page) ? GRVERTEX_BLUE : GRVERTEX_TEXTURED;
+	const s8 mode = NativeGpu_PictureMode(page, clut);
 	vertex[0].mode = mode;
 	vertex[1].mode = mode;
 	vertex[2].mode = mode;
@@ -957,6 +980,13 @@ internal void NativeGpu_PrepareFramebufferFeedback(int tpage)
 void NativeGpu_SetLightPicture(int clut)
 {
 	s_gpu.lightClut = clut;
+}
+
+// It lies in a bank of ours. Pictures of the disc may have a palette of the same number in
+// the PS1's own memory, and those have solid texels.
+internal bool NativeGpu_IsLightPicture(int clut, int tpage)
+{
+	return (s_gpu.lightClut != 0) && (clut == s_gpu.lightClut) && (NATIVE_TPAGE_BANK_OF(tpage) != 0);
 }
 
 internal void AddSplit(bool semiTrans, bool textured, bool framebufferFeedback)
@@ -1591,7 +1621,7 @@ internal int ProcessFlatPoly(P_TAG *polyTag)
 		// It is an official hack from SCE devs to not use DR_TPAGE and instead use null polygon
 		if (!IsNull(poly))
 		{
-			s_gpu.primLightOnly = (s_gpu.lightClut != 0) && (poly->clut == s_gpu.lightClut);
+			s_gpu.primLightOnly = NativeGpu_IsLightPicture(poly->clut, poly->tpage);
 			AddSplit(semiTrans, true, NativeGpu_TPageOverlapsActiveDrawPage(poly->tpage));
 
 			GrVertex *firstVertex = &s_gpu.vertexBuffer[s_gpu.vertexIndex];
@@ -1625,7 +1655,7 @@ internal int ProcessFlatPoly(P_TAG *polyTag)
 		POLY_FT4 *poly = (POLY_FT4 *)polyTag;
 		activeDrawEnv.tpage = poly->tpage;
 
-		s_gpu.primLightOnly = (s_gpu.lightClut != 0) && (poly->clut == s_gpu.lightClut);
+		s_gpu.primLightOnly = NativeGpu_IsLightPicture(poly->clut, poly->tpage);
 		AddSplit(semiTrans, true, NativeGpu_TPageOverlapsActiveDrawPage(poly->tpage));
 
 		GrVertex *firstVertex = &s_gpu.vertexBuffer[s_gpu.vertexIndex];
@@ -1673,7 +1703,7 @@ internal int ProcessGouraudPoly(P_TAG *polyTag)
 		POLY_GT3 *poly = (POLY_GT3 *)polyTag;
 		activeDrawEnv.tpage = poly->tpage;
 
-		s_gpu.primLightOnly = (s_gpu.lightClut != 0) && (poly->clut == s_gpu.lightClut);
+		s_gpu.primLightOnly = NativeGpu_IsLightPicture(poly->clut, poly->tpage);
 		AddSplit(semiTrans, true, NativeGpu_TPageOverlapsActiveDrawPage(poly->tpage));
 
 		GrVertex *firstVertex = &s_gpu.vertexBuffer[s_gpu.vertexIndex];
@@ -1708,7 +1738,7 @@ internal int ProcessGouraudPoly(P_TAG *polyTag)
 		POLY_GT4 *poly = (POLY_GT4 *)polyTag;
 		activeDrawEnv.tpage = poly->tpage;
 
-		s_gpu.primLightOnly = (s_gpu.lightClut != 0) && (poly->clut == s_gpu.lightClut);
+		s_gpu.primLightOnly = NativeGpu_IsLightPicture(poly->clut, poly->tpage);
 		AddSplit(semiTrans, true, NativeGpu_TPageOverlapsActiveDrawPage(poly->tpage));
 
 		GrVertex *firstVertex = &s_gpu.vertexBuffer[s_gpu.vertexIndex];

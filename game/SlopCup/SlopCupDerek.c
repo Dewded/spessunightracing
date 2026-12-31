@@ -490,7 +490,7 @@ internal void Slop_Lake(void)
 			{
 				p.x = Slop_Lerp(east, Slop_ShoreAt(18, 21, 1, p.z) + foot, (float)(x - wall) / (float)(columns - wall));
 			}
-			const float tone = 0.72f + 0.42f * Slop_Noise(p.x / 2600.0f + 40.0f, p.z / 2600.0f + 40.0f, 256, 256, 611);
+			const float tone = 1.02f + 0.55f * Slop_Noise(p.x / 2600.0f + 40.0f, p.z / 2600.0f + 40.0f, 256, 256, 611);
 			index[z][x] = (u16)SlopCup_AddVertex(p, Slop_Rgb(tone, tone, tone));
 		}
 	}
@@ -617,7 +617,13 @@ internal void Slop_Stream(void)
 		for (s32 k = 0; k < 5; k++)
 		{
 			SlopCup_StreamPoint(r, i, (float)k * 0.25f, &p[k]);
-			to[k] = (u16)SlopCup_AddVertex(p[k], Slop_Rgb(1.0f, 1.0f, 1.0f));
+			// It has its own light, most of it where it is deep.
+			local_persist const float own[5] = {1.21f, 1.50f, 1.70f, 1.50f, 1.21f};
+			to[k] = (u16)SlopCup_AddVertex(p[k], Slop_Rgb(own[k], own[k], own[k]));
+		}
+		if ((rows % 5) == 2)
+		{
+			SlopCup_AddLamp(Slop_Add(p[2], Slop_V3(0.0f, 150.0f, 0.0f)), Slop_Rgb(0.42f, 1.75f, 0.24f), 1250.0f);
 		}
 		if ((rows > 0) && ((rows & 1) == 0))
 		{

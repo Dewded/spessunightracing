@@ -225,21 +225,6 @@ internal void Slop_PaintPipes(void)
 	}
 }
 
-// Slag: a skin of cold crust with the heat showing between its plates.
-internal struct SlopRgb Slop_MoltenColor(float u, float v)
-{
-	const float stir = Slop_Swirl(u, v, 1, 0.55f), bend = 0.075f * stir, sway = 0.075f * Slop_Swirl(v, u, 1, 1.15f);
-	float own = 0.0f, fine = 0.0f;
-	const float broad = Slop_PlateEdge(u + bend, v + sway, 4, 4, 2253, &own), small = Slop_PlateEdge(u - sway, v + bend, 8, 8, 2255, &fine);
-	const float open = Slop_Clamp(0.5f + 0.9f * (Slop_Cloud(u, v, 2, 2, 2, 2257) - 0.5f) + 0.25f * stir, 0.0f, 1.0f);
-	// Wide open in some places, and nearly shut in others.
-	const float wide = 0.03f + 0.36f * Slop_Step(0.38f, 0.82f, open);
-	float heat = Slop_Step(wide + 0.15f, wide * 0.25f, broad);
-	heat = SLOP_MAX(heat, 0.66f * Slop_Step(0.17f, 0.03f, small) * Slop_Step(0.40f, 0.66f, open));
-	heat += 0.12f * (Slop_Cloud(u, v, 6, 6, 2, 2259) - 0.5f) + 0.12f * own * (1.0f - heat);
-	return Slop_Scale(Slop_Ramp(s_slopHeat, 6, 0.05f + 0.93f * heat), 0.74f); // how hot it is there comes from the corners
-}
-
 // Slop on the floor, glowing: cut out, with a fat edge and a few splashes.
 internal void Slop_PaintSpill(void)
 {
@@ -361,7 +346,7 @@ internal void Slop_PaintFactory(enum SlopTexture texture)
 		SLOP_PAINT(256, 256)
 		{
 			SLOP_UV;
-			Slop_Put(ix, iy, Slop_MoltenColor(u * 2.0f, v * 2.0f)); // flows, see s_slopFlow
+			Slop_Put(ix, iy, Slop_Scale(Slop_LavaColor(u * 2.0f, v * 2.0f), 0.86f)); // flows, see s_slopFlow; how hot it is there comes from the corners
 		}
 		break;
 	case SLOP_TEX_HOT:
