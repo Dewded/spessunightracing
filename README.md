@@ -278,8 +278,8 @@ over the memory card's. The third page goes to `track-lighting.txt`, which is me
 ### The Slop Cup, track 1: Derek's Gullet
 
 An original track, built from scratch by code (`game/SlopCup/`): shape, textures, characters and baked light are all
-made when it loads. Derek is a goose the size of a hill with a full set of human teeth. The lap goes through the slop
-factory, over the lake, in at his beak, down his throat, through his stomach and out at the back.
+made when it loads. Derek is a goose the size of a hill. The lap goes through the slop factory, over the lake, in at
+his beak, down his throat, through his stomach and out at the back.
 
 - **Where:** at the end of the track list, in single races (Arcade and VS). It isn't in time trials, cups or battles.
   Quick test: `--track "Derek's Gullet"`.
@@ -299,14 +299,16 @@ A lap along one assembly line, high above a sea of slag. Something is being buil
 road, in order. What comes out at the end is not told here. Made by code like track 1, and found next to it in the track
 list. Quick test: `--track "Slop Factory"`.
 
-- **The belts** carry you along. The first runs your way, the second against you, past the arrows that point at you; there
-  is plain floor on both sides of them.
+- **The belts** are as wide as the road and carry you along. The first runs your way, the second against you, past the
+  arrows that point at you. What is being built rides on them, on the left and on the right by turns: weave through.
 - **Presses and rams** work on what lies on the belts, on a steady beat. Each one draws back and trembles before it
-  strikes. Under a press you are flattened; beside the belt you are safe.
-- **Head office** fits heads. If the loose claw over the road catches you, you get one as well, and it goes off like a TNT:
-  hop to throw it off. Masks and shields keep it away.
+  strikes. The presses run across to whatever comes next, and under one you are flattened. The rams shove things from
+  one side of the belt to the other.
+- **The leak test** fills every cup with slop to see if it holds. Two loose buckets over the road tip over whoever is
+  late: then you have one upside down on your head, dripping, and it goes off like a TNT. Hop to shake it off. Masks and
+  shields keep it away.
 - **Stains** of glowing goop spin you out. You can hop over them.
-- **Side roads:** the span (left, after head office) saves time but has a gap that needs a hop at its edge. The catwalk
+- **Side roads:** the span (left, after the leak test) saves time but has a gap that needs a hop at its edge. The catwalk
   (right, before the second belt) goes round that belt; it is narrow, with a long drop beside it.
 
 ### The Slop Cup, track 3: Kiiltävä muna

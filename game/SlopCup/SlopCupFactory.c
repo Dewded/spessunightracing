@@ -13,7 +13,9 @@
 #define SLOP_SLAG_Y         -1000.0f // the slag everything stands in
 #define SLOP_LINE_SPEED     0.41f    // of the production line, in units a millisecond
 
-// The line runs with the karts first, and comes towards them later.
+// The line runs with the karts first, and comes towards them later. It is as wide as
+// the road, and what lies on it goes to the left and to the right of the middle by turns.
+#define SLOP_LINE_LANE      330.0f
 #define SLOP_LINE_FROM      9.90f
 #define SLOP_LINE_TO        13.42f
 #define SLOP_BACK_FROM      28.95f
@@ -29,13 +31,13 @@
 #define SLOP_RAM_RIGHT      29.90f
 #define SLOP_RAM_HIGH       118.0f
 
-// Head office: a rail along the left wall.
+// The leak test: a rail along the left wall.
 #define SLOP_RAIL_FROM      18.80f
 #define SLOP_RAIL_TO        20.06f
 #define SLOP_RAIL_IN        112.0f // from the wall
-#define SLOP_RAIL_HIGH      165.0f // of the feet that hang from it
-#define SLOP_TAKER_NODE     19.08f
-#define SLOP_GIVER_NODE     19.62f
+#define SLOP_RAIL_HIGH      165.0f // of the foot of a cup that hangs from it
+#define SLOP_RAIL_OVER      300.0f // from there up to the rail
+#define SLOP_TEST_NODE      19.14f
 
 #define SLOP_BATH_HIGH      210.0f
 #define SLOP_WHEEL_UP       410.0f // its middle, over the platform
@@ -65,7 +67,7 @@ global_variable const struct SlopPlace s_slopFactoryLap[] = {
     PLACE(3700, 1300, 780),   PLACE(1600, 1500, 800),   PLACE(-500, 1600, 800),   PLACE(-2600, 1800, 800),  // with the line
     PLACE(-4700, 2200, 780),  PLACE(-6600, 3200, 760),                                                      // the first drop
     PLACE(-7700, 4900, 760),  PLACE(-7700, 7000, 760),  PLACE(-6600, 8800, 760),                            // stems
-    PLACE(-4700, 9600, 760),  PLACE(-2600, 9700, 780),                                                      // head office
+    PLACE(-4700, 9600, 760),  PLACE(-2600, 9700, 780),                                                      // the leak test
     PLACE(-700, 8600, 760),   PLACE(1100, 7600, 740),   PLACE(3100, 7500, 740),   PLACE(4900, 8500, 740),   // along the vat
     PLACE(7400, 8700, 740),   PLACE(8000, 6800, 740),   PLACE(6800, 5200, 740),   PLACE(5200, 4000, 760),   // up
     PLACE(3600, 2700, 780),   PLACE(2000, 1400, 780),   PLACE(400, 100, 780),     PLACE(-1200, -1200, 780), // against the line
@@ -133,10 +135,11 @@ global_variable const struct SlopStain s_slopStains[] = {
     {27.45f, 0.36f, 170.0f}, {34.55f, 0.34f, 180.0f},  {35.65f, -0.40f, 170.0f},
 };
 
-// Three lines: beside the production line, not on it, and round what is spilled.
+// Three lines: on the belts right through the middle and close to both walls, where nothing
+// lies, and round what is spilled.
 internal float Slop_FactoryLane(const struct SlopRow *row, s32 lane)
 {
-	local_persist const float beside[3] = {-0.76f, 0.62f, 0.84f};
+	local_persist const float beside[3] = {-0.81f, 0.0f, 0.81f};
 	const float t = row->t;
 	float side = ((float)lane - 1.0f) * 0.46f;
 	const float with = Slop_Step(SLOP_LINE_FROM - 0.9f, SLOP_LINE_FROM - 0.2f, t) * (1.0f - Slop_Step(SLOP_LINE_TO + 0.1f, SLOP_LINE_TO + 0.5f, t));
@@ -564,7 +567,7 @@ internal void Slop_Pillars(void)
 
 // ------------------------------------------------------------------ the line
 
-// A gate over the line for a press to hang in.
+// A gate over the line for a press to hang in: it runs along a rail under the beam.
 global_variable const float s_slopPresses[3] = {10.75f, 11.95f, 13.05f};
 
 internal void Slop_PressGate(float node)
@@ -577,7 +580,7 @@ internal void Slop_PressGate(float node)
 		Slop_Box(Slop_At(&s, (float)side * (s.half + 40.0f), 520.0f, 0.0f), s.right, s_slopUp, f, 58.0f, 640.0f, 90.0f, &plate, s.segment, false);
 	}
 	Slop_Box(Slop_At(&s, 0.0f, 1140.0f, 0.0f), s.right, s_slopUp, f, s.half + 130.0f, 90.0f, 110.0f, &stripe, s.segment, true);
-	Slop_Box(Slop_At(&s, 0.0f, 985.0f, 0.0f), s.right, s_slopUp, f, 104.0f, 85.0f, 96.0f, &plate, s.segment, true);
+	Slop_Box(Slop_At(&s, 0.0f, 1010.0f, 0.0f), s.right, s_slopUp, f, s.half - 20.0f, 44.0f, 96.0f, &plate, s.segment, true);
 	SlopCup_AddLamp(Slop_At(&s, 0.0f, 640.0f, -260.0f), Slop_Rgb(2.3f, 0.72f, 0.34f), 1300.0f);
 }
 
@@ -682,8 +685,8 @@ internal void Slop_RamBarrel(float node, float side)
 	SlopCup_AddLamp(Slop_At(&s, side * (s.half - 160.0f), 420.0f, 0.0f), Slop_Rgb(1.7f, 0.9f, 0.45f), 1100.0f);
 }
 
-// The rail in head office that the staff hangs from, and the cupboards at its ends.
-internal void Slop_StaffRail(void)
+// The rail that cups hang from at the leak test, and the cupboards at its ends.
+internal void Slop_TestRail(void)
 {
 	const struct SlopMaterial rail = Slop_Material(SLOP_TEX_RAIL, 2, 1, 1.0f), steel = Slop_Material(SLOP_TEX_PLATE, 2, 2, 0.95f),
 	                          rubber = Slop_Material(SLOP_TEX_CURTAIN, 1, 1, 0.9f);
@@ -697,7 +700,7 @@ internal void Slop_StaffRail(void)
 	for (s32 i = 0; i < STEPS; i++)
 	{
 		const float node = Slop_Lerp(SLOP_RAIL_FROM - 0.02f, SLOP_RAIL_TO + 0.02f, (float)i / (STEPS - 1));
-		line[i] = Slop_Beside(node, -1.0f, -(SLOP_RAIL_IN - 66.0f), SLOP_RAIL_HIGH + 178.0f);
+		line[i] = Slop_Beside(node, -1.0f, -SLOP_RAIL_IN, SLOP_RAIL_HIGH + SLOP_RAIL_OVER);
 		radius[i] = 13.0f;
 	}
 	Slop_Tube(line, radius, STEPS, 1.0f, &rail, home);
@@ -836,7 +839,7 @@ internal void Slop_FactoryScenery(void)
 	Slop_Hatch(SLOP_HATCH_BACK_OUT, -1.0f);
 	Slop_RamBarrel(SLOP_RAM_LEFT, -1.0f);
 	Slop_RamBarrel(SLOP_RAM_RIGHT, 1.0f);
-	Slop_StaffRail();
+	Slop_TestRail();
 	Slop_GoldBath();
 	Slop_FillingStand();
 	for (s32 i = 0; i < (s32)len(s_slopCogs); i++)
@@ -872,7 +875,7 @@ internal void Slop_FactoryScenery(void)
 	s = SlopCup_SpotAt(15.15f, 0.0f);
 	Slop_SignPost(&s, -s.half - 26.0f, -s.half + 70.0f, 440.0f, 210.0f, -0.45f, SLOP_TEX_SIGN_WAY);
 	s = SlopCup_SpotAt(18.52f, 0.0f);
-	Slop_SignOver(&s, 0.0f, 640.0f, 330.0f, 14.0f, SLOP_TEX_SIGN_HEADS, true);
+	Slop_SignOver(&s, 0.0f, 640.0f, 330.0f, 14.0f, SLOP_TEX_SIGN_TEST, true);
 	s = SlopCup_SpotAt(20.95f, 0.0f);
 	Slop_SignPost(&s, s.half + 26.0f, s.half - 80.0f, 450.0f, 210.0f, 0.40f, SLOP_TEX_SIGN_DAYS);
 	s = SlopCup_SpotAt(25.05f, 0.0f);

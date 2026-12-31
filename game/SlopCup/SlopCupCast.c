@@ -382,7 +382,7 @@ internal void Slop_PlayBeak(struct SlopActor *a)
 {
 	const struct SlopSpot home = SlopCup_SpotAt(a->node, 0.0f);
 	const float at = fmodf(s_slopStage.clock, SLOP_BEAK_PERIOD);
-	const float rest = 0.33f + 0.035f * sinf(s_slopStage.clock * 0.0016f), wide = 0.60f, shut = -0.10f;
+	const float rest = 0.33f + 0.035f * sinf(s_slopStage.clock * 0.0016f), wide = 0.60f, shut = -0.19f;
 	float open = rest;
 	b32 biting = false;
 	if (at > 6000.0f)
@@ -420,7 +420,7 @@ internal void Slop_PlayBeak(struct SlopActor *a)
 		struct SlopV3 p;
 		if (Slop_DriverAt(i, &p))
 		{
-			// Only right under the front teeth, on the landing.
+			// Only right under the tip, on the landing.
 			const struct SlopV3 d = Slop_Sub(p, home.pos);
 			const float across = Slop_Dot(d, home.right), out = -Slop_Dot(d, Slop_Flatten(home.forward));
 			Slop_Bump(a, i, (biting || closed) && (fabsf(across) < 760.0f) && (out > 820.0f) && (out < 1120.0f) && (d.y < 420.0f) && (d.y > -160.0f), 3);

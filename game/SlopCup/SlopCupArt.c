@@ -846,7 +846,7 @@ internal void Slop_PaintHand(float cx, float cy, float size, struct SlopRgb ink)
 	}
 }
 
-// Derek, from the side: long neck, orange beak, more teeth than a goose needs.
+// Derek, from the side: long neck, orange beak, and he has something to say.
 // size is the height of the picture he fills; he looks to the right.
 internal void Slop_PaintDerek(float cx, float cy, float size)
 {
@@ -883,27 +883,13 @@ internal void Slop_PaintDerek(float cx, float cy, float size)
 		{
 			Slop_Put(ix, iy, Slop_Mix(Slop_Rgb(1.0f, 0.66f, 0.16f), Slop_Rgb(0.90f, 0.36f, 0.08f), Slop_Step(-0.30f, 0.12f, dy)));
 		}
-		// Two rows of teeth.
-		for (s32 k = 0; k < 2; k++)
-		{
-			float t;
-			const float d =
-			    (k == 0) ? Slop_LineDistance(dx, dy, 0.13f, -0.115f, 0.50f, -0.085f, &t) : Slop_LineDistance(dx, dy, 0.12f, -0.015f, 0.42f, 0.075f, &t);
-			if ((d < 0.036f) && (t > 0.0f) && (t < 1.0f))
-			{
-				Slop_Put(ix, iy, (fmodf(t * 6.0f, 1.0f) < 0.16f) ? line : Slop_Rgb(1.0f, 0.97f, 0.86f));
-			}
-		}
-		// An eye that has seen you, under a brow that has an opinion.
-		const float ex = dx - 0.06f, ey = dy + 0.27f;
+		// A small dark eye with a light in it.
+		const float ex = dx - 0.05f, ey = dy + 0.275f;
 		const float eye = sqrtf(ex * ex + ey * ey);
-		if (eye < 0.082f)
+		if (eye < 0.066f)
 		{
-			Slop_Put(ix, iy, (eye > 0.064f) ? line : (((ex - 0.02f) * (ex - 0.02f) + ey * ey < 0.026f * 0.026f) ? line : Slop_Rgb(1.0f, 0.92f, 0.36f)));
-		}
-		if (Slop_LineDistance(dx, dy, -0.05f, -0.40f, 0.17f, -0.31f, &along) < 0.026f)
-		{
-			Slop_Put(ix, iy, line);
+			const b32 glint = (ex + 0.016f) * (ex + 0.016f) + (ey + 0.018f) * (ey + 0.018f) < 0.017f * 0.017f;
+			Slop_Put(ix, iy, (eye > 0.049f) ? Slop_Rgb(0.96f, 0.56f, 0.14f) : (glint ? Slop_Rgb(1.0f, 1.0f, 1.0f) : line));
 		}
 	}
 }
@@ -944,22 +930,17 @@ internal void Slop_PaintBrick(s32 variant)
 	}
 }
 
-// Derek's eye, twice the size of a kart. Fills a square around the middle.
+// Derek's eye, the size of a kart. Fills a square around the middle.
 internal struct SlopRgb Slop_GooseEye(float dx, float dy)
 {
 	const float d = sqrtf(dx * dx + dy * dy), a = atan2f(dy, dx);
-	struct SlopRgb c = Slop_Mix(Slop_Rgb(1.0f, 0.86f, 0.26f), Slop_Rgb(0.92f, 0.42f, 0.06f),
-	                            Slop_Step(0.10f, 0.30f, d) * 0.8f + 0.35f * (Slop_Noise(a * 5.0f + 20.0f, d * 6.0f, 64, 64, 541) - 0.5f));
-	c = (d < 0.13f) ? Slop_Rgb(0.03f, 0.02f, 0.05f) : c;
-	c = Slop_Mix(c, Slop_Rgb(0.10f, 0.04f, 0.06f), Slop_Step(0.27f, 0.31f, d));
-	c = (d > 0.325f) ? Slop_Mix(Slop_Rgb(0.96f, 0.50f, 0.16f), Slop_Rgb(0.60f, 0.22f, 0.10f), Slop_Step(0.33f, 0.40f, d)) : c;
-	const float glint = sqrtf((dx + 0.07f) * (dx + 0.07f) + (dy + 0.09f) * (dy + 0.09f));
-	c = Slop_Mix(c, Slop_Rgb(1.0f, 1.0f, 1.0f), Slop_Step(0.050f, 0.036f, glint));
-	// The lid comes down at an angle.
-	const float lid = dy + 0.17f - dx * 0.42f;
-	c = Slop_Mix(c, Slop_Scale(Slop_Rgb(0.74f, 0.76f, 0.86f), 0.8f + 0.4f * Slop_Noise(dx * 30.0f + 30.0f, dy * 9.0f + 30.0f, 64, 64, 547)),
-	             Slop_Step(0.0f, -0.02f, lid));
-	return Slop_Mix(c, Slop_Rgb(0.12f, 0.08f, 0.14f), Slop_Step(0.022f, 0.008f, fabsf(lid)) * Slop_Step(0.42f, 0.38f, d));
+	struct SlopRgb c = Slop_Mix(Slop_Rgb(0.03f, 0.02f, 0.05f), Slop_Rgb(0.34f, 0.17f, 0.08f), 0.8f * Slop_Step(0.0f, 0.24f, dy) * Slop_Step(0.05f, 0.20f, d));
+	// A ring of bare skin, and feathers around that.
+	c = Slop_Mix(c, Slop_Rgb(0.98f, 0.56f, 0.14f), Slop_Step(0.245f, 0.262f, d));
+	c = Slop_Mix(c, Slop_Scale(Slop_Rgb(0.82f, 0.84f, 0.94f), 0.78f + 0.44f * Slop_Noise(a * 9.0f + 30.0f, d * 12.0f, 64, 64, 547)),
+	             Slop_Step(0.305f, 0.325f, d));
+	const float glint = sqrtf((dx + 0.09f) * (dx + 0.09f) + (dy + 0.11f) * (dy + 0.11f));
+	return Slop_Mix(c, Slop_Rgb(1.0f, 1.0f, 1.0f), Slop_Step(0.052f, 0.038f, glint));
 }
 
 internal struct SlopRgb Slop_FeatherColor(float u, float v)
@@ -2277,7 +2258,7 @@ void *SlopCup_AnimatedTexture(enum SlopAnimation animation, s32 nu, s32 nv, s32 
 		u8 first, frames, skip;
 	} kinds[SLOP_ANIM_COUNT] = {
 	    {SLOP_TEX_STREAM_0, 16, 1}, {SLOP_TEX_SHORE_0, 16, 1},   {SLOP_TEX_BELT_0, 4, 0}, {SLOP_TEX_PAD_0, 2, 2},
-	    {SLOP_TEX_LINE_0, 8, 1},    {SLOP_TEX_BLUE_PAD_0, 2, 2}, {SLOP_TEX_FALL_0, 8, 0}, {SLOP_TEX_SPRAY_0, 8, 0},
+	    {SLOP_TEX_LINE_0, 16, 1},   {SLOP_TEX_BLUE_PAD_0, 2, 2}, {SLOP_TEX_FALL_0, 8, 0}, {SLOP_TEX_SPRAY_0, 8, 0},
 	};
 	const u32 key = Slop_WindowKey((s32)animation, nu, nv, tu, tv);
 	for (s32 i = 0; i < s_slopArt.animCount; i++)

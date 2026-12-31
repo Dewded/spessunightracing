@@ -64,6 +64,42 @@ internal float Slop_Rivet(float dx, float dy, float size, float *lit)
 	return Slop_Step(1.05f, 0.90f, d);
 }
 
+// The left half of the production line, from the road's edge to its middle: rubber with
+// cleats on it that has run for years, and the steel it runs in. The right half is the
+// same in the mirror.
+internal void Slop_PaintLine(float moved)
+{
+	SLOP_PAINT(128, 64)
+	{
+		SLOP_UV;
+		const float run = fmodf(y + moved, 64.0f), w = run / 64.0f, out = 128.0f - x;
+		struct SlopRgb c;
+		if (x < 9.0f)
+		{
+			// This stays where it is.
+			float lit;
+			const float bolt = Slop_Rivet(x - 4.5f, fmodf(y, 32.0f) - 16.0f, 2.6f, &lit);
+			c = Slop_SteelColor(u, v, 0.52f, 2361);
+			c = Slop_Mix(c, Slop_Ramp(s_slopSteel, 5, lit), bolt);
+			c = Slop_Scale(c, (x > 7.0f) ? 0.45f : 1.0f);
+		}
+		else
+		{
+			const float broad = Slop_Cloud(u, w, 3, 2, 3, 2363), grain = Slop_Cloud(u, w, 40, 20, 2, 2365), slat = fmodf(run, 16.0f);
+			c = Slop_Scale(Slop_Mix(Slop_Rgb(0.20f, 0.18f, 0.24f), Slop_Rgb(0.33f, 0.30f, 0.34f), broad), 0.80f + 0.40f * grain);
+			// Rubbed bright where most things slide.
+			c = Slop_Mix(c, Slop_Rgb(0.46f, 0.43f, 0.47f), 0.40f * Slop_Step(34.0f, 8.0f, fabsf(out - 52.0f)) * grain);
+			// An arrow over the middle, most of it still there.
+			const float tip = run - 12.0f - out * 0.62f;
+			const float arrow = Slop_Step(0.0f, 1.2f, tip) * Slop_Step(15.0f, 13.8f, tip) * Slop_Step(47.0f, 45.8f, out);
+			c = Slop_Mix(c, Slop_Rgb(0.96f, 0.64f, 0.16f), arrow * 0.88f * Slop_Step(0.24f, 0.42f, 0.5f * (grain + broad)));
+			c = Slop_Scale(c, (slat < 1.5f) ? 1.42f : ((slat < 3.5f) ? 0.56f : 1.0f));
+			c = Slop_Scale(c, Slop_Lerp(0.55f, 1.0f, Slop_Step(9.0f, 16.0f, x)));
+		}
+		Slop_Put(ix, iy, c);
+	}
+}
+
 // The factory's road: steel plates as wide as two lanes, with treads where they
 // have not been worn off.
 internal void Slop_PaintDeck(s32 variant)
@@ -443,10 +479,10 @@ internal void Slop_PaintFactory(enum SlopTexture texture)
 		Slop_Letters("SLOP", 14.0f, 13.0f, 84.0f, 38.0f, slop[0], slop[1], Slop_Rgb(0.03f, 0.16f, 0.08f));
 		Slop_Letters("FACTORY", 108.0f, 14.0f, 136.0f, 36.0f, hot[0], hot[1], Slop_Rgb(0.26f, 0.06f, 0.06f));
 		break;
-	case SLOP_TEX_SIGN_HEADS:
+	case SLOP_TEX_SIGN_TEST:
 		Slop_PaintSignBoard(Slop_Rgb(0.86f, 0.84f, 0.76f), Slop_Rgb(0.30f, 0.32f, 0.40f));
-		Slop_Letters("HEAD", 30.0f, 8.0f, 68.0f, 24.0f, black, black, Slop_Rgb(0.94f, 0.92f, 0.86f));
-		Slop_Letters("OFFICE", 22.0f, 36.0f, 84.0f, 19.0f, red[0], red[1], Slop_Rgb(0.94f, 0.92f, 0.86f));
+		Slop_Letters("LEAK", 26.0f, 8.0f, 76.0f, 24.0f, slop[0], slop[1], Slop_Rgb(0.06f, 0.20f, 0.08f));
+		Slop_Letters("TSET", 32.0f, 36.0f, 64.0f, 19.0f, black, black, Slop_Rgb(0.94f, 0.92f, 0.86f));
 		break;
 	case SLOP_TEX_SIGN_MIND:
 		Slop_PaintSignBoard(yellow, black);
@@ -467,7 +503,7 @@ internal void Slop_PaintFactory(enum SlopTexture texture)
 		Slop_PaintSignBoard(Slop_Rgb(0.18f, 0.42f, 0.30f), white);
 		Slop_Letters("0 DAYS", 16.0f, 7.0f, 96.0f, 20.0f, yellow, hot[1], black);
 		Slop_Letters("SINCE LAST", 14.0f, 30.0f, 100.0f, 11.0f, white, white, Slop_Rgb(0.03f, 0.14f, 0.09f));
-		Slop_Letters("HEAD", 38.0f, 43.0f, 52.0f, 14.0f, white, white, Slop_Rgb(0.03f, 0.14f, 0.09f));
+		Slop_Letters("LEAK", 38.0f, 43.0f, 52.0f, 14.0f, white, white, Slop_Rgb(0.03f, 0.14f, 0.09f));
 		break;
 	case SLOP_TEX_SIGN_SHIP:
 		Slop_PaintSignBoard(plate, yellow);
@@ -492,9 +528,9 @@ internal void Slop_PaintFactory(enum SlopTexture texture)
 		break;
 	default:
 		// The line itself.
-		if ((texture >= SLOP_TEX_LINE_0) && (texture < SLOP_TEX_LINE_0 + 8))
+		if ((texture >= SLOP_TEX_LINE_0) && (texture < SLOP_TEX_LINE_0 + 16))
 		{
-			Slop_PaintBelt(64, (float)(texture - SLOP_TEX_LINE_0) * 8.0f, 0.9f);
+			Slop_PaintLine((float)(texture - SLOP_TEX_LINE_0) * 4.0f);
 		}
 		break;
 	}

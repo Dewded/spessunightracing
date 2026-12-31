@@ -1062,7 +1062,7 @@ internal void Slop_RoadSurface(enum SlopRoad road, const struct SlopRow *row, s3
 	case SLOP_ROAD_FLOOR:
 	case SLOP_ROAD_DECK:
 		texture = (road == SLOP_ROAD_DECK) ? ((pick < 0.5f) ? SLOP_TEX_DECK_A : SLOP_TEX_DECK_B) : ((pick < 0.5f) ? SLOP_TEX_FLOOR_A : SLOP_TEX_FLOOR_B);
-		belt = (mainRoad && inner) ? SlopCup_Course()->beltAt(t) : 0;
+		belt = (mainRoad && (inner || (SlopCup_Course()->belt == SLOP_ANIM_LINE))) ? SlopCup_Course()->beltAt(t) : 0;
 		*terrain = (belt != 0) ? TERRAIN_METAL : *terrain;
 		break;
 	case SLOP_ROAD_CANAL:
@@ -1133,8 +1133,19 @@ internal void Slop_RoadSurface(enum SlopRoad road, const struct SlopRow *row, s3
 		{
 			// Turned round where it comes towards the karts.
 			const enum SlopAnimation kind = SlopCup_Course()->belt;
-			const s32 rows = (kind == SLOP_ANIM_LINE) ? 1 : 2, columns = (kind == SLOP_ANIM_LINE) ? 4 : 2;
-			tex[f] = SlopCup_AnimatedTexture(kind, columns, rows * belt, Slop_Mod(tu - 2, columns), Slop_Mod((belt > 0) ? tv : -tv - 1, rows));
+			const s32 row = Slop_Mod((belt > 0) ? tv : -tv - 1, 2);
+			if (kind != SLOP_ANIM_LINE)
+			{
+				tex[f] = SlopCup_AnimatedTexture(kind, 2, 2 * belt, Slop_Mod(tu, 2), row);
+			}
+			else if (tu < width)
+			{
+				tex[f] = SlopCup_AnimatedTexture(kind, 4, 2 * belt, tu, row);
+			}
+			else
+			{
+				tex[f] = SlopCup_AnimatedTexture(kind, -4, 2 * belt, width * 2 - 1 - tu, row);
+			}
 		}
 		else if (mainRoad && (segment == 0))
 		{

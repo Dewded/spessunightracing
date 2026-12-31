@@ -293,6 +293,12 @@ struct SlopRib
 	float across, up;
 };
 
+internal struct SlopRib Slop_RibAt(struct SlopV3 p, float across, float up)
+{
+	const struct SlopRib r = {p.x, p.y, p.z, across, up};
+	return r;
+}
+
 internal void Slop_Limb(struct SlopSculpt *s, const struct SlopRib *rib, s32 rows, s32 sides, struct SlopV3 up, struct SlopRgb from, struct SlopRgb to,
                         b32 first, b32 last)
 {
@@ -362,6 +368,53 @@ internal void Slop_Panel(struct SlopSculpt *s, struct SlopV3 tl, struct SlopV3 t
 
 #define SLOP_LID_STEPS 5
 
+// The lids of an eye that looks along +z.
+internal void Slop_Lids(struct SlopSculpt *s, float size, float lid, float scowl, float under, b32 noseOnLeft, struct SlopRgb skin, struct SlopRgb rim)
+{
+	// Two shells over it.
+	for (s32 k = 0; k < 2; k++)
+	{
+		const b32 top = k == 0;
+		const s32 strips = top ? 2 : 1;
+		if (!top && (under <= 0.0f))
+		{
+			break;
+		}
+		struct SlopCorner shell[3][SLOP_LID_STEPS + 1];
+		Slop_Brush(s, SLOP_FLAT, 0.15f);
+		s->lift = size;
+		for (s32 i = 0; i <= SLOP_LID_STEPS; i++)
+		{
+			const float a = ((float)i / SLOP_LID_STEPS - 0.5f) * 3.1415927f * 1.06f; // from the right to the left
+			const float slope = scowl * sinf(a) * (noseOnLeft ? -1.0f : 1.0f);
+			const float edge = top ? (1.10f - 2.0f * lid + slope) : (-1.15f + 1.3f * under);
+			for (s32 r = 0; r <= strips; r++)
+			{
+				const float b = (r == 0) ? edge : (top ? Slop_Lerp(edge, 1.75f, (float)r * 0.5f) : Slop_Lerp(edge, -1.60f, (float)r));
+				const float big = size * ((r == 0) ? 1.18f : 1.16f);
+				shell[r][i] = Slop_Corner(Slop_V3(sinf(a) * cosf(b) * big, sinf(b) * big, cosf(a) * cosf(b) * big), ((r == 0) && top) ? rim : skin, 0.0f, 0.0f);
+			}
+		}
+		for (s32 r = 0; r < strips; r++)
+		{
+			for (s32 i = 0; i < SLOP_LID_STEPS; i++)
+			{
+				const struct SlopV3 out = Slop_Add(shell[r][i].p, shell[r + 1][i + 1].p);
+				Slop_Four(s, &shell[r][i], &shell[r][i + 1], &shell[r + 1][i], &shell[r + 1][i + 1], out, i >= SLOP_LID_STEPS / 2);
+			}
+		}
+		// The lid's thickness.
+		for (s32 i = 0; (i < SLOP_LID_STEPS) && !s->coarse; i++)
+		{
+			struct SlopCorner in[2] = {shell[0][i], shell[0][i + 1]};
+			in[0].p = Slop_Mul(in[0].p, 0.85f);
+			in[1].p = Slop_Mul(in[1].p, 0.85f);
+			in[0].c = in[1].c = top ? Slop_Scale(rim, 0.6f) : Slop_Scale(skin, 0.9f);
+			Slop_Four(s, &shell[0][i], &shell[0][i + 1], &in[0], &in[1], Slop_V3(0.0f, top ? -1.0f : 1.0f, 0.3f), false);
+		}
+	}
+}
+
 // A ball of an eye looking along +z of the pose, in its lids. lid is how far the
 // upper one has come down (0 to 1), scowl drops the end next to the nose. A loose one
 // is not set in a head, and has a back. under is how far up the lower one is.
@@ -418,48 +471,62 @@ internal void Slop_Eye(struct SlopSculpt *s, struct SlopPose at, float size, flo
 			Slop_Three(s, &behind, &a, &b, Slop_V3(a.p.x, a.p.y, -size * 0.5f));
 		}
 	}
-	// Two shells over it.
-	for (s32 k = 0; k < 2; k++)
+	Slop_Lids(s, size, lid, scowl, under, noseOnLeft, skin, rim);
+	s->pose = back;
+}
+
+// What a goose looks at you with: small, round and dark all over, in a thin ring.
+internal void Slop_BeadyEye(struct SlopSculpt *s, struct SlopPose at, float size, float lid, struct SlopRgb skin, struct SlopRgb ring)
+{
+	enum
 	{
-		const b32 top = k == 0;
-		const s32 strips = top ? 2 : 1;
-		if (!top && (under <= 0.0f))
+		SIDES = 8,
+		ROWS = 3
+	};
+	const struct SlopPose back = s->pose;
+	const float layer = 0.4f * size, above = s->above; // it sits in a head
+	const struct SlopRgb black = {0.07f, 0.05f, 0.07f}, brown = {0.44f, 0.22f, 0.10f}, white = {1.60f, 1.60f, 1.66f};
+	struct SlopCorner ball[ROWS][SIDES + 1];
+	struct SlopRib round[SIDES + 1];
+	s->pose = at;
+	s->above = above + layer;
+	for (s32 i = 0; i <= SIDES; i++)
+	{
+		const float t = (float)(i % SIDES) / SIDES * 6.2831853f;
+		for (s32 r = 0; r < ROWS; r++)
 		{
-			break;
+			// Some light comes through it from below.
+			const float a = 0.52f * (float)(r + 1), shine = (r == 1) ? SLOP_MAX(-cosf(t), 0.0f) : 0.0f;
+			ball[r][i] = Slop_Corner(Slop_V3(sinf(t) * sinf(a) * size, cosf(t) * sinf(a) * size, cosf(a) * size), Slop_Mix(black, brown, shine), 0.0f, 0.0f);
 		}
-		struct SlopCorner shell[3][SLOP_LID_STEPS + 1];
-		Slop_Brush(s, SLOP_FLAT, 0.15f);
-		s->lift = size;
-		for (s32 i = 0; i <= SLOP_LID_STEPS; i++)
+		round[i] = Slop_RibAt(Slop_V3(sinf(t) * size * 1.04f, cosf(t) * size * 1.04f, size * 0.10f), size * 0.15f, size * 0.17f);
+	}
+	const struct SlopCorner front = Slop_Corner(Slop_V3(0.0f, 0.0f, size), black, 0.0f, 0.0f);
+	const s32 step = Slop_SideStep(s, SIDES);
+	Slop_Brush(s, SLOP_FLAT, 0.0f);
+	s->plain = true;
+	for (s32 i = 0; i < SIDES; i += step)
+	{
+		Slop_Three(s, &front, &ball[0][i], &ball[0][i + step], Slop_V3(0.0f, 0.0f, 1.0f));
+		for (s32 r = 0; r + 1 < ROWS; r++)
 		{
-			const float a = ((float)i / SLOP_LID_STEPS - 0.5f) * 3.1415927f * 1.06f; // from the right to the left
-			const float slope = scowl * sinf(a) * (noseOnLeft ? -1.0f : 1.0f);
-			const float edge = top ? (1.10f - 2.0f * lid + slope) : (-1.15f + 1.3f * under);
-			for (s32 r = 0; r <= strips; r++)
-			{
-				const float b = (r == 0) ? edge : (top ? Slop_Lerp(edge, 1.75f, (float)r * 0.5f) : Slop_Lerp(edge, -1.60f, (float)r));
-				const float big = size * ((r == 0) ? 1.18f : 1.16f);
-				shell[r][i] = Slop_Corner(Slop_V3(sinf(a) * cosf(b) * big, sinf(b) * big, cosf(a) * cosf(b) * big), ((r == 0) && top) ? rim : skin, 0.0f, 0.0f);
-			}
-		}
-		for (s32 r = 0; r < strips; r++)
-		{
-			for (s32 i = 0; i < SLOP_LID_STEPS; i++)
-			{
-				const struct SlopV3 out = Slop_Add(shell[r][i].p, shell[r + 1][i + 1].p);
-				Slop_Four(s, &shell[r][i], &shell[r][i + 1], &shell[r + 1][i], &shell[r + 1][i + 1], out, i >= SLOP_LID_STEPS / 2);
-			}
-		}
-		// The lid's thickness.
-		for (s32 i = 0; (i < SLOP_LID_STEPS) && !s->coarse; i++)
-		{
-			struct SlopCorner in[2] = {shell[0][i], shell[0][i + 1]};
-			in[0].p = Slop_Mul(in[0].p, 0.85f);
-			in[1].p = Slop_Mul(in[1].p, 0.85f);
-			in[0].c = in[1].c = top ? Slop_Scale(rim, 0.6f) : Slop_Scale(skin, 0.9f);
-			Slop_Four(s, &shell[0][i], &shell[0][i + 1], &in[0], &in[1], Slop_V3(0.0f, top ? -1.0f : 1.0f, 0.3f), false);
+			Slop_Four(s, &ball[r][i], &ball[r][i + step], &ball[r + 1][i], &ball[r + 1][i + step], Slop_Add(ball[r + 1][i].p, Slop_V3(0.0f, 0.0f, size * 0.3f)),
+			          false);
 		}
 	}
+	// The sky in it.
+	Slop_Brush(s, SLOP_FLAT, 0.0f);
+	s->plain = true;
+	s->lift = layer * 2.0f;
+	Slop_Panel(s, Slop_V3(-size * 0.44f, size * 0.60f, size * 0.76f), Slop_V3(-size * 0.10f, size * 0.66f, size * 0.82f),
+	           Slop_V3(-size * 0.40f, size * 0.32f, size * 0.93f), Slop_V3(-size * 0.12f, size * 0.38f, size * 0.98f), Slop_V3(-0.2f, 0.4f, 1.0f), white,
+	           white);
+	Slop_Brush(s, SLOP_FLAT, 0.1f);
+	s->lift = layer;
+	Slop_Limb(s, round, SIDES + 1, 4, Slop_V3(0.0f, 0.0f, 1.0f), ring, ring, false, false);
+	s->above = above + layer * 3.0f;
+	Slop_Lids(s, size, lid, 0.14f, 0.10f + 0.40f * lid, false, skin, Slop_Scale(skin, 0.45f));
+	s->above = above;
 	s->pose = back;
 }
 
@@ -800,7 +867,7 @@ internal void Slop_PaintShade(struct SlopSculpt *s, b32 stands)
 		}
 		const struct SlopV3 face = Slop_Unit(Slop_Cross(Slop_Sub(f->p[2], f->p[0]), Slop_Sub(f->p[1], f->p[0])));
 		const struct SlopV3 n = Slop_Unit(Slop_LerpV3(w->n, face, f->hard));
-		const float open = powf(w->open, 1.35f);
+		const float open = powf(SLOP_MAX(w->open, 0.0f), 1.35f);
 		float light = (0.46f + 0.26f * (0.5f + 0.5f * n.y) + 0.50f * SLOP_MAX(Slop_Dot(n, key), 0.0f)) * Slop_Lerp(0.30f, 1.0f, open);
 		light = f->plain ? Slop_Lerp(0.55f, 1.0f, open) : light;
 		// Shade is cooler than light, never only darker.

@@ -14,7 +14,6 @@
 #define SLOP_CUP_HIGH                                        413.0f // from the foot to the rim
 #define SLOP_CUP_FRAMES                                      8
 #define SLOP_PRESS_FRAMES                                    5
-#define SLOP_CLAW_FRAMES                                     2 // with a head in it, and without
 #define SLOP_LADLE_FRAMES                                    6 // from pouring to upright
 #define SLOP_ARM_LIFTS                                       5
 #define SLOP_ARM_FRAMES                                      (SLOP_ARM_LIFTS * 2) // with the foot, and without
@@ -26,12 +25,6 @@ global_variable const struct SlopRgb s_slopEnamel = {0.62f, 1.16f, 1.06f}, s_slo
                                      s_slopRod = {0.98f, 1.04f, 1.16f}, s_slopRodDark = {0.42f, 0.45f, 0.58f}, s_slopSoot = {0.16f, 0.14f, 0.18f};
 
 // ------------------------------------------------------------------ parts
-
-internal struct SlopRib Slop_RibAt(struct SlopV3 p, float across, float up)
-{
-	const struct SlopRib r = {p.x, p.y, p.z, across, up};
-	return r;
-}
 
 // A hoop, lying flat.
 internal void Slop_Hoop(struct SlopSculpt *s, float y, float radius, float fat, float tall, s32 sides, s32 texture, struct SlopRgb color, float lift)
@@ -634,7 +627,7 @@ internal void Slop_ShapeLadle(struct SlopSculpt *s, s32 frame)
 
 // ------------------------------------------------------------------ heads
 
-// The right one. Its pose is where a neck ends, like the other's.
+// Its pose is where a neck ends.
 internal void Slop_TinHead(struct SlopSculpt *s)
 {
 	const struct SlopRgb tin = {1.30f, 1.32f, 1.36f}, dull = {0.80f, 0.86f, 0.98f}, rust = {0.92f, 0.52f, 0.32f}, brass = {1.12f, 0.80f, 0.30f},
@@ -689,77 +682,242 @@ internal void Slop_TinHead(struct SlopSculpt *s)
 	s->pose = back;
 }
 
-// The wrong one, with the thread it is screwed on by.
-internal void Slop_WrongHead(struct SlopSculpt *s)
+// ------------------------------------------------------------------ buckets
+
+#define SLOP_HEAD_SIZE     1.22f // on workers
+#define SLOP_BUCKET_HIGH   125.0f
+#define SLOP_BUCKET_WIDE   63.0f // at the rim
+#define SLOP_BUCKET_PIVOT  62.0f
+#define SLOP_BUCKET_HUB    178.0f
+#define SLOP_BUCKET_FRAMES 4 // upright, tipping, on its head, and gone
+#define SLOP_WORN_FRAMES   6 // for as long as it drips
+#define SLOP_TEST_FRAMES   4
+#define SLOP_TEST_SIZE     0.42f
+
+global_variable const struct SlopRgb s_slopWet = {0.56f, 1.30f, 0.18f}, s_slopThick = {0.24f, 0.86f, 0.10f};
+
+// Stands at the origin.
+internal void Slop_Bucket(struct SlopSculpt *s, b32 full)
 {
-	const struct SlopSlice thread[7] = {SLICE(0.0f, -50.0f, 0.0f, 12.0f, 12.0f, 12.0f, 1.0f, s_slopRodDark, s_slopRodDark),
-	                                    SLICE(0.0f, -46.0f, 0.0f, 20.0f, 20.0f, 20.0f, 1.0f, s_slopRod, s_slopRod),
-	                                    SLICE(0.0f, -41.0f, 0.0f, 15.0f, 15.0f, 15.0f, 1.0f, s_slopRodDark, s_slopRodDark),
-	                                    SLICE(0.0f, -36.0f, 0.0f, 21.0f, 21.0f, 21.0f, 1.0f, s_slopRod, s_slopRod),
-	                                    SLICE(0.0f, -31.0f, 0.0f, 16.0f, 16.0f, 16.0f, 1.0f, s_slopRodDark, s_slopRodDark),
-	                                    SLICE(0.0f, -26.0f, 0.0f, 23.0f, 23.0f, 23.0f, 1.0f, s_slopRod, s_slopRod),
-	                                    SLICE(0.0f, -10.0f, 0.0f, 24.0f, 24.0f, 24.0f, 1.0f, s_slopRodDark, s_slopRodDark)};
-	Slop_Brush(s, SLOP_FLAT, 0.3f);
-	Slop_Body(s, thread, 7, 8, true, false);
-	Slop_GoslingHead(s);
+	const struct SlopRgb tin = {1.30f, 1.32f, 1.36f}, dull = {0.80f, 0.86f, 0.98f}, rust = {0.80f, 0.46f, 0.30f}, dark = {0.10f, 0.12f, 0.10f};
+	const struct SlopSlice pail[8] = {
+	    SLICE(0.0f, 0.0f, 0.0f, 38.0f, 38.0f, 38.0f, 1.0f, rust, rust),  SLICE(0.0f, 4.0f, 0.0f, 44.0f, 44.0f, 44.0f, 1.0f, rust, rust),
+	    SLICE(0.0f, 12.0f, 0.0f, 43.0f, 43.0f, 43.0f, 1.0f, tin, dull),  SLICE(0.0f, 72.0f, 0.0f, 52.0f, 52.0f, 52.0f, 1.0f, tin, dull),
+	    SLICE(0.0f, 77.0f, 0.0f, 56.0f, 56.0f, 56.0f, 1.0f, dull, dull), SLICE(0.0f, 82.0f, 0.0f, 53.0f, 53.0f, 53.0f, 1.0f, tin, dull),
+	    SLICE(0.0f, 115.0f, 0.0f, 58.0f, 58.0f, 58.0f, 1.0f, tin, dull), SLICE(0.0f, SLOP_BUCKET_HIGH, 0.0f, 59.0f, 59.0f, 59.0f, 1.0f, tin, dull)};
+	Slop_Brush(s, SLOP_TEX_TIN, 0.2f);
+	Slop_CastBody(s, pail, 8, 14, true, false);
+	Slop_Hoop(s, SLOP_BUCKET_HIGH, SLOP_BUCKET_WIDE - 3.0f, 5.0f, 5.0f, 4, SLOP_FLAT, s_slopRod, 8.0f);
+	Slop_Hoop(s, 44.0f, 48.5f, 3.0f, 13.0f, 4, SLOP_FLAT, s_slopYolk, 10.0f);
+	Slop_Disc(s, SLOP_BUCKET_HIGH - 6.0f, 58.0f, full ? 14.0f : 0.5f, 12, full ? SLOP_TEX_SLOP : SLOP_FLAT, full ? Slop_Rgb(1.40f, 1.46f, 1.16f) : dark,
+	          full ? Slop_Rgb(1.10f, 1.24f, 0.90f) : dark);
 }
 
-#define SLOP_HEAD_SIZE 1.22f // on workers, and in claws
-#define SLOP_CLAW_HUB  168.0f
-
-// Lets heads down, or takes them away. Its origin is where the neck ends.
-internal void Slop_Claw(struct SlopSculpt *s, s32 frame, b32 wrong)
+// Over somebody's head, its rim at the origin: what was in it still comes out.
+internal void Slop_BucketOver(struct SlopSculpt *s, s32 frame, s32 drips)
 {
-	const b32 full = frame == 0;
 	const struct SlopPose root = s->pose;
-	const float size = full ? SLOP_HEAD_SIZE : 0.002f;
-	s->pose = Slop_Sized(Slop_Joint(s->pose, 0.0f, full ? 56.0f : SLOP_CLAW_HUB, 0.0f, 0.0f, 0.0f, 0.0f), size, size, size);
-	if (wrong)
+	s->pose = Slop_Joint(s->pose, 0.0f, SLOP_BUCKET_HIGH, 0.0f, 0.0f, 0.0f, 180.0f);
+	Slop_Bucket(s, false);
+	// Its handle, under the chin.
+	struct SlopRib strap[7];
+	for (s32 i = 0; i < 7; i++)
 	{
-		Slop_WrongHead(s);
+		const float a = (float)i / 6.0f * 3.1415927f;
+		strap[i] = Slop_RibAt(Slop_V3(cosf(a) * 63.0f, 112.0f + sinf(a) * 74.0f, -22.0f * sinf(a)), 3.4f, 3.4f);
 	}
-	else
-	{
-		Slop_TinHead(s);
-	}
-	s->pose = Slop_Joint(root, 0.0f, SLOP_CLAW_HUB, 0.0f, 0.0f, 0.0f, 0.0f);
-	Slop_Grabber(s, 50.0f, full ? 0.0f : 1.0f, s_slopEnamel);
-	const struct SlopRgb lid = {0.44f, 0.80f, 0.74f}, rim = {0.10f, 0.20f, 0.22f};
-	Slop_Eye(s, Slop_Joint(s->pose, 17.0f, 30.0f, 33.0f, 0.0f, -22.0f, 0.0f), 17.0f, full ? 0.30f : 0.10f, -0.20f, 0.12f, false, true, lid, rim);
-	Slop_Eye(s, Slop_Joint(s->pose, -17.0f, 30.0f, 33.0f, 0.0f, -22.0f, 0.0f), 17.0f, full ? 0.30f : 0.10f, -0.20f, 0.12f, true, true, lid, rim);
+	Slop_Brush(s, SLOP_FLAT, 0.2f);
+	Slop_Limb(s, strap, 7, 4, Slop_V3(0.0f, 0.0f, 1.0f), s_slopRodDark, s_slopRodDark, false, false);
 	s->pose = root;
-	Slop_Rod(s, SLOP_CLAW_HUB + 36.0f, 900.0f, 13.0f, 0.35f);
-}
-
-internal void Slop_ShapeHeadTaker(struct SlopSculpt *s, s32 frame)
-{
-	Slop_Claw(s, frame, false);
-}
-
-internal void Slop_ShapeHeadGiver(struct SlopSculpt *s, s32 frame)
-{
-	Slop_Claw(s, frame, true);
+	Slop_Hoop(s, 0.0f, SLOP_BUCKET_WIDE - 1.0f, 9.0f, 7.0f, 5, SLOP_FLAT, s_slopWet, 26.0f);
+	for (s32 k = 0; k < drips; k++)
+	{
+		const float turn = ((float)k + 0.4f * Slop_Hash(k, 1, 741)) / (float)drips * 6.2831853f;
+		const struct SlopV3 out = {sinf(turn), 0.0f, cosf(turn)};
+		const float at = fmodf((float)frame / SLOP_WORN_FRAMES + (float)k * 0.382f, 1.0f), grown = SLOP_MIN(at / 0.7f, 1.0f);
+		const float back = Slop_Clamp((at - 0.7f) / 0.3f, 0.0f, 1.0f), most = 26.0f + 26.0f * Slop_Hash(k, 2, 741);
+		const float low = 12.0f + most * grown * (1.0f - 0.75f * back), far = SLOP_BUCKET_WIDE + 3.0f;
+		const struct SlopRib run[4] = {
+		    Slop_RibAt(Slop_V3(out.x * far, 9.0f, out.z * far), 15.0f, 6.0f), Slop_RibAt(Slop_V3(out.x * far, -4.0f, out.z * far), 11.0f, 6.0f),
+		    Slop_RibAt(Slop_V3(out.x * far, -low * 0.62f, out.z * far), 6.0f, 5.0f), Slop_RibAt(Slop_V3(out.x * far, -low, out.z * far), 7.5f, 7.0f)};
+		Slop_Brush(s, SLOP_FLAT, 0.0f);
+		s->plain = true;
+		Slop_Limb(s, run, 4, 5, out, s_slopWet, s_slopThick, false, true);
+		// And a drop that is on its way.
+		const float size = (back > 0.0f) ? 6.0f : 0.05f, y = -(12.0f + most + 60.0f * back);
+		const struct SlopSlice drop[4] = {SLICE(out.x * far, y - size, out.z * far, size * 0.6f, size * 0.6f, size * 0.6f, 1.0f, s_slopThick, s_slopThick),
+		                                  SLICE(out.x * far, y, out.z * far, size, size, size, 1.0f, s_slopWet, s_slopWet),
+		                                  SLICE(out.x * far, y + size, out.z * far, size * 0.7f, size * 0.7f, size * 0.7f, 1.0f, s_slopWet, s_slopWet),
+		                                  SLICE(out.x * far, y + size * 2.2f, out.z * far, size * 0.1f, size * 0.1f, size * 0.1f, 1.0f, s_slopWet, s_slopWet)};
+		Slop_Body(s, drop, 4, 5, true, true);
+	}
+	for (s32 k = 0; k < 4; k++)
+	{
+		// What splashed up its side.
+		local_persist const float at[4][3] = {{0.5f, 46.0f, 13.0f}, {2.3f, 66.0f, 10.0f}, {3.7f, 38.0f, 14.0f}, {5.3f, 58.0f, 11.0f}};
+		const struct SlopV3 out = {sinf(at[k][0]), 0.0f, cosf(at[k][0])};
+		const float high = at[k][1], wide = at[k][2], far = 61.0f - high * 0.13f;
+		const struct SlopRib run[4] = {Slop_RibAt(Slop_V3(out.x * 62.0f, 2.0f, out.z * 62.0f), wide * 1.4f, 5.0f),
+		                               Slop_RibAt(Slop_V3(out.x * 61.0f, high * 0.45f, out.z * 61.0f), wide * 0.8f, 5.0f),
+		                               Slop_RibAt(Slop_V3(out.x * far, high * 0.85f, out.z * far), wide, 6.0f),
+		                               Slop_RibAt(Slop_V3(out.x * far, high * 1.10f, out.z * far), wide * 0.5f, 4.0f)};
+		Slop_Brush(s, SLOP_FLAT, 0.0f);
+		s->lift = 16.0f;
+		Slop_Limb(s, run, 4, 5, out, s_slopWet, s_slopThick, false, true);
+	}
 }
 
 // On a kart it goes by the rules for TNT, which is drawn at half its size.
-internal void Slop_ShapeWornHead(struct SlopSculpt *s, s32 frame)
+internal void Slop_ShapeWornBucket(struct SlopSculpt *s, s32 frame)
 {
-	(void)frame;
-	s->pose = Slop_Sized(Slop_Joint(s->pose, 0.0f, 84.0f, 0.0f, 0.0f, 0.0f, 0.0f), 2.45f, 2.45f, 2.45f);
-	Slop_WrongHead(s);
+	s->pose = Slop_Sized(Slop_Joint(s->pose, 0.0f, 4.0f, 0.0f, 0.0f, -5.0f, 6.0f), 2.05f, 2.05f, 2.05f);
+	Slop_BucketOver(s, frame, 9);
+}
+
+// A fork with a bucket in it, that tips it towards +z. Its origin is where the rim ends
+// up when it stands on its head.
+internal void Slop_ShapeBucketHand(struct SlopSculpt *s, s32 frame)
+{
+	enum
+	{
+		DROPS = 6
+	};
+	local_persist const float tip[SLOP_BUCKET_FRAMES] = {0.0f, -104.0f, -180.0f, -180.0f};
+	local_persist const float fall[2][DROPS][4] = {{{44.0f, 50.0f, 42.0f, 20.0f},
+	                                                {14.0f, 66.0f, 38.0f, 20.0f},
+	                                                {-14.0f, 72.0f, 27.0f, 16.0f},
+	                                                {-46.0f, 74.0f, 19.0f, 14.0f},
+	                                                {-76.0f, 75.0f, 16.0f, 13.0f},
+	                                                {-100.0f, 75.0f, 20.0f, 15.0f}},
+	                                               {{16.0f, 0.0f, 55.0f, 55.0f},
+	                                                {2.0f, 0.0f, 51.0f, 51.0f},
+	                                                {-20.0f, 3.0f, 37.0f, 37.0f},
+	                                                {-46.0f, -2.0f, 25.0f, 25.0f},
+	                                                {-68.0f, 2.0f, 21.0f, 21.0f},
+	                                                {-82.0f, 0.0f, 26.0f, 26.0f}}};
+	const b32 full = frame == 0, gone = frame == 3, pours = (frame == 1) || (frame == 2);
+	const struct SlopPose root = s->pose;
+	const float size = gone ? 0.002f : 1.0f;
+	s->pose = Slop_Joint(Slop_Joint(root, 0.0f, SLOP_BUCKET_PIVOT, 0.0f, 0.0f, tip[frame], 0.0f), 0.0f, -SLOP_BUCKET_PIVOT * size, 0.0f, 0.0f, 0.0f, 0.0f);
+	s->pose = Slop_Sized(s->pose, size, size, size);
+	Slop_Bucket(s, full);
+	s->pose = root;
+	struct SlopRib run[DROPS];
+	for (s32 i = 0; i < DROPS; i++)
+	{
+		const float *q = fall[(frame == 1) ? 0 : 1][i];
+		run[i] = pours ? Slop_RibAt(Slop_V3(2.0f * sinf((float)i * 1.7f), q[0], q[1]), q[2], q[3])
+		               : Slop_RibAt(Slop_V3(0.0f, SLOP_BUCKET_PIVOT + (float)i * 0.1f, 0.0f), 0.05f, 0.05f);
+	}
+	Slop_Brush(s, SLOP_TEX_SLOP, 0.0f);
+	s->plain = true;
+	Slop_Limb(s, run, DROPS, 8, Slop_V3(0.0f, 0.3f, 1.0f), Slop_Rgb(1.36f, 1.46f, 1.10f), Slop_Rgb(1.10f, 1.24f, 0.86f), true, true);
+	for (s32 side = -1; side <= 1; side += 2)
+	{
+		const float x = (float)side;
+		const struct SlopRib arm[5] = {{26.0f * x, SLOP_BUCKET_HUB, 0.0f, 13.0f, 13.0f},
+		                               {66.0f * x, SLOP_BUCKET_HUB - 6.0f, 0.0f, 11.0f, 11.0f},
+		                               {82.0f * x, 146.0f, 0.0f, 11.0f, 11.0f},
+		                               {82.0f * x, 100.0f, 0.0f, 9.0f, 9.0f},
+		                               {76.0f * x, SLOP_BUCKET_PIVOT, 0.0f, 13.0f, 13.0f}};
+		Slop_Brush(s, SLOP_FLAT, 0.25f);
+		Slop_Limb(s, arm, 5, 6, Slop_V3(0.0f, 0.0f, 1.0f), s_slopEnamel, s_slopEnamelDark, false, true);
+		const struct SlopRib pin[3] = {{46.0f * x, SLOP_BUCKET_PIVOT, 0.0f, 7.0f, 7.0f},
+		                               {88.0f * x, SLOP_BUCKET_PIVOT, 0.0f, 8.0f, 8.0f},
+		                               {94.0f * x, SLOP_BUCKET_PIVOT, 0.0f, 5.0f, 5.0f}};
+		Slop_Brush(s, SLOP_FLAT, 0.3f);
+		Slop_Limb(s, pin, 3, 6, s_slopUp, s_slopYolk, Slop_Scale(s_slopYolk, 0.7f), false, true);
+	}
+	const struct SlopSlice body[6] = {SLICE(0.0f, SLOP_BUCKET_HUB - 20.0f, 0.0f, 24.0f, 24.0f, 24.0f, 1.0f, s_slopSoot, s_slopSoot),
+	                                  SLICE(0.0f, SLOP_BUCKET_HUB - 14.0f, 0.0f, 40.0f, 40.0f, 40.0f, 1.0f, s_slopRodDark, s_slopRodDark),
+	                                  SLICE(0.0f, SLOP_BUCKET_HUB + 4.0f, 0.0f, 44.0f, 44.0f, 44.0f, 1.0f, s_slopEnamel, s_slopEnamelDark),
+	                                  SLICE(0.0f, SLOP_BUCKET_HUB + 26.0f, 0.0f, 37.0f, 37.0f, 37.0f, 1.0f, s_slopEnamel, s_slopEnamelDark),
+	                                  SLICE(0.0f, SLOP_BUCKET_HUB + 40.0f, 0.0f, 25.0f, 25.0f, 25.0f, 1.0f, s_slopEnamel, s_slopEnamelDark),
+	                                  SLICE(0.0f, SLOP_BUCKET_HUB + 44.0f, 0.0f, 14.0f, 14.0f, 14.0f, 1.0f, s_slopRodDark, s_slopRodDark)};
+	Slop_Brush(s, SLOP_TEX_IRON, 0.2f);
+	Slop_CastBody(s, body, 6, 12, true, true);
+	const struct SlopRgb lid = {0.44f, 0.80f, 0.74f}, rim = {0.10f, 0.20f, 0.22f};
+	for (s32 side = -1; side <= 1; side += 2)
+	{
+		Slop_Eye(s, Slop_Joint(s->pose, 18.0f * (float)side, SLOP_BUCKET_HUB + 20.0f, 36.0f, 0.0f, -14.0f, 0.0f), 18.0f, full ? 0.34f : 0.10f, -0.20f, 0.12f,
+		         side < 0, true, lid, rim);
+	}
+	Slop_Rod(s, SLOP_BUCKET_HUB + 38.0f, 900.0f, 13.0f, 0.35f);
+}
+
+// ------------------------------------------------------------------ does it leak?
+
+// A cup without arms in a sling that rolls along a rail. Wet: it does leak.
+internal void Slop_TestCup(struct SlopSculpt *s, b32 wet, s32 frame)
+{
+	const struct SlopCupLook l = {SLOP_CUP_RIM | SLOP_CUP_RIBS | SLOP_CUP_FOOT | (wet ? SLOP_CUP_FULL : 0),
+	                              SLOP_TEX_IRON,
+	                              SLOP_IRON_LOW,
+	                              SLOP_IRON_HIGH,
+	                              SLOP_IRON_TRIM,
+	                              SLOP_IRON_METAL,
+	                              -1};
+	const struct SlopPose root = s->pose;
+	s->pose = Slop_Sized(s->pose, SLOP_TEST_SIZE, SLOP_TEST_SIZE, SLOP_TEST_SIZE);
+	Slop_Cup(s, &l);
+	s->pose = root;
+	Slop_Hoop(s, 154.0f, 82.0f, 6.0f, 6.0f, 4, SLOP_FLAT, s_slopYolk, 12.0f);
+	for (s32 side = -1; side <= 1; side += 2)
+	{
+		const float x = (float)side;
+		const struct SlopRib rod[5] = {{88.0f * x, 150.0f, 0.0f, 7.0f, 7.0f},
+		                               {92.0f * x, 190.0f, 0.0f, 5.0f, 5.0f},
+		                               {88.0f * x, 236.0f, 0.0f, 5.0f, 5.0f},
+		                               {56.0f * x, 266.0f, 0.0f, 6.0f, 6.0f},
+		                               {8.0f * x, 278.0f, 0.0f, 8.0f, 8.0f}};
+		Slop_Brush(s, SLOP_FLAT, 0.2f);
+		Slop_Limb(s, rod, 5, 5, Slop_V3(0.0f, 0.0f, 1.0f), s_slopRod, s_slopRodDark, true, true);
+	}
+	const struct SlopSlice wheel[4] = {SLICE(0.0f, 270.0f, 0.0f, 16.0f, 16.0f, 16.0f, 1.0f, s_slopEnamelDark, s_slopEnamelDark),
+	                                   SLICE(0.0f, 280.0f, 0.0f, 26.0f, 22.0f, 22.0f, 0.8f, s_slopEnamel, s_slopEnamelDark),
+	                                   SLICE(0.0f, SLOP_RAIL_OVER + 10.0f, 0.0f, 26.0f, 22.0f, 22.0f, 0.8f, s_slopEnamel, s_slopEnamelDark),
+	                                   SLICE(0.0f, SLOP_RAIL_OVER + 20.0f, 0.0f, 16.0f, 12.0f, 12.0f, 0.9f, s_slopEnamelDark, s_slopEnamelDark)};
+	Slop_Brush(s, SLOP_FLAT, 0.2f);
+	Slop_Body(s, wheel, 4, 8, true, true);
+	for (s32 k = 0; wet && (k < 4); k++)
+	{
+		// In a thin jet, out of every rivet that is not one.
+		local_persist const float at[4][3] = {{0.30f, 118.0f, 74.0f}, {-0.85f, 98.0f, 54.0f}, {1.45f, 132.0f, 62.0f}, {3.30f, 112.0f, 70.0f}};
+		const struct SlopV3 out = {sinf(at[k][0]), 0.0f, cosf(at[k][0])};
+		const float beat = 0.85f + 0.22f * sinf(((float)frame / SLOP_TEST_FRAMES + (float)k * 0.31f) * 6.2831853f), start = 40.0f + 0.26f * at[k][1];
+		struct SlopRib jet[6];
+		for (s32 i = 0; i < 6; i++)
+		{
+			const float t = (float)i / 5.0f, far = start + at[k][2] * t * beat, y = at[k][1] + 14.0f * t - 190.0f * t * t;
+			const float fat = 4.4f + 1.4f * sinf((float)(i + frame * 2) * 1.9f + (float)k);
+			jet[i] = Slop_RibAt(Slop_V3(out.x * far, y, out.z * far), fat, fat);
+		}
+		Slop_Brush(s, SLOP_FLAT, 0.0f);
+		s->plain = true;
+		Slop_Limb(s, jet, 6, 5, Slop_V3(out.z, 0.0f, -out.x), s_slopWet, s_slopThick, true, true);
+	}
+}
+
+internal void Slop_ShapeTestCup(struct SlopSculpt *s, s32 frame)
+{
+	Slop_TestCup(s, false, frame);
+}
+
+internal void Slop_ShapeLeakyCup(struct SlopSculpt *s, s32 frame)
+{
+	Slop_TestCup(s, true, frame);
 }
 
 // ------------------------------------------------------------------ the staff
 
 enum
 {
-	SLOP_WORKER_TIN,
-	SLOP_WORKER_NONE,
-	SLOP_WORKER_WRONG,
+	SLOP_WORKER_BUSY,
+	SLOP_WORKER_BUCKET,
 };
 
-// Works with a head, with none, and with the wrong one.
-internal void Slop_Worker(struct SlopSculpt *s, s32 frame, s32 head)
+// At work, and with a bucket over the head.
+internal void Slop_Worker(struct SlopSculpt *s, s32 frame, s32 how)
 {
 	const float a = (float)frame / SLOP_WORKER_FRAMES * 6.2831853f, swing = sinf(a);
 	const struct SlopRgb tin = {1.24f, 1.26f, 1.30f}, dull = {0.80f, 0.84f, 0.96f}, blue = {0.34f, 0.52f, 0.98f}, navy = {0.18f, 0.28f, 0.60f},
@@ -769,7 +927,7 @@ internal void Slop_Worker(struct SlopSculpt *s, s32 frame, s32 head)
 	Slop_Shade(s, 80.0f, 76.0f);
 	for (s32 side = -1; side <= 1; side += 2)
 	{
-		const float x = (float)side, knock = (head == SLOP_WORKER_NONE) ? 7.0f * swing : 0.0f;
+		const float x = (float)side, knock = (how == SLOP_WORKER_BUCKET) ? 7.0f * swing : 0.0f;
 		const struct SlopRib leg[5] = {{24.0f * x, 92.0f, 0.0f, 20.0f, 21.0f},
 		                               {27.0f * x, 72.0f, 0.0f, 21.0f, 21.0f},
 		                               {(27.0f + knock) * x, 52.0f, 5.0f, 18.0f, 18.0f},
@@ -821,11 +979,11 @@ internal void Slop_Worker(struct SlopSculpt *s, s32 frame, s32 head)
 	}
 	for (s32 side = -1; side <= 1; side += 2)
 	{
-		// At work; feeling for what is not there; pleased with what is.
+		// At work, or trying to get it off.
 		const float x = (float)side, beat = sinf(a + (float)side * 0.9f);
 		struct SlopV3 elbow, wrist;
 		float pitch, yaw, fist;
-		if (head == SLOP_WORKER_TIN)
+		if (how == SLOP_WORKER_BUSY)
 		{
 			elbow = Slop_V3(86.0f * x, 122.0f + 6.0f * beat, 14.0f);
 			wrist = Slop_V3(74.0f * x, 116.0f + 16.0f * beat, 62.0f);
@@ -833,21 +991,13 @@ internal void Slop_Worker(struct SlopSculpt *s, s32 frame, s32 head)
 			yaw = -20.0f * x;
 			fist = 0.6f;
 		}
-		else if (head == SLOP_WORKER_NONE)
+		else
 		{
-			elbow = Slop_V3(96.0f * x, 176.0f, 16.0f);
-			wrist = Slop_V3((60.0f + 8.0f * beat) * x, 222.0f + 16.0f * beat, 26.0f);
+			elbow = Slop_V3(108.0f * x, 184.0f, 14.0f);
+			wrist = Slop_V3((82.0f + 5.0f * beat) * x, 222.0f + 16.0f * beat, 24.0f);
 			pitch = 30.0f;
 			yaw = -80.0f * x;
 			fist = 0.35f;
-		}
-		else
-		{
-			elbow = Slop_V3(94.0f * x, 138.0f + 8.0f * swing, 8.0f);
-			wrist = Slop_V3((126.0f + 5.0f * beat) * x, 176.0f + 20.0f * swing, 26.0f);
-			pitch = 62.0f + 10.0f * beat;
-			yaw = 22.0f * x;
-			fist = 0.0f;
 		}
 		const struct SlopRib arm[5] = {Slop_RibAt(Slop_V3(44.0f * x, 158.0f, 0.0f), 15.0f, 15.0f),
 		                               Slop_RibAt(Slop_LerpV3(Slop_V3(56.0f * x, 160.0f, 0.0f), elbow, 0.35f), 11.0f, 11.0f), Slop_RibAt(elbow, 13.0f, 13.0f),
@@ -856,36 +1006,27 @@ internal void Slop_Worker(struct SlopSculpt *s, s32 frame, s32 head)
 		Slop_Limb(s, arm, 5, 6, Slop_V3(0.0f, 0.3f, 1.0f), dull, tin, false, false);
 		Slop_Hand(s, Slop_Sized(Slop_Joint(s->pose, wrist.x, wrist.y, wrist.z, yaw, pitch, 0.0f), -0.72f * x, 0.72f, 0.72f), fist, SLOP_FLAT, glove, glove);
 	}
-	if (head != SLOP_WORKER_NONE)
+	if (how == SLOP_WORKER_BUCKET)
 	{
-		const float turn = (head == SLOP_WORKER_WRONG) ? 26.0f * swing : 9.0f * swing;
-		s->pose = Slop_Sized(Slop_Joint(s->pose, 0.0f, (head == SLOP_WORKER_WRONG) ? 232.0f : 218.0f, 0.0f, turn, 0.0f, 0.0f), SLOP_HEAD_SIZE, SLOP_HEAD_SIZE,
-		                     SLOP_HEAD_SIZE);
-		if (head == SLOP_WORKER_WRONG)
-		{
-			Slop_WrongHead(s);
-		}
-		else
-		{
-			Slop_TinHead(s);
-		}
+		s->pose = Slop_Joint(s->pose, 0.0f, 196.0f + 5.0f * fabsf(swing), 0.0f, 14.0f * swing, 4.0f, 5.0f);
+		Slop_BucketOver(s, frame % SLOP_WORN_FRAMES, 6);
+	}
+	else
+	{
+		s->pose = Slop_Sized(Slop_Joint(s->pose, 0.0f, 218.0f, 0.0f, 9.0f * swing, 0.0f, 0.0f), SLOP_HEAD_SIZE, SLOP_HEAD_SIZE, SLOP_HEAD_SIZE);
+		Slop_TinHead(s);
 	}
 	s->pose = root;
 }
 
 internal void Slop_ShapeWorker(struct SlopSculpt *s, s32 frame)
 {
-	Slop_Worker(s, frame, SLOP_WORKER_TIN);
+	Slop_Worker(s, frame, SLOP_WORKER_BUSY);
 }
 
-internal void Slop_ShapeHeadless(struct SlopSculpt *s, s32 frame)
+internal void Slop_ShapeBucketMan(struct SlopSculpt *s, s32 frame)
 {
-	Slop_Worker(s, frame, SLOP_WORKER_NONE);
-}
-
-internal void Slop_ShapeMisfit(struct SlopSculpt *s, s32 frame)
-{
-	Slop_Worker(s, frame, SLOP_WORKER_WRONG);
+	Slop_Worker(s, frame, SLOP_WORKER_BUCKET);
 }
 
 // ------------------------------------------------------------------ more machines

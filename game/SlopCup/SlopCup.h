@@ -114,7 +114,7 @@ enum SlopTexture
 	SLOP_TEX_GOLD,
 	SLOP_TEX_SECRET,
 	SLOP_TEX_SIGN_WORKS,
-	SLOP_TEX_SIGN_HEADS,
+	SLOP_TEX_SIGN_TEST,
 	SLOP_TEX_SIGN_MIND,
 	SLOP_TEX_SIGN_WRONG,
 	SLOP_TEX_SIGN_SECRET,
@@ -122,8 +122,8 @@ enum SlopTexture
 	SLOP_TEX_SIGN_SHIP,
 	SLOP_TEX_SIGN_PRIZE,
 	SLOP_TEX_SIGN_WAY,
-	SLOP_TEX_LINE_0, // and the next seven
-	SLOP_TEX_FACTORY_END = SLOP_TEX_LINE_0 + 8,
+	SLOP_TEX_LINE_0, // and the next fifteen
+	SLOP_TEX_FACTORY_END = SLOP_TEX_LINE_0 + 16,
 
 	// Kiiltävä muna (SlopCupEggArt.c).
 	SLOP_TEX_PATH_A = SLOP_TEX_FACTORY_END,
@@ -228,7 +228,7 @@ enum SlopAnimation
 	SLOP_ANIM_SHORE, // where it ends, on its left
 	SLOP_ANIM_BELT,
 	SLOP_ANIM_PAD,
-	SLOP_ANIM_LINE, // a slower belt, as fast as what lies on it
+	SLOP_ANIM_LINE, // a slower belt, as fast as what lies on it, and as wide as the road
 	SLOP_ANIM_BLUE_PAD,
 	SLOP_ANIM_FALL,
 	SLOP_ANIM_SPRAY,

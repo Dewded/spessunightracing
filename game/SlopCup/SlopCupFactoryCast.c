@@ -9,15 +9,18 @@
 //
 //   the ladle      fills a mould (at the bend before the closed hall)
 //   the line       carries it with the karts, under three presses that stamp in time
-//                  with it: a bowl, a rim, ribs
+//                  with it: a bowl, a rim, ribs. One piece lies on the left and the next
+//                  on the right, and the presses go across to where it comes
 //   the fitter     puts something on top (at the bend after the first drop)
-//   the line back  comes towards the karts; a ram from each side shoves an arm on
+//   the leak test  see below
+//   the line back  comes towards the karts; a ram from each side shoves an arm on, and
+//                  the whole thing across the belt
 //   the bath       makes it gold, the wheel turns it over, the pipe fills it
 //   the gate       and there they are
 //
-// And in HEAD OFFICE workers go by on a rail, lose their heads and get new ones.
-// The wrong ones. Whoever drives under that machine gets one as well, by the rules
-// for TNT: hop it off, or else.
+// Before it gets its arms there is the LEAK TEST: cups go by on a rail and are filled
+// with slop. All of them leak. Two more buckets hang over the road, and whoever drives
+// under one of those has it on their head, by the rules for TNT: hop it off, or else.
 //
 // Everything runs on one clock that starts with the race, so that it can be learned.
 
@@ -43,12 +46,12 @@ enum SlopFactoryRole
 	SLOP_ROLE_TURNER,
 	SLOP_ROLE_STREAM,
 	SLOP_ROLE_COG,
-	SLOP_ROLE_HEAD_TAKER,
-	SLOP_ROLE_HEAD_GIVER,
+	SLOP_ROLE_BUCKET_HAND,
+	SLOP_ROLE_TEST_CUP,
+	SLOP_ROLE_LEAKY_CUP,
 	SLOP_ROLE_WORKER,
-	SLOP_ROLE_HEADLESS,
-	SLOP_ROLE_MISFIT,
-	SLOP_ROLE_WORN_HEAD,
+	SLOP_ROLE_BUCKET_MAN,
+	SLOP_ROLE_WORN_BUCKET,
 	SLOP_ROLE_PATCH, // a shadow
 	SLOP_FACTORY_ROLES,
 };
@@ -66,14 +69,13 @@ enum SlopFactoryJob
 	SLOP_JOB_TURNING,
 	SLOP_JOB_FINISHED,
 	SLOP_JOB_RAIL,
-	SLOP_JOB_TAKER,
-	SLOP_JOB_GIVER,
-	SLOP_JOB_CLAW, // the one that does not look
+	SLOP_JOB_TESTER,
+	SLOP_JOB_BUCKET, // the ones that do not look
 	SLOP_JOB_COG,
 };
 
-#define SLOP_LINE_PIECES 5
-#define SLOP_BACK_PIECES 4
+#define SLOP_LINE_PIECES 4 // an even number: left and right by turns
+#define SLOP_BACK_PIECES 3
 #define SLOP_RAIL_PIECES 3
 
 global_variable const struct SlopActor s_slopFactoryCast[] = {
@@ -85,18 +87,16 @@ global_variable const struct SlopActor s_slopFactoryCast[] = {
     {.role = SLOP_ROLE_PATCH, .node = 13.05f},
     {.role = SLOP_ROLE_PRESS, .job = SLOP_JOB_PRESS, .node = 13.05f, .phase = 2.0f},
     {.role = SLOP_ROLE_PATCH, .node = 19.30f},
-    {.role = SLOP_ROLE_HEAD_GIVER, .job = SLOP_JOB_CLAW, .node = 19.30f, .phase = 0.0f},
+    {.role = SLOP_ROLE_BUCKET_HAND, .job = SLOP_JOB_BUCKET, .node = 19.30f, .phase = 0.0f},
     {.role = SLOP_ROLE_PATCH, .node = 19.88f},
-    {.role = SLOP_ROLE_HEAD_GIVER, .job = SLOP_JOB_CLAW, .node = 19.88f, .phase = 1.0f},
+    {.role = SLOP_ROLE_BUCKET_HAND, .job = SLOP_JOB_BUCKET, .node = 19.88f, .phase = 1.0f},
     {.role = SLOP_ROLE_LUMP, .job = SLOP_JOB_LINE, .node = 11.40f, .phase = 0.0f},
     {.role = SLOP_ROLE_LUMP, .job = SLOP_JOB_LINE, .node = 11.40f, .phase = 1.0f},
     {.role = SLOP_ROLE_LUMP, .job = SLOP_JOB_LINE, .node = 11.40f, .phase = 2.0f},
     {.role = SLOP_ROLE_LUMP, .job = SLOP_JOB_LINE, .node = 11.40f, .phase = 3.0f},
-    {.role = SLOP_ROLE_LUMP, .job = SLOP_JOB_LINE, .node = 11.40f, .phase = 4.0f},
     {.role = SLOP_ROLE_STEMMED, .job = SLOP_JOB_LINE_BACK, .node = 30.30f, .phase = 0.0f},
     {.role = SLOP_ROLE_STEMMED, .job = SLOP_JOB_LINE_BACK, .node = 30.30f, .phase = 1.0f},
     {.role = SLOP_ROLE_STEMMED, .job = SLOP_JOB_LINE_BACK, .node = 30.30f, .phase = 2.0f},
-    {.role = SLOP_ROLE_STEMMED, .job = SLOP_JOB_LINE_BACK, .node = 30.30f, .phase = 3.0f},
     {.role = SLOP_ROLE_RAM, .job = SLOP_JOB_RAM, .node = 30.90f, .side = -1.0f},
     {.role = SLOP_ROLE_RAM, .job = SLOP_JOB_RAM, .node = 29.90f, .side = 1.0f},
     {.role = SLOP_ROLE_LUMP, .job = SLOP_JOB_CASTING, .node = 7.00f, .side = 1.0f},
@@ -104,18 +104,17 @@ global_variable const struct SlopActor s_slopFactoryCast[] = {
     {.role = SLOP_ROLE_WORKER, .node = 7.00f, .side = 1.0f, .phase = 0.2f},
     {.role = SLOP_ROLE_RIBBED, .job = SLOP_JOB_STEMMING, .node = 16.10f, .side = -1.0f},
     {.role = SLOP_ROLE_FITTER, .job = SLOP_JOB_STEMMING, .node = 16.10f, .side = -1.0f},
-    {.role = SLOP_ROLE_WORKER, .job = SLOP_JOB_RAIL, .node = 19.40f, .phase = 0.0f},
-    {.role = SLOP_ROLE_WORKER, .job = SLOP_JOB_RAIL, .node = 19.40f, .phase = 1.0f},
-    {.role = SLOP_ROLE_WORKER, .job = SLOP_JOB_RAIL, .node = 19.40f, .phase = 2.0f},
-    {.role = SLOP_ROLE_HEAD_TAKER, .job = SLOP_JOB_TAKER, .node = 19.08f},
-    {.role = SLOP_ROLE_HEAD_GIVER, .job = SLOP_JOB_GIVER, .node = 19.62f},
+    {.role = SLOP_ROLE_TEST_CUP, .job = SLOP_JOB_RAIL, .node = 19.40f, .phase = 0.0f},
+    {.role = SLOP_ROLE_TEST_CUP, .job = SLOP_JOB_RAIL, .node = 19.40f, .phase = 1.0f},
+    {.role = SLOP_ROLE_TEST_CUP, .job = SLOP_JOB_RAIL, .node = 19.40f, .phase = 2.0f},
+    {.role = SLOP_ROLE_BUCKET_HAND, .job = SLOP_JOB_TESTER, .node = SLOP_TEST_NODE},
     {.role = SLOP_ROLE_ARMED, .job = SLOP_JOB_GILDING, .node = 35.05f, .side = 1.0f},
     {.role = SLOP_ROLE_HOIST, .job = SLOP_JOB_GILDING, .node = 35.05f, .side = 1.0f},
     {.role = SLOP_ROLE_TURNER, .job = SLOP_JOB_TURNING, .node = 35.95f, .side = 1.0f},
     {.role = SLOP_ROLE_STREAM, .job = SLOP_JOB_TURNING, .node = 35.95f, .side = 1.0f},
     {.role = SLOP_ROLE_GILDED, .job = SLOP_JOB_TURNING, .node = 35.95f, .side = 1.0f},
     {.role = SLOP_ROLE_SLOP_CUP, .job = SLOP_JOB_FINISHED, .node = 37.50f, .side = 1.0f, .phase = 0.0f},
-    {.role = SLOP_ROLE_MISFIT, .node = 37.86f, .side = 1.0f, .phase = 0.5f},
+    {.role = SLOP_ROLE_BUCKET_MAN, .node = 37.86f, .side = 1.0f, .phase = 0.5f},
     {.role = SLOP_ROLE_SLOP_CUP, .job = SLOP_JOB_FINISHED, .node = 38.22f, .side = 1.0f, .phase = 0.4f},
     {.role = SLOP_ROLE_COG, .job = SLOP_JOB_COG, .node = 3.40f, .phase = 0.0f, .landmark = true},
     {.role = SLOP_ROLE_COG, .job = SLOP_JOB_COG, .node = 3.40f, .phase = 1.0f, .landmark = true},
@@ -143,12 +142,12 @@ global_variable const struct SlopSitter s_slopFactorySitters[] = {
     {"turner", Slop_ShapeTurner, 1, false, SLOP_ROLE_TURNER, {1.0f, 1.0f, 1.0f}},
     {"stream", Slop_ShapeStream, SLOP_STREAM_FRAMES, false, SLOP_ROLE_STREAM, {1.0f, 1.0f, 1.0f}},
     {"cog", Slop_ShapeCog, 1, false, SLOP_ROLE_COG, {0.80f, 0.70f, 0.72f}},
-    {"head taker", Slop_ShapeHeadTaker, SLOP_CLAW_FRAMES, false, SLOP_ROLE_HEAD_TAKER, SLOP_MACHINE},
-    {"head giver", Slop_ShapeHeadGiver, SLOP_CLAW_FRAMES, false, SLOP_ROLE_HEAD_GIVER, SLOP_MACHINE},
+    {"bucket hand", Slop_ShapeBucketHand, SLOP_BUCKET_FRAMES, false, SLOP_ROLE_BUCKET_HAND, SLOP_MACHINE},
+    {"test cup", Slop_ShapeTestCup, 1, false, SLOP_ROLE_TEST_CUP, SLOP_IRONED},
+    {"leaky cup", Slop_ShapeLeakyCup, SLOP_TEST_FRAMES, false, SLOP_ROLE_LEAKY_CUP, SLOP_IRONED},
     {"worker", Slop_ShapeWorker, SLOP_WORKER_FRAMES, true, SLOP_ROLE_WORKER, SLOP_IRONED},
-    {"headless", Slop_ShapeHeadless, SLOP_WORKER_FRAMES, true, SLOP_ROLE_HEADLESS, SLOP_IRONED},
-    {"misfit", Slop_ShapeMisfit, SLOP_WORKER_FRAMES, true, SLOP_ROLE_MISFIT, SLOP_IRONED},
-    {"wrong head", Slop_ShapeWornHead, 1, false, SLOP_ROLE_WORN_HEAD, {1.0f, 1.0f, 1.0f}},
+    {"bucket man", Slop_ShapeBucketMan, SLOP_WORKER_FRAMES, true, SLOP_ROLE_BUCKET_MAN, SLOP_IRONED},
+    {"worn bucket", Slop_ShapeWornBucket, SLOP_WORN_FRAMES, false, SLOP_ROLE_WORN_BUCKET, {1.0f, 1.0f, 1.0f}},
     {"patch", Slop_ShapeShade, 1, false, SLOP_ROLE_PATCH, {1.0f, 1.0f, 1.0f}},
 };
 
@@ -226,13 +225,36 @@ internal float Slop_SincePiece(const struct SlopLine *l, float node, float early
 	return fmodf(s_slopStage.clock - Slop_WayOf(l, node) / l->speed + early + beat * 64.0f, beat) - early;
 }
 
-internal struct SlopV3 Slop_OnLine(const struct SlopLine *l, float way, float *node)
+// Which of them that is.
+internal s32 Slop_PieceThere(const struct SlopLine *l, float node, float since)
+{
+	const float apart = Slop_LineLength(l) / (float)l->pieces;
+	const s32 k = (s32)floorf((Slop_WayOf(l, node) + (since - s_slopStage.clock) * l->speed) / apart + 0.5f) % l->pieces;
+	return (k < 0) ? k + l->pieces : k;
+}
+
+internal float Slop_LaneOf(s32 piece)
+{
+	return (piece & 1) ? SLOP_LINE_LANE : -SLOP_LINE_LANE;
+}
+
+#define SLOP_SHOVE_TIME 750.0f
+
+// How far across the belt a ram has got what it hit, from its own side to the other one.
+internal float Slop_Shoved(float ms)
+{
+	const float f = 1.0f - Slop_Clamp(ms / SLOP_SHOVE_TIME, 0.0f, 1.0f);
+	return 1.0f - f * f * f;
+}
+
+// lane: how far to the right of the road's middle.
+internal struct SlopV3 Slop_OnLine(const struct SlopLine *l, float way, float lane, float *node)
 {
 	const float all = Slop_LineLength(l), from = Slop_AlongOf(l->enters), to = Slop_AlongOf(l->leaves);
-	const float in = SLOP_MIN(way - l->reach, 0.0f), out = SLOP_MIN(all - l->reach - way, 0.0f);
+	const float off = SLOP_MAX(SLOP_MAX(l->reach - way, way - (all - l->reach)), 0.0f) / SLOP_MAX(l->reach, 1.0f);
 	const float along = Slop_Clamp(way - l->reach, 0.0f, fabsf(to - from));
 	*node = Slop_NodeAlong(from + ((to > from) ? along : -along));
-	return SlopCup_Drape(*node, 0.0f, in + out, 0.0f, 0.0f);
+	return SlopCup_Drape(*node, 0.0f, Slop_Lerp(lane, -l->reach, off), 0.0f, 0.0f);
 }
 
 internal void Slop_Wear(struct SlopActor *a, s32 role)
@@ -264,12 +286,13 @@ internal void Slop_PlayLine(struct SlopActor *a)
 	const b32 back = a->job == SLOP_JOB_LINE_BACK;
 	const struct SlopLine *l = back ? &s_slopLineBack : &s_slopLineWith;
 	const float way = Slop_LineWay(l, a->phase), all = Slop_LineLength(l);
-	float node;
-	a->pos = Slop_OnLine(l, way, &node);
-	Slop_FaceKarts(a, node, 0.0f);
+	float node, lane = Slop_LaneOf((s32)a->phase);
 	s32 role;
 	if (back)
 	{
+		// From the left ram over to the right one, and back.
+		const float left = Slop_Shoved((way - Slop_WayOf(l, SLOP_RAM_LEFT)) / l->speed), right = Slop_Shoved((way - Slop_WayOf(l, SLOP_RAM_RIGHT)) / l->speed);
+		lane = SLOP_LINE_LANE * (2.0f * (left - right) - 1.0f);
 		role = SLOP_ROLE_STEMMED + ((way > Slop_WayOf(l, SLOP_RAM_LEFT)) ? 1 : 0) + ((way > Slop_WayOf(l, SLOP_RAM_RIGHT)) ? 1 : 0);
 	}
 	else
@@ -280,6 +303,8 @@ internal void Slop_PlayLine(struct SlopActor *a)
 			role += (way > Slop_WayOf(l, s_slopPresses[i])) ? 1 : 0;
 		}
 	}
+	a->pos = Slop_OnLine(l, way, lane, &node);
+	Slop_FaceKarts(a, node, 0.0f);
 	Slop_Wear(a, role);
 	// Out of the dark of a hatch, and back into one.
 	a->size = Slop_Clamp(SLOP_MIN(way, all - way) / 190.0f, 0.02f, 1.0f);
@@ -293,8 +318,8 @@ internal void Slop_PlayLine(struct SlopActor *a)
 
 #define SLOP_PRESS_HIGH 470.0f
 
-// Comes down on every piece, and goes along with it while it is down. Its shadow is
-// the actor before it.
+// Comes down on every piece, and goes along with it while it is down. Between two of them
+// it runs across to where the next one comes. Its shadow is the actor before it.
 internal void Slop_PlayPress(struct SlopActor *a)
 {
 	const struct SlopLine *l = &s_slopLineWith;
@@ -330,7 +355,9 @@ internal void Slop_PlayPress(struct SlopActor *a)
 		frame = 1;
 	}
 	const struct SlopSpot home = SlopCup_SpotAt(a->node, 0.0f);
-	const struct SlopV3 floor = SlopCup_Drape(a->node, 0.0f, 0.0f, along, 0.0f);
+	const float over =
+	    Slop_LaneOf(Slop_PieceThere(l, a->node, at)) * sinf(1.5707963f * Slop_Clamp((beat * 0.5f - fabsf(at)) / (beat * 0.5f - 1000.0f), 0.0f, 1.0f));
+	const struct SlopV3 floor = SlopCup_Drape(a->node, 0.0f, over, along, 0.0f);
 	// What is under it is this high by now.
 	local_persist const float thick[3] = {196.0f, 200.0f, 226.0f};
 	const float rest = thick[(s32)a->phase];
@@ -366,24 +393,24 @@ internal void Slop_PlayPress(struct SlopActor *a)
 	}
 }
 
-// Shoves an arm on from beside the road.
+// Shoves an arm on from beside the road, and the whole thing over to the other side.
 internal void Slop_PlayRam(struct SlopActor *a)
 {
 	const struct SlopLine *l = &s_slopLineBack;
 	const float at = Slop_SincePiece(l, a->node, Slop_LineBeat(l) * 0.5f);
 	const struct SlopSpot home = SlopCup_SpotAt(a->node, 0.0f);
-	const float rest = home.half + 40.0f, touch = 172.0f;
+	const float rest = home.half + 40.0f, touch = 172.0f + SLOP_LINE_LANE, last = touch - 2.0f * SLOP_LINE_LANE * Slop_Shoved(150.0f);
 	float out = rest, along = 0.0f, shake = 0.0f;
 	b32 full = true;
 	if (at > 150.0f)
 	{
-		out = Slop_Lerp(touch, rest, Slop_Ease((at - 150.0f) / 700.0f));
+		out = Slop_Lerp(last, rest, Slop_Ease((at - 150.0f) / 800.0f));
 		along = -150.0f * l->speed * (1.0f - Slop_Ease((at - 150.0f) / 500.0f));
 		full = at > 1300.0f;
 	}
 	else if (at > 0.0f)
 	{
-		out = touch;
+		out = touch - 2.0f * SLOP_LINE_LANE * Slop_Shoved(at);
 		along = -at * l->speed;
 		full = false;
 	}
@@ -670,88 +697,81 @@ internal void Slop_PlayWorker(struct SlopActor *a)
 	Slop_SetStage(a, 0.0f, 0.0f);
 }
 
-// ------------------------------------------------------------------ head office
+// ------------------------------------------------------------------ the leak test
+
+#define SLOP_POUR_FROM (-150.0f) // milliseconds from when a cup is right under it
+#define SLOP_POUR_TILL 480.0f
 
 internal void Slop_PlayRail(struct SlopActor *a)
 {
 	const struct SlopLine *l = &s_slopRail;
 	const float way = Slop_LineWay(l, a->phase), all = Slop_LineLength(l);
-	const s32 role = SLOP_ROLE_WORKER + ((way > Slop_WayOf(l, SLOP_TAKER_NODE)) ? 1 : 0) + ((way > Slop_WayOf(l, SLOP_GIVER_NODE)) ? 1 : 0);
+	const b32 wet = way > Slop_WayOf(l, SLOP_TEST_NODE) + 60.0f * l->speed;
 	float node;
-	Slop_OnLine(l, way, &node);
+	Slop_OnLine(l, way, 0.0f, &node);
 	const struct SlopSpot home = SlopCup_SpotAt(node, 0.0f);
 	a->pos = SlopCup_Drape(node, 0.0f, -(home.half - SLOP_RAIL_IN), 0.0f, SLOP_RAIL_HIGH);
-	// Swinging a little, towards who comes.
-	Slop_FaceKarts(a, node, 0.95f);
-	Slop_Wear(a, role);
+	Slop_FaceKarts(a, node, 1.5707963f);
+	Slop_Wear(a, wet ? SLOP_ROLE_LEAKY_CUP : SLOP_ROLE_TEST_CUP);
 	a->size = Slop_Clamp(SLOP_MIN(way, all - way) / 120.0f, 0.02f, 1.0f);
 	a->leaf = Slop_LeafUnder(0, (s32)SlopCup_NodeToRow(node), home.pos);
-	a->inst->animFrame = (u16)((s32)((s_slopStage.clock + a->phase * 700.0f) / ((role == SLOP_ROLE_HEADLESS) ? 70.0f : 120.0f)) % SLOP_WORKER_FRAMES);
-	Slop_SetStage(a, 0.0f, 0.07f * sinf(s_slopStage.clock * 0.004f + a->phase * 2.0f));
+	a->inst->animFrame = wet ? (u16)((s32)((s_slopStage.clock + a->phase * 700.0f) / 90.0f) % SLOP_TEST_FRAMES) : 0;
+	Slop_SetStage(a, 0.0f, 0.0f);
 }
 
-// The two that work on them: down, along with them, and up.
-internal void Slop_PlayBarber(struct SlopActor *a)
+// Beside the rail: tips its bucket into every cup, and goes along with it so long.
+internal void Slop_PlayTester(struct SlopActor *a)
 {
 	const struct SlopLine *l = &s_slopRail;
-	const b32 takes = a->job == SLOP_JOB_TAKER;
-	const float beat = Slop_LineBeat(l), at = Slop_SincePiece(l, a->node, beat * 0.4f), high = 330.0f;
+	const float at = Slop_SincePiece(l, a->node, Slop_LineBeat(l) * 0.4f);
 	const struct SlopSpot home = SlopCup_SpotAt(a->node, 0.0f);
-	float up = high, along = 0.0f;
-	if (at > 160.0f)
+	const b32 pours = (at > SLOP_POUR_FROM) && (at < SLOP_POUR_TILL);
+	float ms = SLOP_MAX(at, SLOP_POUR_FROM);
+	if (at > SLOP_POUR_TILL)
 	{
-		up = high * Slop_Ease((at - 160.0f) / 600.0f);
-		along = 160.0f * l->speed * (1.0f - Slop_Ease((at - 160.0f) / 500.0f));
+		ms = Slop_Lerp(SLOP_POUR_TILL, SLOP_POUR_FROM, Slop_Ease((at - SLOP_POUR_TILL) / 1200.0f));
 	}
-	else if (at > -100.0f)
-	{
-		up = 0.0f;
-		along = at * l->speed;
-	}
-	else if (at > -600.0f)
-	{
-		up = high * (1.0f - Slop_Ease((at + 600.0f) / 500.0f));
-		along = -100.0f * l->speed * Slop_Ease((at + 600.0f) / 500.0f);
-	}
-	const b32 done = (at > 0.0f) && (at < beat * 0.45f);
-	// Its way out of sight and back with a new one is not worth watching.
-	a->inst->animFrame = (done == takes) ? 0 : 1;
-	a->pos = SlopCup_Drape(a->node, 0.0f, -(home.half - SLOP_RAIL_IN), along, SLOP_RAIL_HIGH + 190.0f + up);
-	Slop_FaceKarts(a, a->node, 0.95f);
+	a->pos = SlopCup_Drape(a->node, 0.0f, -(home.half - SLOP_RAIL_IN - 78.0f), ms * l->speed, SLOP_RAIL_HIGH + 243.0f);
+	a->yaw = atan2f(-home.right.x, -home.right.z);
+	a->inst->animFrame = pours ? 1 : 0;
 	Slop_SetStage(a, 0.0f, 0.0f);
-	if (done && (a->state == 0))
+	if (pours && (a->state == 0))
 	{
-		Slop_Sound(SLOP_SOUND_SNAP, a->inst);
+		Slop_Sound(SLOP_SOUND_BONK, a->inst);
 	}
-	a->state = done ? 1 : 0;
+	a->state = pours ? 1 : 0;
 }
 
-#define SLOP_CLAW_TIME 2300.0f
-#define SLOP_CLAW_HIGH 420.0f
+#define SLOP_BUCKET_TIME 2300.0f
+#define SLOP_BUCKET_UP   420.0f
 
-// The machine for those who are late: to the left, the middle, the right, the middle.
-internal void Slop_PlayClaw(struct SlopActor *a)
+// For those who are late: to the left, the middle, the right, the middle.
+internal void Slop_PlayBucket(struct SlopActor *a)
 {
 	local_persist const float aim[4] = {-0.50f, 0.02f, 0.54f, 0.02f};
-	const float clock = s_slopStage.clock + a->phase * SLOP_CLAW_TIME * 1.5f;
-	const s32 beat = (s32)(clock / SLOP_CLAW_TIME) + ((a->phase > 0.5f) ? 1 : 0);
-	const float at = fmodf(clock, SLOP_CLAW_TIME), side = Slop_Lerp(aim[(beat + 3) & 3], aim[beat & 3], Slop_Ease(at / 850.0f));
+	const float clock = s_slopStage.clock + a->phase * SLOP_BUCKET_TIME * 1.5f;
+	const s32 beat = (s32)(clock / SLOP_BUCKET_TIME) + ((a->phase > 0.5f) ? 1 : 0);
+	const float at = fmodf(clock, SLOP_BUCKET_TIME), side = Slop_Lerp(aim[(beat + 3) & 3], aim[beat & 3], Slop_Ease(at / 850.0f));
 	const struct SlopV3 floor = Slop_OnRoad(a->node, side);
 	struct SlopActor *shade = a - 1;
 	const float low = 84.0f;
-	float high = SLOP_CLAW_HIGH, shake = 0.0f;
+	float high = SLOP_BUCKET_UP, shake = 0.0f;
+	s32 frame = 0;
 	if (at > 1750.0f)
 	{
-		high = Slop_Lerp(low, SLOP_CLAW_HIGH, Slop_Ease((at - 1750.0f) / 500.0f));
+		high = Slop_Lerp(low, SLOP_BUCKET_UP, Slop_Ease((at - 1750.0f) / 500.0f));
+		frame = (at > 2190.0f) ? 1 : 2;
 	}
 	else if (at > 1480.0f)
 	{
 		high = low;
+		frame = 2;
 	}
 	else if (at > 1280.0f)
 	{
 		const float f = (at - 1280.0f) / 200.0f;
-		high = Slop_Lerp(SLOP_CLAW_HIGH, low, f * f);
+		high = Slop_Lerp(SLOP_BUCKET_UP, low, f * f);
+		frame = (f < 0.5f) ? 1 : 2;
 	}
 	else if (at > 850.0f)
 	{
@@ -765,7 +785,7 @@ internal void Slop_PlayClaw(struct SlopActor *a)
 	Slop_FaceKarts(a, a->node, 0.0f);
 	shade->pos = floor;
 	shade->yaw = a->yaw;
-	shade->size = 0.56f - 0.22f * Slop_Clamp(high / SLOP_CLAW_HIGH, 0.0f, 1.0f);
+	shade->size = 0.56f - 0.22f * Slop_Clamp(high / SLOP_BUCKET_UP, 0.0f, 1.0f);
 	if (shade->inst != NULL)
 	{
 		Slop_SetStage(shade, 0.0f, 0.0f);
@@ -778,13 +798,25 @@ internal void Slop_PlayClaw(struct SlopActor *a)
 	a->clock = at;
 	for (s32 i = 0; (i < 8) && lands && (a->state == 0); i++)
 	{
-		if (Slop_KartTouches(i, floor, 58.0f, 60.0f, 100.0f) && Slop_PutOnHead(GAME_TRACKER->drivers[i], SLOP_ROLE_WORN_HEAD, NULL))
+		if (Slop_KartTouches(i, floor, 58.0f, 60.0f, 100.0f) && Slop_PutOnHead(GAME_TRACKER->drivers[i], SLOP_ROLE_WORN_BUCKET, &a->pos))
 		{
 			a->state = 1;
 		}
 	}
-	a->inst->animFrame = (u16)a->state;
+	a->inst->animFrame = (u16)((a->state != 0) ? 3 : frame);
 	Slop_SetStage(a, 0.0f, shake);
+}
+
+internal void Slop_PlayWornBuckets(float ms)
+{
+	for (s32 i = 0; i < 8; i++)
+	{
+		const struct MineWeapon *mw = Slop_SettleOnHead(i, SLOP_ROLE_WORN_BUCKET, ms);
+		if (mw != NULL)
+		{
+			GAME_TRACKER->drivers[i]->instTntRecv->animFrame = (u16)((s32)(s_slopStage.clock / 80.0f) % SLOP_WORN_FRAMES);
+		}
+	}
 }
 
 // ------------------------------------------------------------------ on their marks
@@ -808,7 +840,7 @@ internal void Slop_FactoryDress(struct SlopActor *a)
 		a->inst->depthBiasNormal = 0xfe;
 		break;
 	case SLOP_ROLE_PRESS:
-	case SLOP_ROLE_HEAD_GIVER:
+	case SLOP_ROLE_BUCKET_HAND:
 	case SLOP_ROLE_RAM:
 		a->inst->depthBiasNormal = 0xfb;
 		break;
@@ -822,7 +854,7 @@ internal void Slop_FactoryDress(struct SlopActor *a)
 			a->pos = Slop_OnStand(a, 270.0f, 250.0f, 0.0f);
 			Slop_FaceRoad(a, 0.45f);
 		}
-		else if (a->role == SLOP_ROLE_MISFIT)
+		else if (a->role == SLOP_ROLE_BUCKET_MAN)
 		{
 			a->pos = Slop_OnStand(a, 60.0f, 0.0f, 0.0f);
 			Slop_FaceRoad(a, 0.40f);
@@ -864,18 +896,17 @@ internal void Slop_FactoryPlay(struct SlopActor *a, float ms)
 	case SLOP_JOB_RAIL:
 		Slop_PlayRail(a);
 		break;
-	case SLOP_JOB_TAKER:
-	case SLOP_JOB_GIVER:
-		Slop_PlayBarber(a);
+	case SLOP_JOB_TESTER:
+		Slop_PlayTester(a);
 		break;
-	case SLOP_JOB_CLAW:
-		Slop_PlayClaw(a);
+	case SLOP_JOB_BUCKET:
+		Slop_PlayBucket(a);
 		break;
 	case SLOP_JOB_COG:
 		Slop_PlayCog(a);
 		break;
 	default:
-		if ((a->role == SLOP_ROLE_WORKER) || (a->role == SLOP_ROLE_MISFIT))
+		if ((a->role == SLOP_ROLE_WORKER) || (a->role == SLOP_ROLE_BUCKET_MAN))
 		{
 			Slop_PlayWorker(a);
 		}
@@ -894,6 +925,7 @@ internal void Slop_FactoryTick(float ms)
 	{
 		memset(inStain, 0, sizeof(inStain));
 	}
+	Slop_PlayWornBuckets(ms);
 	for (s32 i = 0; (i < 8) && !s_slopStage.quiet; i++)
 	{
 		struct SlopV3 p;
@@ -940,7 +972,7 @@ internal void Slop_FactoryTick(float ms)
 			const struct SlopRow *on = &r->row[row];
 			const struct SlopV3 off = Slop_Sub(p, on->center);
 			const float along = on->along + Slop_Dot(off, on->forward);
-			if ((fabsf(off.y) < 160.0f) && (fabsf(Slop_Dot(off, on->right)) < on->half * 0.5f) && (along > part[0]) && (along < part[1]))
+			if ((fabsf(off.y) < 160.0f) && (fabsf(Slop_Dot(off, on->right)) < on->half + 40.0f) && (along > part[0]) && (along < part[1]))
 			{
 				const float push = SLOP_LINE_SPEED * ms * ((k == 0) ? 256.0f : -256.0f);
 				d->posCurr.x += (s32)(on->forward.x * push);

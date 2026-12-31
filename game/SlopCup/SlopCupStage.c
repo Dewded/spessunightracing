@@ -201,6 +201,23 @@ internal b32 Slop_PutOnHead(struct Driver *d, s32 role, const struct SlopV3 *fro
 	return true;
 }
 
+// What came from somewhere else gets to the middle of the head. Returns it if that is what
+// this driver wears.
+internal struct MineWeapon *Slop_SettleOnHead(s32 driver, s32 role, float ms)
+{
+	const struct Driver *d = GAME_TRACKER->drivers[driver];
+	struct Instance *inst = (d != NULL) ? d->instTntRecv : NULL;
+	if ((inst == NULL) || (inst->model != s_slopStage.model[role]) || (inst->thread == NULL))
+	{
+		return NULL;
+	}
+	struct MineWeapon *mw = inst->thread->object;
+	const float stays = (inst->thread->funcThTick == RB_TNT_ThTick_ThrowOnHead) ? powf(0.80f, ms / 32.0f) : 0.0f;
+	mw->deltaPos.x = Slop_ToS16((float)mw->deltaPos.x * stays);
+	mw->deltaPos.z = Slop_ToS16((float)mw->deltaPos.z * stays);
+	return mw;
+}
+
 internal void Slop_Sound(s32 sound, struct Instance *inst)
 {
 	if (!s_slopStage.quiet)

@@ -684,7 +684,7 @@ internal void Slop_ShapeWornEgg(struct SlopSculpt *s, s32 frame)
 // The one who was in there all the time, up to the neck.
 internal void Slop_ShapeChick(struct SlopSculpt *s, s32 frame)
 {
-	local_persist const float lid[SLOP_CHICK_FRAMES] = {0.30f, 0.52f, 0.80f, 0.98f};
+	local_persist const float lid[SLOP_CHICK_FRAMES] = {0.06f, 0.34f, 0.72f, 0.98f};
 	const struct SlopRgb olive = {1.00f, 0.78f, 0.34f}, yellow = {1.72f, 1.34f, 0.50f}, cream = {1.80f, 1.60f, 1.00f};
 	const struct SlopSlice neck[6] = {
 	    SLICE(0.0f, -190.0f, -18.0f, 66.0f, 60.0f, 60.0f, 1.0f, cream, olive), SLICE(0.0f, -140.0f, -14.0f, 62.0f, 56.0f, 56.0f, 1.0f, cream, olive),

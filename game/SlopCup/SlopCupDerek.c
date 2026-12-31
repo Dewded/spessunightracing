@@ -321,12 +321,13 @@ internal struct SlopV3 Slop_DerekPoint(float t, float angle, float grow)
 	return Slop_Add(c, Slop_Mul(right, cosf(angle) * Slop_Lerp((float)a->wide, (float)b->wide, f) * grow));
 }
 
-// Where one of his eyes sits, and which way it looks: at whoever comes up the ramp.
+// Where one of his eyes sits, and which way it looks: they are on the sides of his head,
+// but he still sees whoever comes up the ramp.
 struct SlopV3 SlopCup_DerekEye(float side, struct SlopV3 *way)
 {
 	const struct SlopSpot s = SlopCup_SpotAt(17.10f, 0.0f);
-	*way = Slop_Unit(Slop_Add(Slop_Mul(Slop_Flatten(s.forward), -1.0f), Slop_Mul(s.right, side * 0.42f)));
-	return Slop_DerekPoint(17.20f, (side > 0.0f) ? 0.92f : (3.1415927f - 0.92f), 0.90f);
+	*way = Slop_Unit(Slop_Add(Slop_Mul(Slop_Flatten(s.forward), -1.0f), Slop_Mul(s.right, side * 0.85f)));
+	return Slop_DerekPoint(17.20f, (side > 0.0f) ? 0.84f : (3.1415927f - 0.84f), 0.95f);
 }
 
 #define SLOP_DEREK_SIDES 12

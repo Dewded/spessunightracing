@@ -473,17 +473,11 @@ internal void Slop_PlayWornEggs(float ms)
 {
 	for (s32 i = 0; i < 8; i++)
 	{
-		const struct Driver *d = GAME_TRACKER->drivers[i];
-		struct Instance *inst = (d != NULL) ? d->instTntRecv : NULL;
-		if ((inst == NULL) || (inst->model != s_slopStage.model[SLOP_ROLE_WORN_EGG]) || (inst->thread == NULL))
+		const struct MineWeapon *mw = Slop_SettleOnHead(i, SLOP_ROLE_WORN_EGG, ms);
+		if (mw != NULL)
 		{
-			continue;
+			GAME_TRACKER->drivers[i]->instTntRecv->animFrame = (u16)SLOP_MIN(mw->numFramesOnHead * SLOP_WORN_EGG_FRAMES / 0x5a, SLOP_WORN_EGG_FRAMES - 1);
 		}
-		struct MineWeapon *mw = inst->thread->object;
-		const float stays = (inst->thread->funcThTick == RB_TNT_ThTick_ThrowOnHead) ? powf(0.80f, ms / 32.0f) : 0.0f;
-		mw->deltaPos.x = Slop_ToS16((float)mw->deltaPos.x * stays);
-		mw->deltaPos.z = Slop_ToS16((float)mw->deltaPos.z * stays);
-		inst->animFrame = (u16)SLOP_MIN(mw->numFramesOnHead * SLOP_WORN_EGG_FRAMES / 0x5a, SLOP_WORN_EGG_FRAMES - 1);
 	}
 }
 
