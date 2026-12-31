@@ -408,6 +408,34 @@ internal b32 Slop_WideLeafSeen(const struct SlopV3 *eye, const struct BSP *leaf,
 	return false;
 }
 
+// A lake or a shore down beside the road shows most of itself to whoever drives right at
+// the edge, and to a camera high above.
+internal b32 Slop_SeenFromTheEdge(const struct SlopCluster *c, const struct BSP *leaf)
+{
+	enum
+	{
+		SPOTS = 5
+	};
+	const struct SlopTrack *t = SlopCup_Track();
+	const struct SlopRow *row = &c->ribbon->row[SLOP_MIN(c->segment * 2 + 1, c->ribbon->rows - 1)];
+	for (s32 q = 0; q < leaf->data.leaf.numQuads; q++)
+	{
+		const u16 *v = leaf->data.leaf.ptrQuadBlockArray[q].index;
+		for (s32 k = 0; k < SPOTS * SPOTS * 4; k++)
+		{
+			const float a = ((float)(k / 4 % SPOTS) + 0.5f) / SPOTS, b = ((float)(k / 4 / SPOTS) + 0.5f) / SPOTS;
+			const struct SlopV3 p = Slop_LerpV3(Slop_LerpV3(t->pos[v[0]], t->pos[v[1]], a), Slop_LerpV3(t->pos[v[2]], t->pos[v[3]], a), b);
+			struct SlopV3 eye = Slop_Add(row->center, Slop_Mul(row->right, ((k & 1) != 0) ? row->half : -row->half));
+			eye.y += ((k & 2) != 0) ? 1000.0f : 460.0f;
+			if (!SlopCup_RayBlocked(eye, Slop_LerpV3(p, eye, 0.012f)))
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 internal b32 Slop_LeafSeen(const struct SlopV3 *eye, const struct BSP *leaf)
 {
 	const s32 count = leaf->data.leaf.numQuads;
@@ -497,7 +525,8 @@ internal void Slop_VisibilityJob(void *context, s32 c)
 		const s32 home = Slop_LeafHome(node);
 		const b32 alone = Slop_LeafAlone(node);
 		if ((!alone && ((near[home + 1] & 2) != 0)) || (!alone && Slop_ClustersTouch(c, home)) ||
-		    (alone ? Slop_WideLeafSeen(eye, node, 5) : (Slop_LeafSeen(eye, node) || (Slop_LeafBig(node) && Slop_WideLeafSeen(eye, node, 3)))))
+		    (alone ? (Slop_WideLeafSeen(eye, node, 5) || Slop_SeenFromTheEdge(&s_slopLevel.cluster[c], node))
+		           : (Slop_LeafSeen(eye, node) || (Slop_LeafBig(node) && Slop_WideLeafSeen(eye, node, 3)))))
 		{
 			bits[n >> 5] |= 0x80000000u >> (n & 31);
 			if (!alone)
