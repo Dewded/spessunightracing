@@ -173,6 +173,7 @@ enum SlopTexture
 	// Olga's Plumbing (SlopCupSeaArt.c).
 	SLOP_TEX_SEA_SAND_A = SLOP_TEX_EGG_END,
 	SLOP_TEX_SEA_SAND_B,
+	SLOP_TEX_SEA_GRAVEL,
 	SLOP_TEX_SEA_ROCK,
 	SLOP_TEX_EMBER_ROCK,
 	SLOP_TEX_EMBER_ROOF,
@@ -283,6 +284,7 @@ enum SlopRoad
 	SLOP_ROAD_SOUNDBOARD,
 	SLOP_ROAD_SAND,
 	SLOP_ROAD_CLAY,
+	SLOP_ROAD_GRAVEL, // loose: slows whoever has no turbo left
 	SLOP_ROAD_TILES,
 	SLOP_ROAD_GRATE,
 	SLOP_ROAD_TROUGH, // the same, curled up
@@ -432,8 +434,8 @@ struct SlopHole
 	float node; // around this one
 	s32 rows;   // from there to where it ends: an odd number
 	float wide; // part of the road's half width, or 0 for as wide as it is long
-	s16 kick;   // a ramp in front of it, that high
 	s16 quay;   // half the width of a straight edge at its far end, or 0
+	s16 brink;  // and at its near end
 };
 
 struct SlopSculpt;

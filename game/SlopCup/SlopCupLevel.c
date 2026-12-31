@@ -594,6 +594,14 @@ internal void Slop_BuildCheckpoints(void)
 				k--;
 			}
 			k = (back < row->along) ? k : i;
+			// Nor in the round hole itself, which may be long: before it.
+			if ((back < row->along) && Slop_HoleSegment(k))
+			{
+				while ((k > 0) && (main->row[k * 2].along > main->row[s_slopHole - SLOP_HOLE_ROWS].along - 1900.0f) && !main->row[k * 2 - 1].upright)
+				{
+					k--;
+				}
+			}
 			// Nor right on the edge behind a hole: a kart that touches it gets no further.
 			if ((k > 0) && main->row[k * 2 - 1].upright && (k + 1 < t->mainSegments) && !main->row[k * 2 + 3].upright && (main->row[k * 2 + 3].pit == NULL) &&
 			    !Slop_HoleSegment(k + 1))
@@ -769,7 +777,7 @@ internal void Slop_BuildLane(s32 lane)
 }
 
 // Whether the way straight from one place to the other goes over the hole in the road, or
-// through the ramp in front of it.
+// through what stands in front of it.
 internal b32 Slop_OverHole(struct SlopV3 from, struct SlopV3 to)
 {
 	enum
@@ -781,7 +789,8 @@ internal b32 Slop_OverHole(struct SlopV3 from, struct SlopV3 to)
 	{
 		return false;
 	}
-	const s32 first = s_slopHole - SLOP_HOLE_ROWS - ((SlopCup_Course()->hole->kick > 0) ? SLOP_KICK_ROWS : 0), last = s_slopHole + SLOP_HOLE_ROWS;
+	const struct SlopHole *hole = SlopCup_Course()->hole;
+	const s32 first = s_slopHole - SLOP_HOLE_ROWS - ((hole->brink > 0) ? 4 : 0), last = s_slopHole + SLOP_HOLE_ROWS;
 	const float reach = r->row[last].along - r->row[first].along + Slop_Length(Slop_Sub(to, from));
 	if (Slop_Length(Slop_Sub(from, r->row[s_slopHole].center)) > reach)
 	{

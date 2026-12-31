@@ -8,10 +8,10 @@
 // everywhere, each has one simple habit:
 //
 //   Olga      sits outside the dome and keeps an eye on whoever leads.
-//   her arms  come up out of the pool in the dome, as high as its roof, and thrash about.
-//             Two of them slam down across the road beside the pool, one after the other.
+//   her arms  come up out of the pool in the dome, as high as its roof, and thrash about: one
+//             between the two ramps, the others along the deck behind them.
 //   saws      hang in the pipes, in red rings, and go round and round.
-//   crabs     cross the machine cave with a torch in one claw.
+//   crab      lives in the broken pipe, behind the gap, and crosses it with a torch in one claw.
 //   pumps     go up and down.
 
 #if defined(CTR_NATIVE)
@@ -27,13 +27,12 @@ enum SlopSeaRole
 	SLOP_ROLE_PUMP,
 };
 
-#define ARM(which, ahead, across, does) {.role = SLOP_ROLE_ARM, .job = does, .node = SLOP_POOL_NODE, .side = across, .phase = which},
-#define SAW(at, way, later)             {.role = SLOP_ROLE_SAW, .node = at, .side = way, .phase = later},
+#define ARM(which, ahead, across) {.role = SLOP_ROLE_ARM, .node = SLOP_POOL_NODE, .side = across, .phase = which},
+#define SAW(at, way, later)       {.role = SLOP_ROLE_SAW, .node = at, .side = way, .phase = later},
 
 global_variable const struct SlopActor s_slopSeaCast[] = {
     {.role = SLOP_ROLE_OLGA, .node = 13.5f, .landmark = true},
-    SLOP_ARMS(ARM) SLOP_SAWS(SAW){.role = SLOP_ROLE_CRAB, .node = 33.70f, .phase = 0.0f},
-    {.role = SLOP_ROLE_CRAB, .node = 36.55f, .phase = 0.5f},
+    SLOP_ARMS(ARM) SLOP_SAWS(SAW){.role = SLOP_ROLE_CRAB, .node = SLOP_ON_SIDE_ROAD(SLOP_CONDUIT_WAY, 0.78f)},
     {.role = SLOP_ROLE_PUMP, .node = 20.60f, .side = 1.0f, .phase = 0.0f},
     {.role = SLOP_ROLE_PUMP, .node = 23.60f, .side = -1.0f, .phase = 0.35f},
     {.role = SLOP_ROLE_PUMP, .node = 35.55f, .side = 1.0f, .phase = 0.7f},
@@ -73,12 +72,7 @@ internal void Slop_PlayOlga(struct SlopActor *a, float ms)
 
 // ------------------------------------------------------------------ her arms
 
-#define SLOP_ARM_ROUND     2700.0f // once through thrashing about
-#define SLOP_ARM_FOR_REAR  800.0f
-#define SLOP_ARM_FOR_FALL  170.0f
-#define SLOP_ARM_FOR_LYING 900.0f
-#define SLOP_ARM_FOR_RISE  570.0f
-#define SLOP_ARM_EVERY     (SLOP_ARM_ROUND + SLOP_ARM_FOR_REAR + SLOP_ARM_FOR_FALL + SLOP_ARM_FOR_LYING + SLOP_ARM_FOR_RISE)
+#define SLOP_ARM_ROUND 2700.0f // once through thrashing about
 
 internal s32 Slop_FrameOf(float at, float whole, s32 frames)
 {
@@ -89,57 +83,16 @@ internal void Slop_PlayArm(struct SlopActor *a, float ms)
 {
 	const s32 which = (s32)a->phase;
 	const struct SlopSpot home = SlopCup_SpotAt(a->node, 0.0f);
-	const struct SlopV3 out = Slop_Mul(Slop_Flatten(home.right), (a->side < 0.0f) ? -1.0f : 1.0f);
-	const float clock = s_slopStage.clock, straight = atan2f(out.x, out.z);
-	const b32 slams = a->job == SLOP_ARM_SLAMS;
-	b32 down = false;
-	s32 frame;
-	if (slams)
-	{
-		// One after the other.
-		float at = fmodf(clock + ((a->side < 0.0f) ? 0.0f : 0.5f * SLOP_ARM_EVERY), SLOP_ARM_EVERY);
-		a->yaw = straight;
-		if (at < SLOP_ARM_ROUND)
-		{
-			frame = Slop_FrameOf(at, SLOP_ARM_ROUND, SLOP_ARM_FLAILS);
-			a->yaw += 0.55f * sinf(at / SLOP_ARM_ROUND * 3.1415927f) * sinf(at / SLOP_ARM_ROUND * 6.2831853f);
-		}
-		else if ((at -= SLOP_ARM_ROUND) < SLOP_ARM_FOR_REAR)
-		{
-			frame = SLOP_ARM_FLAILS + Slop_FrameOf(at, SLOP_ARM_FOR_REAR, SLOP_ARM_REARS);
-		}
-		else if ((at -= SLOP_ARM_FOR_REAR) < SLOP_ARM_FOR_FALL)
-		{
-			frame = SLOP_ARM_FLAILS + SLOP_ARM_REARS + Slop_FrameOf(at, SLOP_ARM_FOR_FALL, SLOP_ARM_FALLS);
-		}
-		else if ((at -= SLOP_ARM_FOR_FALL) < SLOP_ARM_FOR_LYING)
-		{
-			down = true;
-			frame = SLOP_ARM_FLAILS + SLOP_ARM_REARS + SLOP_ARM_FALLS + Slop_FrameOf(at, SLOP_ARM_FOR_LYING, SLOP_ARM_LIES);
-		}
-		else
-		{
-			at -= SLOP_ARM_FOR_LYING;
-			frame = SLOP_ARM_FLAILS + SLOP_ARM_REARS + SLOP_ARM_FALLS + SLOP_ARM_LIES + Slop_FrameOf(at, SLOP_ARM_FOR_RISE, SLOP_ARM_RISES);
-		}
-	}
-	else
-	{
-		// Each at its own pace, and it turns as it goes.
-		const float round = SLOP_ARM_ROUND * (1.0f + 0.13f * (float)which);
-		frame = Slop_FrameOf(fmodf(clock + 700.0f * (float)which, round), round, SLOP_ARM_FLAILS);
-		a->yaw = straight + 0.80f * sinf(clock * (0.00085f + 0.00013f * (float)which) + 1.9f * (float)which);
-	}
+	// One reaches back for whoever is coming, the others lean in over the deck.
+	const struct SlopV3 out = (a->side == 0.0f) ? Slop_Mul(home.forward, -1.0f) : Slop_Mul(home.right, (a->side < 0.0f) ? 1.0f : -1.0f);
+	// Each at its own pace, and it turns as it goes.
+	const float clock = s_slopStage.clock, round = SLOP_ARM_ROUND * (1.0f + 0.13f * (float)which);
+	const s32 frame = Slop_FrameOf(fmodf(clock + 700.0f * (float)which, round), round, SLOP_THRASH_FRAMES);
+	a->yaw = atan2f(out.x, out.z) + 0.80f * sinf(clock * (0.00085f + 0.00013f * (float)which) + 1.9f * (float)which);
 	a->pos = Slop_ArmFoot(which);
 	a->size = 1.0f;
 	a->inst->animFrame = (u16)frame;
 	Slop_SetStage(a, 0.0f, 0.0f);
-	if (down && (a->state == 0))
-	{
-		Slop_Sound(SLOP_SOUND_SLAM, a->inst);
-	}
-	a->state = down ? 1 : 0;
-
 	struct SlopV3 line[SLOP_ARM_ROWS];
 	float fat[SLOP_ARM_ROWS];
 	const struct SlopPose stands = Slop_Joint(Slop_Ground(), 0.0f, 0.0f, 0.0f, a->yaw * 57.29578f, 0.0f, 0.0f);

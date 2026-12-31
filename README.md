@@ -339,13 +339,14 @@ belly of rock, a glass dome with a pool in its floor, a glass tunnel, a huge cav
 half pipe that winds up around itself and comes down through the reef. Made by code like the other three, and found next to them in the track list. Quick
 test: `--track "Olga's Plumbing"` or `--track olga`.
 
-- **The first jump** leads into the cavern. The road turns right and goes all the way round the belly. Straight on, between
-  its legs, there is a narrow bridge with a gap: hit the pad or hop. It saves more than a second.
-- **Olga** sits behind the dome and watches whoever leads. Five of her arms thrash about in the pool in its floor. Two of
-  them slam down across the ways round it, left and right in turn. They draw back before they strike, and close to the pool
-  there is room to slip through under them.
-- **The pool** is a real hole. Go round it on one of two narrow ways, or hit the ramp on the blue pads, fly between the
-  arms and come down on the pier at the far end. Too slow, and you land in the water.
+- **The cavern.** The road bends right after the first jump and goes all the way round the glowing belly. Hidden behind the
+  green mushroom on the left, a gravel track cuts across. The gravel eats your speed, there is no boost pad, and at the end
+  there is a gap: without a good turbo that you keep burning you fall, and that costs more than the long way.
+- **Olga** sits behind the dome and watches whoever leads. Five of her arms thrash about in the pool in its floor.
+- **The pool** is a real hole. The road goes round it on both sides, calm and wide, with the weapon crates. The fast way is
+  over it: two ramps with blue pads stand at an angle at its edge. Take one straight and in the middle, and you fly between
+  the arms and land on the deck. Crooked, or too near to an arm, and you are in the water. The deck is narrow, bends, leans
+  and has no rails, and you come down on it at full speed and at an angle.
 - **The glass tunnel** has lost a piece of its floor behind the second saw. With some speed you hardly notice.
 - **Saw blades** turn in red rings: two in the glass tunnel, five in the pipe. There is always a gap between two spokes.
 - **Yellow and black stripes** on the road mean that a piece of it is missing right behind them: in the glass tunnel, near
@@ -354,8 +355,8 @@ test: `--track "Olga's Plumbing"` or `--track olga`.
 - **The islands** are narrow, have no rails, and end in ramps with boost pads. Below them there is only slop.
 - **The last bend** can be cut. Hop off the blue pads before it and point the kart to the right, past the hanging boiler:
   you land where the bend ends. Too slow, or without a hop, you fall.
-- **The broken pipe** (left, in the wide bend after that) is the short way across. A piece of it is missing.
-- **Crabs** with torches cross the road on the last islands.
+- **The broken pipe** (left, in the wide bend after that) is the short way across. A piece of it is missing, and only a
+  turbo takes you over. Behind the gap lives a crab with a torch.
 
 ### Ray-traced lighting and the LIGHTING editor
 

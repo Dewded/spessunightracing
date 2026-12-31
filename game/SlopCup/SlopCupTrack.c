@@ -334,7 +334,7 @@ internal float Slop_RoadDish(enum SlopRoad road, float half)
 	{
 		return 0.40f * half;
 	}
-	if (road == SLOP_ROAD_CLAY)
+	if ((road == SLOP_ROAD_CLAY) || (road == SLOP_ROAD_GRAVEL))
 	{
 		return -26.0f; // washed round
 	}
@@ -344,7 +344,7 @@ internal float Slop_RoadDish(enum SlopRoad road, float half)
 internal float Slop_RoadBumps(enum SlopRoad road)
 {
 	return ((road == SLOP_ROAD_DIRT) || (road == SLOP_ROAD_CAVE) || (road == SLOP_ROAD_MEADOW) || (road == SLOP_ROAD_FLESH) || (road == SLOP_ROAD_PATH) ||
-	        (road == SLOP_ROAD_TEMPLE) || (road == SLOP_ROAD_SAND) || (road == SLOP_ROAD_CLAY))
+	        (road == SLOP_ROAD_TEMPLE) || (road == SLOP_ROAD_SAND) || (road == SLOP_ROAD_CLAY) || (road == SLOP_ROAD_GRAVEL))
 	           ? 30.0f
 	           : 0.0f;
 }
@@ -980,6 +980,8 @@ internal u8 Slop_RoadTerrain(enum SlopRoad road)
 		return TERRAIN_WOOD;
 	case SLOP_ROAD_MEADOW:
 		return TERRAIN_SLOWGRASS;
+	case SLOP_ROAD_GRAVEL:
+		return TERRAIN_DIRT;
 	case SLOP_ROAD_CANAL:
 	case SLOP_ROAD_TONGUE:
 	case SLOP_ROAD_FLESH:
@@ -1057,6 +1059,9 @@ internal void Slop_RoadSurface(enum SlopRoad road, const struct SlopRow *row, s3
 		break;
 	case SLOP_ROAD_SOUNDBOARD:
 		texture = SLOP_TEX_SOUNDBOARD;
+		break;
+	case SLOP_ROAD_GRAVEL:
+		texture = SLOP_TEX_SEA_GRAVEL;
 		break;
 	case SLOP_ROAD_SAND:
 	case SLOP_ROAD_CLAY:
@@ -1273,8 +1278,6 @@ global_variable struct SlopCuts s_slopCuts;
 
 // The round hole in the road: its row in the middle, or -1.
 #define SLOP_HOLE_ROWS (SlopCup_Course()->hole->rows)
-#define SLOP_KICK_ROWS 4      // as long as a ramp in front of it is
-#define SLOP_KICK_HALF 380.0f // and half as wide
 global_variable s32 s_slopHole;
 
 internal b32 Slop_HoleSegment(s32 segment)
@@ -1808,7 +1811,7 @@ internal void Slop_CutHole(const struct SlopRibbon *r)
 		const s32 beyond = SLOP_MAX(abs(i - middle) - SLOP_HOLE_ROWS, 0);
 		const float off = Slop_Clamp(row->along - home->along, -radius, radius), share = 1.0f - (float)beyond / 3.0f;
 		// Never quite a point: a corner needs some room.
-		const float least = ((hole->kick > 0) && (i < middle)) ? SLOP_KICK_HALF : SLOP_MAX((float)hole->quay, 70.0f);
+		const float least = SLOP_MAX((float)((i < middle) ? hole->brink : hole->quay), 70.0f);
 		const float open = SLOP_MAX(sqrtf(SLOP_MAX(radius * radius - off * off, 0.0f)) * wide, least) / row->half;
 		const float at[9] = {-1.0f, -0.5f * (1.0f + open), -open, -0.5f * open, 0.0f, 0.5f * open, open, 0.5f * (1.0f + open), 1.0f};
 		struct SlopV3 was[9];
@@ -1821,15 +1824,6 @@ internal void Slop_CutHole(const struct SlopRibbon *r)
 			const float across = Slop_Lerp((float)k * 0.25f - 1.0f, at[k], share) * 4.0f + 4.0f;
 			const s32 p = SLOP_MIN((s32)across, 7);
 			pos[Slop_RowVertex(r, i, SLOP_SIDE_POINTS + k)] = Slop_LerpV3(was[p], was[p + 1], across - (float)p);
-		}
-	}
-	// The ramp is the road itself, pulled up towards the edge.
-	for (s32 i = 1; (hole->kick > 0) && (i <= SLOP_KICK_ROWS); i++)
-	{
-		const float f = (float)i / (float)SLOP_KICK_ROWS;
-		for (s32 k = 2; k <= 6; k++)
-		{
-			pos[Slop_RowVertex(r, middle - SLOP_HOLE_ROWS - SLOP_KICK_ROWS + i, SLOP_SIDE_POINTS + k)].y += (float)hole->kick * f * (0.5f + 0.5f * f);
 		}
 	}
 	s_slopHole = middle;

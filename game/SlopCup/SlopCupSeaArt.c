@@ -15,6 +15,8 @@ global_variable const struct SlopRgb s_slopSeaRocks[5] = {
     {0.05f, 0.10f, 0.19f}, {0.09f, 0.21f, 0.30f}, {0.15f, 0.35f, 0.42f}, {0.27f, 0.51f, 0.53f}, {0.54f, 0.72f, 0.66f}};
 global_variable const struct SlopRgb s_slopEmberRocks[5] = {
     {0.17f, 0.07f, 0.11f}, {0.32f, 0.13f, 0.13f}, {0.52f, 0.25f, 0.17f}, {0.72f, 0.41f, 0.24f}, {0.90f, 0.62f, 0.36f}};
+global_variable const struct SlopRgb s_slopGravels[5] = {
+    {0.20f, 0.13f, 0.14f}, {0.38f, 0.29f, 0.29f}, {0.58f, 0.49f, 0.47f}, {0.78f, 0.69f, 0.64f}, {1.00f, 0.92f, 0.84f}};
 global_variable const struct SlopRgb s_slopCoppers[5] = {
     {0.20f, 0.08f, 0.09f}, {0.42f, 0.19f, 0.13f}, {0.68f, 0.35f, 0.20f}, {0.88f, 0.55f, 0.32f}, {1.00f, 0.82f, 0.58f}};
 global_variable const struct SlopRgb s_slopVerdigris[4] = {{0.08f, 0.27f, 0.28f}, {0.18f, 0.46f, 0.43f}, {0.36f, 0.67f, 0.58f}, {0.62f, 0.85f, 0.73f}};
@@ -73,6 +75,37 @@ internal void Slop_PaintSeaSand(s32 variant)
 		c = Slop_Mix(c, Slop_Ramp(s_slopSeaRocks, 5, 0.40f + 0.55f * lit), stone);
 		const float shell = Slop_Pebble(u, v, 6, 0.24f, 4017, own + 7, &lit);
 		c = Slop_Mix(c, Slop_Mix(Slop_Rgb(0.82f, 0.44f, 0.48f), Slop_Rgb(1.0f, 0.92f, 0.84f), lit), shell * 0.95f);
+		Slop_Put(ix, iy, c);
+	}
+}
+
+// Broken rock, loose and deep: small stuff everywhere, bigger pieces lying on it, and two
+// ruts where the wheels have thrown those aside.
+internal void Slop_PaintSeaGravel(void)
+{
+	SLOP_PAINT(256, 256)
+	{
+		SLOP_UV;
+		const float broad = Slop_Cloud(u, v, 3, 3, 3, 4601), grain = Slop_Cloud(u, v, 64, 64, 1, 4603);
+		const float su = u + 0.030f * (Slop_Cloud(u, v, 14, 14, 2, 4605) - 0.5f), sv = v + 0.030f * (Slop_Cloud(u, v, 14, 14, 2, 4607) - 0.5f);
+		float rut = 0.0f;
+		for (s32 k = 0; k < 2; k++)
+		{
+			const float at = 0.30f + 0.40f * (float)k + 0.03f * sinf(6.2832f * v + 1.3f * (float)k);
+			rut = SLOP_MAX(rut, Slop_Step(0.12f, 0.04f, fabsf(u - at)));
+		}
+		float own = 0.0f;
+		const float fine = Slop_PlateEdge(su, sv, 36, 34, 4613, &own);
+		const float tone = 0.30f + 0.34f * own + 0.20f * Slop_Step(0.0f, 0.45f, fine) + 0.34f * (broad - 0.5f) + 0.14f * (grain - 0.5f) - 0.12f * rut;
+		struct SlopRgb c = Slop_Ramp(s_slopGravels, 5, tone);
+		// The bigger ones: a shadow under each, light on top.
+		const float edge = Slop_PlateEdge(su, sv, 12, 11, 4611, &own), high = own * (1.0f - 0.75f * rut);
+		if (high > 0.60f)
+		{
+			const float stone = Slop_Step(0.16f, 0.22f, edge);
+			c = Slop_Scale(c, 1.0f - 0.45f * Slop_Step(0.02f, 0.16f, edge));
+			c = Slop_Mix(c, Slop_Ramp(s_slopGravels, 5, 0.52f + 0.55f * (own - 0.6f) + 0.42f * Slop_Step(0.16f, 0.62f, edge) + 0.16f * (grain - 0.5f)), stone);
+		}
 		Slop_Put(ix, iy, c);
 	}
 }
@@ -688,6 +721,9 @@ internal void Slop_PaintSea(enum SlopTexture texture)
 	case SLOP_TEX_SEA_SAND_A:
 	case SLOP_TEX_SEA_SAND_B:
 		Slop_PaintSeaSand(texture - SLOP_TEX_SEA_SAND_A);
+		break;
+	case SLOP_TEX_SEA_GRAVEL:
+		Slop_PaintSeaGravel();
 		break;
 	case SLOP_TEX_SEA_ROCK:
 	case SLOP_TEX_EMBER_ROCK:

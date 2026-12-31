@@ -397,15 +397,9 @@ internal void Slop_ShapeOlga(struct SlopSculpt *s, s32 frame)
 
 // ------------------------------------------------------------------ an arm of hers, by itself
 
-// As thick at the foot as a kart is long, and as long as the dome is high. All of them
-// thrash about, round and round. Two can do more: rear back, come down across the road,
-// lie there, and lift off again.
-#define SLOP_ARM_FLAILS    36
-#define SLOP_ARM_REARS     7
-#define SLOP_ARM_FALLS     5
-#define SLOP_ARM_LIES      6
-#define SLOP_ARM_RISES     6
-#define SLOP_THRASH_FRAMES (SLOP_ARM_FLAILS + SLOP_ARM_REARS + SLOP_ARM_FALLS + SLOP_ARM_LIES + SLOP_ARM_RISES)
+// As thick at the foot as a kart is long, and as long as the dome is high. It
+// thrashes about, round and round.
+#define SLOP_THRASH_FRAMES 36 // once through
 #define SLOP_ARM_ROWS      18
 #define SLOP_ARM_FAT       212.0f
 
@@ -415,57 +409,12 @@ struct SlopBow
 	float over, aside;
 };
 
-internal struct SlopBow Slop_MixBow(struct SlopBow a, struct SlopBow b, float part)
-{
-	const struct SlopBow r = {Slop_Lerp(a.over, b.over, part), Slop_Lerp(a.aside, b.aside, part)};
-	return r;
-}
-
+// s is 0 at the foot and 1 at the tip, which follows a little later.
 internal struct SlopBow Slop_ArmFlails(float s, float turn)
 {
 	const struct SlopBow r = {0.16f * sinf(turn) + 1.15f * s * sinf(turn - 2.4f * s) + s * s * (1.5f + 0.9f * sinf(turn + 0.9f)),
 	                          0.95f * s * sinf(turn - 2.0f * s + 1.7f) + 0.55f * s * s * sinf(2.0f * turn - 5.0f * s)};
 	return r;
-}
-
-// s is 0 at the foot and 1 at the tip, which follows a little later.
-internal struct SlopBow Slop_ArmBow(s32 frame, float s)
-{
-	// Over the edge of the pool and flat on the floor beside it, with the end curled up along the wall.
-	local_persist const float over[9][2] = {{0.0f, 3.0f},    {0.12f, 6.0f},   {0.24f, 30.0f}, {0.34f, 72.0f}, {0.44f, 116.0f},
-	                                        {0.54f, 150.0f}, {0.64f, 104.0f}, {0.74f, 96.0f}, {1.0f, 93.0f}};
-	const struct SlopBow up = Slop_ArmFlails(s, 0.0f), back = {-0.42f * Slop_Step(0.0f, 0.35f, s) - 0.5f * s + 2.9f * s * s * s, 0.25f * s};
-	struct SlopBow down = {0.0f, 1.45f * Slop_Step(0.62f, 0.95f, s)};
-	s32 k = 0;
-	while ((k < 7) && (s > over[k + 1][0]))
-	{
-		k++;
-	}
-	down.over = Slop_Lerp(over[k][1], over[k + 1][1], (s - over[k][0]) / (over[k + 1][0] - over[k][0])) * 0.0174533f;
-	if (frame < SLOP_ARM_FLAILS)
-	{
-		return Slop_ArmFlails(s, (float)frame / (float)SLOP_ARM_FLAILS * 6.2831853f);
-	}
-	frame -= SLOP_ARM_FLAILS;
-	if (frame < SLOP_ARM_REARS)
-	{
-		return Slop_MixBow(up, back, Slop_Step(0.0f, 1.0f, (float)(frame + 1) / (float)SLOP_ARM_REARS * 1.35f - 0.35f * s));
-	}
-	frame -= SLOP_ARM_REARS;
-	if (frame < SLOP_ARM_FALLS)
-	{
-		return Slop_MixBow(back, down, Slop_Step(0.0f, 1.0f, (float)(frame + 1) / (float)SLOP_ARM_FALLS * 1.6f - 0.6f * s));
-	}
-	frame -= SLOP_ARM_FALLS;
-	if (frame < SLOP_ARM_LIES)
-	{
-		const float turn = (float)frame / (float)SLOP_ARM_LIES * 6.2831853f, end = Slop_Step(0.62f, 0.85f, s);
-		down.over -= 0.07f * end * (1.0f + sinf(turn - 6.0f * s));
-		down.aside += 0.22f * end * sinf(turn - 5.0f * s);
-		return down;
-	}
-	frame -= SLOP_ARM_LIES;
-	return Slop_MixBow(down, up, Slop_Step(0.0f, 1.0f, (float)(frame + 1) / (float)(SLOP_ARM_RISES + 1) * 1.4f - 0.4f * s));
 }
 
 // Its middle line, from the water up, and how thick it is there. What is drawn and what
@@ -482,7 +431,7 @@ internal void Slop_ArmLine(s32 frame, struct SlopV3 *line, float *fat)
 	line[0] = Slop_V3(0.0f, -20.0f, 0.0f);
 	for (s32 i = 1; i < SLOP_ARM_ROWS; i++)
 	{
-		const struct SlopBow bow = Slop_ArmBow(frame, 0.5f * (at[i - 1] + at[i]) / at[SLOP_ARM_ROWS - 1]);
+		const struct SlopBow bow = Slop_ArmFlails(0.5f * (at[i - 1] + at[i]) / at[SLOP_ARM_ROWS - 1], (float)frame / (float)SLOP_THRASH_FRAMES * 6.2831853f);
 		const struct SlopV3 way = {sinf(bow.aside), cosf(bow.over) * cosf(bow.aside), sinf(bow.over) * cosf(bow.aside)};
 		line[i] = Slop_Add(line[i - 1], Slop_Mul(way, at[i] - at[i - 1]));
 	}
